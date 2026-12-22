@@ -1,5 +1,5 @@
 import { cached } from "@/lib/data/cache";
-import { fetchExtraMarketNews, normalizeTitle, type SourcedNews } from "@/lib/data/newsSources";
+import { fetchExtraMarketNews, fetchStockNewsSources, normalizeTitle, type SourcedNews } from "@/lib/data/newsSources";
 import { NEWS_PLATFORM_LABEL, listUsableAgentNews, type NewsView } from "@/lib/agentApi/newsStore";
 import type { NewsFeedItem } from "@/lib/ai/newsfeed";
 
@@ -11,7 +11,7 @@ import type { NewsFeedItem } from "@/lib/ai/newsfeed";
  */
 
 const EXTRAS_TTL_MS = 5 * 60_000;
-const SOURCE_LABEL: Record<string, string> = { cnyes: "鉅亨網", "yahoo-tw": "Yahoo股市" };
+const SOURCE_LABEL: Record<string, string> = { cnyes: "鉅亨網", "yahoo-tw": "Yahoo股市", "official-announcement": "官方重大訊息" };
 
 /** Muse 寫入的一則 → 新聞牆格式（純函式，有測試）。 */
 export function agentNewsToFeedItem(n: NewsView): NewsFeedItem {
@@ -73,5 +73,26 @@ export function getFeedExtras(): Promise<NewsFeedItem[]> {
     return [...muse.map(agentNewsToFeedItem), ...market.items.map(sourcedToFeedItem)].filter(
       (i) => i.pubDate && Date.parse(i.pubDate) >= cutoff
     );
+  });
+}
+
+/** 個股頁新聞最多列幾則 */
+export const STOCK_NEWS_LIMIT = 12;
+
+/**
+ * 個股頁「新聞」區塊（2026-12-22 使用者：「個股頁也加新聞區塊」）：多來源新聞（官方重大訊息、Google、鉅亨網、Yahoo 股市；
+ * 美股 Google 中英＋Finnhub）＋ Muse 寫入這一檔的新聞與社群貼文，新到舊。查詢字串跟 AI 個股參考資料同一組（名稱＋代號）。
+ * 只給頁面顯示，不影響 AI 參考資料（那邊由系統開關 museNewsInAi 控制）。5 分鐘快取；任一來源失敗都不影響其他。
+ */
+export function getStockNewsItems(symbol: string, market: "TW" | "US", name: string): Promise<NewsFeedItem[]> {
+  return cached(`stock-news:v1:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
+    const [sources, muse] = await Promise.all([
+      fetchStockNewsSources(symbol, market, `${name} ${symbol}`, 20).catch(() => ({ items: [] as SourcedNews[] })),
+      listUsableAgentNews({ symbol, limit: 10 }).catch(() => [] as NewsView[]),
+    ]);
+    const cutoff = Date.now() - FEED_MAX_AGE_MS;
+    return mergeFeedItems(muse.map(agentNewsToFeedItem), sources.items.map(sourcedToFeedItem))
+      .filter((i) => i.pubDate && Date.parse(i.pubDate) >= cutoff)
+      .slice(0, STOCK_NEWS_LIMIT);
   });
 }

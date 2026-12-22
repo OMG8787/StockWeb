@@ -6,6 +6,7 @@ import { useLivePolling } from "@/lib/useLivePolling";
 import Link from "next/link";
 import type { NewsFeedItem } from "@/lib/ai/newsfeed";
 import { formatTaipeiDateTime } from "@/lib/format";
+import NewsOriginBadges from "@/components/NewsOriginBadges";
 
 const PAGE_LIMIT = 20;
 
@@ -196,7 +197,7 @@ function NewsFeedRow({ item, pinned }: { item: NewsFeedItem; pinned?: boolean })
       <p className={`mt-1 text-xs ${pinned ? "text-(--text-secondary)" : "text-(--text-muted)"}`}>
         {item.source ?? "來源不明"}
         {item.pubDate && ` · ${formatTaipeiDateTime(item.pubDate).slice(0, -3)}`}
-        {item.origin && <OriginBadges origin={item.origin} />}
+        {item.origin && <NewsOriginBadges origin={item.origin} />}
       </p>
       {item.summary && (
         <p className="mt-2 text-sm text-(--text-primary)">
@@ -242,24 +243,6 @@ function NewsFeedRow({ item, pinned }: { item: NewsFeedItem; pinned?: boolean })
 }
 
 /** 額外來源標示：Muse 寫入、平台、社群是否有佐證（lib/newsExtras.ts）。 */
-function OriginBadges({ origin }: { origin: NonNullable<NewsFeedItem["origin"]> }) {
-  const pill = "ml-1.5 inline-flex cursor-default select-none items-center rounded-full px-1.5 py-0.5 align-middle text-[11px]";
-  return (
-    <>
-      <span className={`${pill} bg-(--page-plane) text-(--text-secondary)`}>{origin.label === "Muse 寫入" ? "🤖 Muse 寫入" : origin.label}</span>
-      {origin.platform && <span className={`${pill} bg-(--page-plane) text-(--text-secondary)`}>{origin.platform}</span>}
-      {origin.status && (
-        <span
-          className={`${pill} ${origin.status === "已有佐證" ? "bg-(--accent-soft) text-(--text-primary)" : "border border-(--price-up) text-(--price-up)"}`}
-          title={origin.status === "已有佐證" ? "同一檔 72 小時內有官方或媒體新聞報導相近事件" : "社群消息，目前沒有官方或媒體新聞佐證，請勿當成事實"}
-        >
-          {origin.status === "已有佐證" ? "✅ 已有佐證" : "⚠️ 社群／未經證實"}
-        </span>
-      )}
-    </>
-  );
-}
-
 function FeedSkeleton() {
   return (
     <ul className="space-y-2">

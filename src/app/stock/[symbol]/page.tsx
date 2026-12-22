@@ -11,6 +11,7 @@ import FundamentalsCard from "@/components/FundamentalsCard";
 import EarningsCard from "@/components/EarningsCard";
 import ChipsCard from "@/components/ChipsCard";
 import SocialSentimentCard from "@/components/SocialSentimentCard";
+import StockNewsCard, { StockNewsCardSkeleton } from "@/components/StockNewsCard";
 import MarketDepthCard from "@/components/MarketDepthCard";
 import LiveQuoteHeader from "@/components/LiveQuoteHeader";
 import PriceAlertForm from "@/components/PriceAlertForm";
@@ -133,6 +134,11 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
       {quote.market === "TW" && <MarketDepthCard depth={marketDepth} />}
 
       {quote.market === "TW" && <ChipsCard chips={chips} announcements={announcements} />}
+
+      {/* 相關新聞：多來源＋Muse 寫入（Suspense 串流，抓新聞慢時不拖住整頁） */}
+      <Suspense fallback={<StockNewsCardSkeleton />}>
+        <StockNewsCard symbol={quote.symbol} market={quote.market} name={quote.name} />
+      </Suspense>
 
       <PriceAlertForm symbol={quote.symbol} market={quote.market} name={quote.name} currency={quote.currency} />
 
