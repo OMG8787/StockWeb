@@ -146,8 +146,8 @@ export async function callAiProviders(
   const geminiPurpose = options.geminiPurpose;
   // 評測（forceProvider）：只打這一家（多把金鑰依序），不看 AI 排序、不看熔斷、不記統計。
   const attempts: AiAttempt[] = options.forceProvider
-    ? providerKeys(options.forceProvider).map((_, keyIndex) => ({ provider: options.forceProvider!, keyIndex }))
-    : orderByHealth(await resolveAttempts().catch(() => fallbackAttempts()));
+    ? Array.from({ length: keySlots(options.forceProvider) }, (_, keyIndex) => ({ provider: options.forceProvider!, keyIndex }))
+    : orderByHealth(await resolveAttempts(keySlots).catch(() => fallbackAttempts()));
   const failures: string[] = [];
   const multiKey = (p: ProviderId) => providerKeys(p).length > 1;
 
@@ -227,8 +227,19 @@ export function orderByHealth(list: AiAttempt[], now = Date.now()): AiAttempt[] 
 /** 讀 AI 排序失敗（理論上不會：裡面都 fail open）時的保底：固定順序、每家全部金鑰。 */
 function fallbackAttempts(): AiAttempt[] {
   return (["gemini", "nvidia", "groq", "anthropic"] as ProviderId[]).flatMap((provider) =>
-    providerKeys(provider).map((_, keyIndex) => ({ provider, keyIndex }))
+    Array.from({ length: keySlots(provider) }, (_, keyIndex) => ({ provider, keyIndex }))
   );
+}
+
+/**
+ * 這家要展開成幾次嘗試：環境變數有幾把金鑰就幾次；但「可不可用」以轉接層自己的 isConfigured() 為準——
+ * 轉接層判斷可用、卻讀不到任何環境變數金鑰時（例如測試替換了轉接層、或轉接層改用別的方式取得金鑰），
+ * 仍給一次嘗試（apiKey 不帶，由轉接層自己決定）。反過來，轉接層說不可用就 0 次。
+ * 2026-12-22 回歸：原本只依環境變數金鑰數展開，忽略 isConfigured()，modelName.test.ts 的備援測試因此失敗。
+ */
+function keySlots(provider: ProviderId): number {
+  if (!ADAPTERS[provider].isConfigured()) return 0;
+  return Math.max(1, providerKeys(provider).length);
 }
 
 /**

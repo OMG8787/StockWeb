@@ -290,9 +290,9 @@ export async function effectiveOrderEntries(): Promise<{ mode: "auto" | "custom"
 }
 
 /** provider.ts 用：這次要依序嘗試的清單（已展開金鑰、已跳過今日額度用完的）。 */
-export async function resolveAttempts(): Promise<AiAttempt[]> {
+export async function resolveAttempts(keyCount: (p: ProviderId) => number = (p) => providerKeys(p).length): Promise<AiAttempt[]> {
   const { entries } = await effectiveOrderEntries();
-  const list = expandAttempts(entries, (p) => providerKeys(p).length);
+  const list = expandAttempts(entries, keyCount);
   return skipExhausted(list, await readExhausted(list));
 }
 
