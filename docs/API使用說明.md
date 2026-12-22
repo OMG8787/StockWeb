@@ -206,7 +206,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 8. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 9. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（61 個） {#endpoints}
+## 8. API 一覽（62 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -451,6 +451,17 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 
 - 權限：行情瀏覽
 - 網址參數：market=TW|US
+
+#### `GET /api/agent/data-check` — 多方比對：同一檔各來源的現價／漲跌／昨收／成交量與判斷（資料正確性、即時性）
+
+- 權限：行情瀏覽
+- 網址參數：symbol=2330（最多 3 檔：symbol=2330,2317,6488）；或 discrepancies=YYYY-MM-DD 讀那天的差異紀錄
+- 範例：
+
+  ```json
+  /api/agent/data-check?symbol=2330
+  ```
+- 回傳：verdicts（每個欄位：各來源值、採用值、status＝agree 一致／mismatch 不一致／single 只有一個來源／date-gap 交易日不同／time-gap 時間不同步、原因）、summary、freshness（各來源資料時間距離現在幾秒：ageSec＝upstreamLagSec 上游落後＋cacheAgeSec 快取年齡）。採信順序：官方即時＞官方盤後日行情＞Yahoo；不一致會寫進當天差異紀錄
 
 #### `GET /api/chips-ratios/{symbol}` — 個股籌碼比率（法人、融資券…）
 

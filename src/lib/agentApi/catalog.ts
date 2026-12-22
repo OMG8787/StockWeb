@@ -143,6 +143,13 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[4], method: "GET", path: "/api/taifex-futures", title: "台指期（含夜盤）" },
   { group: G[4], method: "GET", path: "/api/sectors", title: "產業類股表現", query: "market=TW|US" },
   { group: G[4], method: "GET", path: "/api/momentum", title: "技術訊號共振股（候選，不是推薦）", query: "market=TW|US" },
+  {
+    group: G[4], method: "GET", path: "/api/agent/data-check", title: "多方比對：同一檔各來源的現價／漲跌／昨收／成交量與判斷（資料正確性、即時性）",
+    query: "symbol=2330（最多 3 檔：symbol=2330,2317,6488）；或 discrepancies=YYYY-MM-DD 讀那天的差異紀錄",
+    example: "/api/agent/data-check?symbol=2330",
+    extraPerm: [PERM.MARKET],
+    returns: "verdicts（每個欄位：各來源值、採用值、status＝agree 一致／mismatch 不一致／single 只有一個來源／date-gap 交易日不同／time-gap 時間不同步、原因）、summary、freshness（各來源資料時間距離現在幾秒：ageSec＝upstreamLagSec 上游落後＋cacheAgeSec 快取年齡）。採信順序：官方即時＞官方盤後日行情＞Yahoo；不一致會寫進當天差異紀錄",
+  },
   { group: G[4], method: "GET", path: "/api/chips-ratios/{symbol}", title: "個股籌碼比率（法人、融資券…）", query: "market" },
   { group: G[4], method: "GET", path: "/api/news-feed", title: "網站新聞牆（系統自動抓的新聞）", query: "offset、limit（最多 50）" },
 

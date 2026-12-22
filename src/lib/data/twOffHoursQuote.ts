@@ -46,6 +46,11 @@ function getTwDailyBarMap(exchange: TwListedExchange): Promise<Map<string, TwDai
   );
 }
 
+/** 單檔的官方盤後日行情（多方比對 dataCheck.ts 用；跟非交易時段校正同一份整包快取，不多打請求）。 */
+export async function getTwDailyBar(symbol: string, exchange: TwListedExchange): Promise<TwDailyBar | undefined> {
+  return (await getTwDailyBarMap(exchange)).get(symbol);
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }

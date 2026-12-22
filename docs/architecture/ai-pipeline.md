@@ -154,6 +154,8 @@ flowchart TD
 | Gemini 配額 | `premiumCallAllowed()`（gemini.ts） | 每模型每天 18 次、依用途優先序（今日建議＞快報＞AI 判斷） | 所有走非 lite 模型的呼叫（premium 與 standard 退到非 lite 時都經同一個計數） |
 | 個股結論卡（買賣判斷題）、比較題程式結論 | `describeDecisionCard()`、`pickForComparison()`（decisionCard.ts，讀 getStockRating 同一份評等；已持有用 describeRatingForHolding 的結果） | `DECISION_CARD_TITLE`、`COMPARISON_PICK_TITLE` | ask.ts（grounding/stock.ts `decisionCard` 選項） |
 | 顯示用股名（去「*」標記） | `stripNameMarker()`／`stripNameMarkersInText()`（fuzzyName.ts） | — | describeSiteRating、個股資料、結論卡、回答後處理 |
+| AI 供應商使用順序 | `resolveAttempts()`（aiOrder.ts：自訂或自動排序 `autoProviderOrder()`、多金鑰 `providerKeys()`、今日額度用完 `isDailyQuotaError()`／`markQuotaExhausted()` 跳到重置時間）→ provider.ts `orderByHealth()`（熔斷中排最後） | `ai:order:v1`、`AUTO_MIN_SAMPLES`＝30、`AUTO_SWAP_MARGIN`＝0.08；Claude 永遠最後且需 ALLOW_PAID_AI | 所有 `callAiProviders()` 呼叫（評測 forceProvider 除外）；/admin「🤖 AI 排序」 |
+| 多方比對（報價正確性） | `judgeQuoteConsensus()`（lib/data/consensus.ts；採信順序 官方即時＞官方盤後日行情＞Yahoo）← `checkSymbolData()`（dataCheck.ts）；差異寫 `logDiscrepancies()`（discrepancyLog.ts） | `FIELD_TOLERANCE`、`SYNC_WINDOW_MS`＝3 分 | /api/agent/data-check、grounding/stock.ts（背景比對＋`recentMismatchNote()` 不一致才附一行） |
 | 回答後檢查 | `finalizeAiAnswer()`→`postProcessAiAnswer()`（ask.ts，評測 run.ts 共用，含重生 `regenerateTurns()`）；`answerCardIssues()`（decisionCard.ts：第一句與結論卡一致、建議買進禁等回檔字眼、比較題每檔講到自己的結論、截斷）；`guardAnswerNumbers()`（numberGuard.ts）；`guardAvoidPriceAdvice()`（ratingConsistencyGuard.ts）；`normalizeZhTw()`（provider.ts 內建，所有 AI 呼叫） | — | 見第 5 節矩陣 |
 
 ## 3. 快取一覽（key、TTL、版本）
@@ -178,6 +180,12 @@ flowchart TD
 | 模擬組合檢討 | `learning:v1:sim-review:{日期}` | 永久 | 含程式整理的事實（facts）與 AI 文字 |
 | 模擬組合永久封存 | `sim-portfolio:v1:trades:{YYYY-MM}`（list，每筆交易含未成交＋評等快照＋盤口）、`…:decisions:{YYYY-MM}`（list，每時點決策與選／不選原因）、`…:daily:{YYYY-MM}`（hash，每日淨值＋持股快照） | 永久 | 每時點 1 個 pipeline 寫入；讀取 `/api/sim-portfolio/archive`、`scripts/check-sim-portfolio.py`、/portfolio「完整紀錄」 |
 | 回饋 | `ask-feedback:v1`（list） | — | 含 model（AI 回覆回饋）、rating=site（全網站回報） |
+| 供應商表現（自動排序依據） | `ai-provider-stats:v1:{台北日期}` hash，field `{供應商}\|{ok,fail,ms,rulePass,ruleFail}` | 120 天；自動排序讀近 7 天、記憶體 10 分 | provider.ts 每次嘗試、ask.ts 回答後檢查 |
+| AI 使用順序設定 | `ai:order:v1`（{mode, entries}） | 永久；記憶體 60 秒 | /admin「🤖 AI 排序」 |
+| 今日額度用完 | `ai:quota-out:v1:{供應商}\|{模型}\|{第幾把金鑰}` | 到重置時間（最多 6 小時再查） | Gemini 美西午夜、其他台灣午夜 |
+| 多方比對 Yahoo 報價 | `yahoo-tw-quote:v1:{代號}.TW／.TWO` | 60 秒 | 只比對不顯示 |
+| 最近一次比對結果 | `data:check:last:v1:{代號}` | 15 分 | AI 參考資料只讀它 |
+| 資料差異紀錄 | `data:discrepancy:v1:{台北日期}`（list，JSON）＋去重 `data:discrepancy:seen:v1:…`＋計數 `data:discrepancy:count:v1:{日期}` | 45 天；每天最多 2000 筆 | agent C 歸檔到試算表 |
 
 ## 4. 入口 × 使用的來源矩陣
 

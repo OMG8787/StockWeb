@@ -52,6 +52,7 @@ import { stripNameMarker } from "../fuzzyName";
 import { describeDecisionCard } from "../decisionCard";
 import { marginSignalLine } from "../marginSignal";
 import { describeLiveQuoteLine } from "../livePrice";
+import { recentMismatchNote, scheduleDataCheck } from "@/lib/data/dataCheck";
 
 /**
  * opts.period：使用者明確問到過去某天/某段期間（intent.ts detectHistoryPeriod）時，
@@ -72,6 +73,10 @@ export async function buildStockGrounding(
     getStockRating(target.symbol, target.market, opts.source ?? "ai-ask").catch(() => null),
   ]);
   if (!quote) return undefined;
+  // 多方比對（lib/data/dataCheck.ts）：只讀最近 15 分鐘的比對結果（不一致才附一行），並在回應送出後背景比對一次，
+  // 下一次問同一檔就有結果；不拖慢這次回答。
+  const mismatchNotePromise = quote.market === "TW" ? recentMismatchNote(quote.symbol) : Promise.resolve("");
+  if (quote.market === "TW") scheduleDataCheck(quote.symbol);
   // AI 判斷層（學習循環第二階段，aiJudge.ts）：只在呼叫端要求時（個股問答、最多 2 檔），跟下面的資料抓取平行跑；
   // 每檔每天最多一次 AI 呼叫並快取，等不到 12 秒就先不附（背景照樣完成並快取）。
   const aiJudgePromise =
@@ -226,6 +231,8 @@ export async function buildStockGrounding(
     if (levelsText) lines.push(levelsText);
   }
   lines.push("（來源：即時/近即時公開資料）");
+  const mismatchNote = await mismatchNotePromise;
+  if (mismatchNote) lines.push(mismatchNote);
 
   if (fundamentals) {
     const parts: string[] = [];
