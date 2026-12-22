@@ -1,0 +1,43 @@
+name: 版本紀錄（每次 push）
+
+# 2026-12-22 使用者：「每版優化都需要有紀錄 LOG」。每次推送到正式分支，把 commit、標題、說明、作者
+# 送到網站的 /api/cron/version-log（寫 Redis 與紀錄庫試算表），網站「🆕 版本紀錄」頁就看得到。
+# 注意：用 GITHUB_TOKEN 推送的 commit（例如自動修改流程）不會觸發 workflow，那邊由 auto-fix.yml 自己寫版本紀錄。
+on:
+  push:
+    branches: [claude/relaxed-curie-c69kp0]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 寫入版本紀錄
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -u
+          if [ -z "${CRON_SECRET:-}" ]; then echo "::warning::沒有 CRON_SECRET，略過版本紀錄"; exit 0; fi
+          range="$AFTER"
+          if [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            commits=$(git rev-list --reverse "$BEFORE..$AFTER")
+          else
+            commits="$AFTER"
+          fi
+          for sha in $commits; do
+            title=$(git log -1 --format=%s "$sha")
+            body=$(git log -1 --format=%b "$sha")
+            author=$(git log -1 --format=%an "$sha")
+            payload=$(jq -n --arg c "$sha" --arg t "$title" --arg b "$body" --arg a "$author" '{commit:$c,title:$t,body:$b,author:$a}')
+            code=$(curl -sS --max-time 60 -o /tmp/out.json -w '%{http_code}' -X POST "https://stock-web-rho.vercel.app/api/cron/version-log" -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" -d "$payload" || echo 000)
+            echo "$sha → HTTP $code $(cat /tmp/out.json 2>/dev/null)"
+            [ "$code" = "200" ] || echo "::warning title=版本紀錄寫入失敗::$sha HTTP $code"
+          done

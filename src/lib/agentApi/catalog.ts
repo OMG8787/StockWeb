@@ -37,6 +37,7 @@ export const API_GROUPS = [
   "推薦、建議與成績",
   "AI 問答與 AI 模擬組合",
   "我的關注與庫存",
+  "紀錄與版本",
 ] as const;
 
 const G = API_GROUPS;
@@ -176,6 +177,18 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     group: G[7], method: "PUT", path: "/api/watchlist", title: "整份換新關注清單與庫存（先 GET，改完整份送回）",
     body: "{ items: [{ symbol, market: TW|US, name, shares?, costBasis?, buyDate?, sales? }] }",
     note: "這是整份覆蓋：漏掉的股票會被移除，一定要先 GET 再改。",
+  },
+  // ───────── 紀錄與版本（只能讀，沒有任何刪除紀錄的 API） ─────────
+  {
+    group: G[8], method: "GET", path: "/api/agent/logs", title: "查詢紀錄（API 使用、版本更新、回饋、歷史數據摘要、資料差異、資料庫用量）",
+    query: "kind=api|versions|feedback|history|discrepancy|usage（必填）、from、to（YYYY-MM-DD，預設最近 7 天）、limit（預設 100，最多 1000）",
+    example: "/api/agent/logs?kind=versions&limit=20",
+    returns: "items（新到舊）、source（redis／archive／db）；api 與 feedback 一般帳號只看自己的，管理員看全部；usage 只有管理員",
+    note: "紀錄只增不刪：API 使用紀錄每天歸檔進紀錄庫（試算表）永久保存；每一版更新都有版本紀錄（commit、說明、來源 auto-fix／手動、測試結果）。",
+  },
+  {
+    group: G[8], method: "GET", path: "/api/agent/system", title: "系統開關狀態（API 是否開放、自動修改發布是否開啟）",
+    returns: "{ apiKeysEnabled, autoFixEnabled, updatedAt }；要改開關只有系統管理員能在帳號設定頁操作",
   },
 ];
 

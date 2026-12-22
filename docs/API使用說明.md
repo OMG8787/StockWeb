@@ -206,7 +206,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 8. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 9. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（59 個） {#endpoints}
+## 8. API 一覽（61 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -542,3 +542,22 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - 權限：登入即可
 - body：{ items: [{ symbol, market: TW|US, name, shares?, costBasis?, buyDate?, sales? }] }
 - 💡 這是整份覆蓋：漏掉的股票會被移除，一定要先 GET 再改。
+
+### 紀錄與版本
+
+#### `GET /api/agent/logs` — 查詢紀錄（API 使用、版本更新、回饋、歷史數據摘要、資料差異、資料庫用量）
+
+- 權限：登入即可
+- 網址參數：kind=api|versions|feedback|history|discrepancy|usage（必填）、from、to（YYYY-MM-DD，預設最近 7 天）、limit（預設 100，最多 1000）
+- 範例：
+
+  ```json
+  /api/agent/logs?kind=versions&limit=20
+  ```
+- 回傳：items（新到舊）、source（redis／archive／db）；api 與 feedback 一般帳號只看自己的，管理員看全部；usage 只有管理員
+- 💡 紀錄只增不刪：API 使用紀錄每天歸檔進紀錄庫（試算表）永久保存；每一版更新都有版本紀錄（commit、說明、來源 auto-fix／手動、測試結果）。
+
+#### `GET /api/agent/system` — 系統開關狀態（API 是否開放、自動修改發布是否開啟）
+
+- 權限：登入即可
+- 回傳：{ apiKeysEnabled, autoFixEnabled, updatedAt }；要改開關只有系統管理員能在帳號設定頁操作

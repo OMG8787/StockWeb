@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { NextResponse, type NextRequest } from "next/server";
+import { maybeDispatchAutoFix } from "@/lib/autoFix/dispatch";
 import { isAdmin } from "@/lib/auth/permissions";
 import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
 import {
@@ -56,6 +58,12 @@ export async function POST(req: NextRequest) {
       },
       s?.uid ?? "",
     );
+    // 打開「自動修改發布」時通知 GitHub 啟動修改流程（20 分鐘內多筆合併一次；失敗不影響回報）
+    try {
+      after(() => maybeDispatchAutoFix());
+    } catch {
+      void maybeDispatchAutoFix(); // 不在請求範圍內（例如單元測試）
+    }
     return NextResponse.json({ ok: true, id });
   } catch (err) {
     return authErrorResponse(err);

@@ -12,6 +12,7 @@ import { apiKeyFromHeaders, isApiKeyBlocked, resolveApiKey, touchApiKey, withinR
 import { encodeSession } from "@/lib/auth/sessionCookie";
 import { getSystemSettings } from "@/lib/systemSettings";
 import { redis } from "@/lib/data/kv";
+import { buildApiLogEntry, recordApiCall } from "@/lib/archive/apiLog";
 
 const authKv = kvFromRedis(redis);
 const apiKv = redis as unknown as ApiKeyKv | null;
@@ -75,6 +76,21 @@ async function handleApiKey(request: NextRequest, event: NextFetchEvent, key: st
   if (!hasPerm(id.session.perms, need)) return keyError("🔐 這個帳號沒有使用此功能的權限", 403);
   if (!(await withinRateLimit(apiKv, id.session.uid))) return keyError("API 呼叫太頻繁了（每個帳號每分鐘 120 次），請等一分鐘再試", 429);
   event.waitUntil(touchApiKey(apiKv, id.keyId).catch(() => {}));
+  // API 使用紀錄（只增不刪）：背景寫進 Redis，每日歸檔進紀錄庫（lib/archive）；不讓請求等
+  event.waitUntil(
+    recordApiCall(
+      buildApiLogEntry({
+        keyLast4: id.last4,
+        account: id.session.acc,
+        userId: id.session.uid,
+        method: request.method,
+        path: pathname,
+        search: request.nextUrl.search,
+        ip: (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim(),
+        ua: request.headers.get("user-agent") ?? "",
+      }),
+    ),
+  );
   const headers = new Headers(request.headers);
   headers.set("cookie", `${SESSION_COOKIE}=${encodeSession(id.session)}`);
   headers.delete("authorization");

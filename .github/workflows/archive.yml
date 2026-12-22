@@ -1,0 +1,37 @@
+name: 每日歸檔（紀錄庫）
+
+# Vercel Hobby 的 cron 一天只能一次、而且 vercel.json 已經用滿兩個，所以改用 GitHub Actions（公開 repo 免費）。
+# 每天台北 01:30（UTC 17:30）呼叫 /api/cron/archive：把昨天與前天的 API 使用紀錄、資料差異、回饋、
+# 歷史數據摘要寫進紀錄庫（Google 試算表，只增不刪），並記錄資料庫用量。重跑安全（依 Uid 去重）。
+# 補歸檔指定日期：手動執行時填 days（例如 2026-12-20,2026-12-21）。
+on:
+  schedule:
+    - cron: "30 17 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "要補歸檔的日期（YYYY-MM-DD，逗號分隔；留空＝昨天與前天）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 呼叫歸檔
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DAYS: ${{ github.event.inputs.days }}
+        run: |
+          set -u
+          if [ -z "${CRON_SECRET:-}" ]; then echo "::error::沒有 CRON_SECRET（步驟見 docs/自動修改發布設定.md）"; exit 1; fi
+          url="https://stock-web-rho.vercel.app/api/cron/archive"
+          [ -n "${DAYS:-}" ] && url="$url?days=$DAYS"
+          body=$(mktemp)
+          code=$(curl -sS --max-time 150 -o "$body" -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "$url" || echo 000)
+          echo "HTTP $code"; cat "$body"; echo
+          if [ "$code" != "200" ]; then echo "::error title=歸檔失敗::HTTP $code"; exit 1; fi
+          if [ "$(jq -r '.configured' "$body")" = "false" ]; then echo "::warning title=尚未設定紀錄庫::ARCHIVE_GAS_URL／ARCHIVE_GAS_SECRET 沒設，紀錄只留在 Redis 14 天"; fi

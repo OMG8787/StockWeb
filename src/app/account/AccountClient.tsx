@@ -8,6 +8,7 @@ import { useProfile } from "@/lib/auth/useProfile";
 import { btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import ApiKeysPanel from "./ApiKeysPanel";
 import SystemSettingsPanel from "./SystemSettingsPanel";
+import DbStatusPanel from "./DbStatusPanel";
 
 export default function AccountClient() {
   const params = useSearchParams();
@@ -130,6 +131,7 @@ export default function AccountClient() {
       </form>
 
       {profile && !force && isAdmin(profile.perms) && <SystemSettingsPanel />}
+      {profile && !force && isAdmin(profile.perms) && <DbStatusPanel />}
       {profile && !force && (hasPerm(profile.perms, [PERM.API]) || isAdmin(profile.perms)) && <ApiKeysPanel myAccount={profile.account} />}
     </div>
   );

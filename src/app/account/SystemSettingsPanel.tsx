@@ -73,7 +73,7 @@ export default function SystemSettingsPanel() {
                 <span className={`ml-2 text-xs ${s[k] ? "text-(--price-down)" : "text-(--text-muted)"}`}>{s[k] ? "已開啟" : "已關閉"}</span>
               </p>
               <p className="text-xs text-(--text-secondary)">{SYSTEM_SETTING_LABELS[k].detail}</p>
-              {k === "autoFixEnabled" && <p className="text-xs text-(--text-muted)">（自動修改流程建置中：開關先存好，流程完成後依這個開關決定要不要觸發）</p>}
+              {k === "autoFixEnabled" && <p className="text-xs text-(--text-muted)">（需先完成 docs/自動修改發布設定.md 的 GitHub 與 Vercel 設定，開關才會真的觸發修改）</p>}
             </div>
           </div>
         ))}
