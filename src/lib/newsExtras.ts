@@ -101,7 +101,7 @@ export const STOCK_NEWS_LIMIT = 12;
  * 只給頁面顯示，不影響 AI 參考資料（那邊由系統開關 museNewsInAi 控制）。5 分鐘快取；任一來源失敗都不影響其他。
  */
 export function getStockNewsItems(symbol: string, market: "TW" | "US", name: string): Promise<NewsFeedItem[]> {
-  return cached(`stock-news:v2:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
+  return cached(`stock-news:v3:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
     const [sources, muse] = await Promise.all([
       fetchStockNewsSources(symbol, market, `${name} ${symbol}`, 20).catch(() => ({ items: [] as SourcedNews[] })),
       listUsableAgentNews({ symbol, limit: 10 }).catch(() => [] as NewsView[]),

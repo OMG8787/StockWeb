@@ -83,6 +83,9 @@ async function officialAnnouncements(symbol: string): Promise<SourcedNews[]> {
   }));
 }
 
+/** 美股 Google News 每個語言版各抓幾則：搜尋結果常混進報價頁（頁面層會過濾掉，見 newsExtras.isNonNewsTitle），多抓一些過濾後才夠看。 */
+const US_GOOGLE_PER_LOCALE = 8;
+
 /** 個股的多來源新聞（官方重大訊息＋Google News＋鉅亨網＋Yahoo 股市；美股＝Google 中英＋Finnhub）。 */
 export async function fetchStockNewsSources(symbol: string, market: "TW" | "US", query: string, limit = 12): Promise<AggregateResult> {
   const adapters: NewsSourceAdapter[] =
@@ -94,7 +97,7 @@ export async function fetchStockNewsSources(symbol: string, market: "TW" | "US",
           { id: "yahoo-tw", authority: "media", load: () => fetchYahooTwStockRss(symbol, 6) },
         ]
       : [
-          { id: "google-news", authority: "media", load: () => fetchNewsMulti(query, 4, ["zh-TW", "en-US"]) },
+          { id: "google-news", authority: "media", load: () => fetchNewsMulti(query, US_GOOGLE_PER_LOCALE, ["zh-TW", "en-US"]) },
           { id: "finnhub", authority: "media", load: () => fetchFinnhubCompanyNews(symbol, 4) },
         ];
   const r = await aggregateNews(adapters);
