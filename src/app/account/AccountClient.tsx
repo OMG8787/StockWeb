@@ -7,6 +7,7 @@ import { MIN_PASSWORD_LENGTH_CLIENT } from "@/lib/auth/clientConstants";
 import { useProfile } from "@/lib/auth/useProfile";
 import { btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import ApiKeysPanel from "./ApiKeysPanel";
+import SystemSettingsPanel from "./SystemSettingsPanel";
 
 export default function AccountClient() {
   const params = useSearchParams();
@@ -128,6 +129,7 @@ export default function AccountClient() {
         </button>
       </form>
 
+      {profile && !force && isAdmin(profile.perms) && <SystemSettingsPanel />}
       {profile && !force && (hasPerm(profile.perms, [PERM.API]) || isAdmin(profile.perms)) && <ApiKeysPanel myAccount={profile.account} />}
     </div>
   );

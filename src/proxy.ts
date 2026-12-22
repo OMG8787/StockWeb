@@ -10,6 +10,7 @@ import {
 import { kvFromRedis, refreshSession } from "@/lib/auth/sessionRefresh";
 import { apiKeyFromHeaders, isApiKeyBlocked, resolveApiKey, touchApiKey, withinRateLimit, type ApiKeyKv } from "@/lib/auth/apiKeys";
 import { encodeSession } from "@/lib/auth/sessionCookie";
+import { getSystemSettings } from "@/lib/systemSettings";
 import { redis } from "@/lib/data/kv";
 
 const authKv = kvFromRedis(redis);
@@ -56,6 +57,9 @@ const keyError = (error: string, status: number) => NextResponse.json({ error },
  */
 async function handleApiKey(request: NextRequest, event: NextFetchEvent, key: string, need: number[]): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+  if (!(await getSystemSettings()).apiKeysEnabled) {
+    return keyError("🔐 系統管理員已暫停 AI 代理 API（帳號設定頁的系統開關），請稍後再試或聯絡管理員", 403);
+  }
   let id;
   try {
     id = await resolveApiKey(key, apiKv);

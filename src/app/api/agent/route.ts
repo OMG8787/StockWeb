@@ -6,6 +6,7 @@ import { PERMISSION_LIST } from "@/lib/auth/permissions";
 import { sessionFrom } from "@/lib/auth/server";
 import { AGENT_ISSUE_ACTIONS, AGENT_ISSUE_CATEGORIES } from "@/lib/feedbackStore";
 import { SITE_URL } from "@/lib/site";
+import { getSystemSettings } from "@/lib/systemSettings";
 
 /**
  * AI 代理的第一站：我是誰、這把金鑰能用哪些 API（allowed／why）、工作規則。
@@ -16,7 +17,9 @@ export async function GET(req: NextRequest) {
   if (!s) return NextResponse.json({ error: "未登入" }, { status: 401 });
   const scopeHeader = req.headers.get("x-sw-api-scope");
   const scope: ApiKeyScope | null = s.sid.startsWith("apikey:") ? (scopeHeader === "read" ? "read" : "rw") : null;
+  const sys = await getSystemSettings();
   return NextResponse.json({
+    system: { apiKeysEnabled: sys.apiKeysEnabled, autoFixEnabled: sys.autoFixEnabled },
     me: {
       account: s.acc,
       name: s.name,
