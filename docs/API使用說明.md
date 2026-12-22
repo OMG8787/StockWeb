@@ -103,9 +103,12 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - **方向與股價是否一致**：利多但當天跌超過 3%、或利空但漲超過 3% → verdict＝背離（可能已反映、市場不認同，或消息有誤）。
 - **舊聞**：發布超過 72 小時 → 標「舊聞」（今天的股價反應不一定跟它有關）。發布時間比現在晚 → 標時區可能寫錯。
 
-查詢：GET /api/agent/news?symbol=2330、?flagged=1（只看有異常的）、?since=2026-12-01。回傳的 summary 有利多／利空／中性數量、背離數。
+**社群貼文**（Meta 平台 Facebook／Instagram／Threads，以及 PTT、X、LINE 社群）：同一個 API，多填 channel=social、platform、author、engagement。沒有網址時用「平台＋作者＋標題」去重，同一則不會重複寫入。
+- **是否有佐證**：寫入時程式看同代號前後 72 小時內有沒有官方（重大訊息）或媒體新聞報導相近事件（關鍵詞重疊，不用 AI）→ corroboration＝已有佐證（附是哪則）或未經證實。
 
-之後規劃：把這些新聞與比對結果接進本站 AI 問答與評等（要先跑跨模型評測、回測證明有幫助才上線）。
+查詢：GET /api/agent/news?symbol=2330、?flagged=1（只看有異常的）、?channel=social、?since=2026-12-01。回傳的 summary 有利多／利空／中性數量、背離數、社群貼文數、未經證實數。
+
+網站怎麼用：新聞牆（/news）會一起列出 Muse 寫入的新聞與社群貼文，標示「🤖 Muse 寫入」、平台、「⚠️ 社群／未經證實」或「✅ 已有佐證」（查無代號與超過 72 小時的不列）。AI 問答要等系統管理員打開「AI 參考 Muse 寫入的新聞與社群貼文」開關才會參考（要先跑跨模型評測）；新聞不會影響本站評等分數。
 
 ## 6. 操作模擬倉與策略 {#sim}
 
@@ -173,7 +176,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 8. 收盤後寫一段當日摘要（各倉報酬 vs 大盤 vs 0050、今天回報了哪些問題、驗證了哪些修正）給我。
 ```
 
-### 新聞排程：定時查新聞寫入資料庫，系統自動比對股價
+### 新聞排程：定時查新聞與社群貼文寫入資料庫，系統自動比對股價與佐證
 
 用途：排程（例如每天 08:00、12:00、15:00、21:00）讓 Muse 查新聞並寫入
 
@@ -188,10 +191,12 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 你是新聞排程助手，每次執行：
 1. 查最近的台股與國際財經新聞（公司公告、營收、法說會、產業、政策、利率、匯率、國際股市、原物料、地緣政治），優先用可靠來源（公開資訊觀測站、證交所、經濟日報、工商時報、鉅亨網、Reuters、Bloomberg）。
 2. 每則整理成：title、url（原文網址）、source、publishedAt（ISO 8601 含時區）、summary（100～300 字重點）、symbols（相關台股代號，最多 5 個，例如 ["2330"]；美股用代號如 "NVDA"）、sentiment（對這些股票是 positive／negative／neutral）、importance（1～5）、tags（例如 營收、法說、政策、利率、地緣政治）。
-3. POST {{網址}}/api/agent/news {"items":[…]}，一次最多 30 筆，太多就分批；同網址系統會自動略過。
-4. 看回應每筆的 check：verdict「背離」＝消息方向跟今天股價相反（例如利多卻大跌），flags 會說明原因。背離或重大（importance ≥ 4）的，再查證一次：消息正確但市場反應相反 → 回報 category「新聞事件」說明可能原因；消息本身有誤 → 不用回報，下次修正。
-5. 偶爾 GET /api/agent/news?flagged=1 看累積的異常。
-6. 回報：寫入幾筆、略過幾筆、有哪些背離與你的判斷。
+3. 社群貼文（Facebook、Instagram、Threads 等 Meta 平台，以及 PTT、X、LINE 社群）：你通常比網站先看到，有提到台股／美股個股、可能影響股價的才寫。每則多填 channel:"social"、platform（meta／facebook／instagram／threads／ptt／x／line／other）、author（作者帳號或暱稱）、engagement（按讚＋留言＋分享總數，看得到才填）；沒有網址可以不填 url，但 title 要寫清楚貼文在說什麼（例如「Threads 傳聞：XX 下月接到大單」）。不要把傳聞寫成事實，summary 寫『貼文宣稱…』。
+4. POST {{網址}}/api/agent/news {"items":[…]}，一次最多 30 筆，太多就分批；同網址（社群沒網址時同平台＋作者＋標題）系統會自動略過。
+5. 看回應每筆的 check：verdict「背離」＝消息方向跟今天股價相反（例如利多卻大跌），flags 會說明原因。背離或重大（importance ≥ 4）的，再查證一次：消息正確但市場反應相反 → 回報 category「新聞事件」說明可能原因；消息本身有誤 → 不用回報，下次修正。
+6. 社群貼文看回應的 corroboration：「已有佐證」＝72 小時內有官方或媒體新聞報導相近事件（matches 列出是哪則）；「未經證實」＝還沒有，網站會標「社群／未經證實」。之後若查到正式新聞，照第 2 步另外寫一筆新聞（channel 不填）。
+7. 偶爾 GET /api/agent/news?flagged=1 看累積的異常、?channel=social 看社群貼文。
+8. 回報：寫入幾筆（新聞／社群各幾筆）、略過幾筆、有哪些背離、哪些社群傳聞未經證實與你的判斷。
 ```
 
 ### 工作規則（GET /api/agent 的 rules）
@@ -249,23 +254,23 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 
 ### 新聞寫入與比對
 
-#### `POST /api/agent/news` — 寫入新聞（一次最多 30 筆，同網址自動去重）
+#### `POST /api/agent/news` — 寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）
 
 - 權限：API 串接
-- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[] }] }
+- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }] }
 - 範例：
 
   ```json
   {"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}
   ```
-- 回傳：added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞）、duplicates
-- 💡 check 由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」。
+- 回傳：added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates
+- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。
 
 #### `GET /api/agent/news` — 查新聞與比對結果
 
 - 權限：登入即可
-- 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、flagged=1（只看有異常的）、limit（預設 50，最多 500）
-- 回傳：items、summary（筆數、利多／利空／中性、背離數、異常數）
+- 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、flagged=1（只看有異常的）、limit（預設 50，最多 500）
+- 回傳：items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）
 
 ### 模擬倉與策略（網頁「模擬倉」選單的所有操作）
 

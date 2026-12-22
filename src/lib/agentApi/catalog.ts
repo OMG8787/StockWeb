@@ -70,17 +70,17 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
 
   // ───────── 新聞 ─────────
   {
-    group: G[2], method: "POST", path: "/api/agent/news", title: "寫入新聞（一次最多 30 筆，同網址自動去重）",
-    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[] }] }",
+    group: G[2], method: "POST", path: "/api/agent/news", title: "寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）",
+    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }] }",
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
-    returns: "added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞）、duplicates",
+    returns: "added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
-    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
-    returns: "items、summary（筆數、利多／利空／中性、背離數、異常數）",
+    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
+    returns: "items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）",
   },
 
   // ───────── 模擬倉與策略 ─────────

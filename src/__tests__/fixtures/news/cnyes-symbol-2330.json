@@ -1,0 +1,419 @@
+{
+ "items": {
+  "data": [
+   {
+    "newsId": 6701499,
+    "title": "美晶片3法強制裝GPS追蹤？經部急拋4點定錨台積電等大廠：守法規不踩紅線",
+    "summary": null,
+    "publishAt": 1797920954,
+    "stock": null,
+    "market": [],
+    "categoryName": "台股新聞",
+    "source": null
+   },
+   {
+    "newsId": 6701495,
+    "title": "〈台股盤後〉市場信心太脆弱 大盤收低下跌853點跌破月線  連39K也不保",
+    "summary": null,
+    "publishAt": 1797920254,
+    "stock": null,
+    "market": [
+     {
+      "code": "2330",
+      "name": "台積電",
+      "symbol": "TWS:2330:STOCK"
+     },
+     {
+      "code": "2383",
+      "name": "台光電",
+      "symbol": "TWS:2383:STOCK"
+     },
+     {
+      "code": "3037",
+      "name": "欣興",
+      "symbol": "TWS:3037:STOCK"
+     },
+     {
+      "code": "3189",
+      "name": "景碩",
+      "symbol": "TWS:3189:STOCK"
+     },
+     {
+      "code": "8046",
+      "name": "南電",
+      "symbol": "TWS:8046:STOCK"
+     }
+    ],
+    "categoryName": "台股新聞",
+    "source": null
+   },
+   {
+    "newsId": 6701198,
+    "title": "〈台股開盤〉受晶片法案通過影響 台股開盤重挫520點一度失守39K",
+    "summary": null,
+    "publishAt": 1797905767,
+    "stock": null,
+    "market": [
+     {
+      "code": "2330",
+      "name": "台積電",
+      "symbol": "TWS:2330:STOCK"
+     },
+     {
+      "code": "2454",
+      "name": "聯發科",
+      "symbol": "TWS:2454:STOCK"
+     },
+     {
+      "code": "2308",
+      "name": "台達電",
+      "symbol": "TWS:2308:STOCK"
+     },
+     {
+      "code": "2344",
+      "name": "華邦電",
+      "symbol": "TWS:2344:STOCK"
+     },
+     {
+      "code": "3443",
+      "name": "創意",
+      "symbol": "TWS:3443:STOCK"
+     },
+     {
+      "code": "2357",
+      "name": "華碩",
+      "symbol": "TWS:2357:STOCK"
+     },
+     {
+      "code": "3529",
+      "name": "力旺",
+      "symbol": "TWS:3529:STOCK"
+     },
+     {
+      "code": "5212",
+      "name": "凌網",
+      "symbol": "TWS:5212:STOCK"
+     },
+     {
+      "code": "6697",
+      "name": "東捷資訊",
+      "symbol": "TWS:6697:STOCK"
+     },
+     {
+      "code": "7823",
+      "name": "奧義賽博-KY創",
+      "symbol": "TWS:7823:STOCK"
+     },
+     {
+      "code": "7765",
+      "name": "中華資安",
+      "symbol": "TWS:7765:STOCK"
+     },
+     {
+      "code": "3664",
+      "name": "安瑞-KY",
+      "symbol": "TWS:3664:STOCK"
+     },
+     {
+      "code": "6588",
+      "name": "東典",
+      "symbol": "TWS:6588:STOCK"
+     },
+     {
+      "code": "6263",
+      "name": "普萊德",
+      "symbol": "TWS:6263:STOCK"
+     },
+     {
+      "code": "2881",
+      "name": "富邦金",
+      "symbol": "TWS:2881:STOCK"
+     },
+     {
+      "code": "2882",
+      "name": "國泰金",
+      "symbol": "TWS:2882:STOCK"
+     },
+     {
+      "code": "2892",
+      "name": "第一金",
+      "symbol": "TWS:2892:STOCK"
+     },
+     {
+      "code": "2880",
+      "name": "華南金",
+      "symbol": "TWS:2880:STOCK"
+     },
+     {
+      "code": "US-SPCX",
+      "name": "SpaceX",
+      "symbol": "USS:SPCX:STOCK"
+     },
+     {
+      "code": "US-NVDA",
+      "name": "Nvidia",
+      "symbol": "USS:NVDA:STOCK"
+     }
+    ],
+    "categoryName": "台股新聞",
+    "source": null
+   },
+   {
+    "newsId": 6700551,
+    "title": "聖誕行情周三見真章！國安基金兆元銀彈何時注入？",
+    "summary": null,
+    "publishAt": 1797846009,
+    "stock": null,
+    "market": [
+     {
+      "code": "7765",
+      "name": "中華資安",
+      "symbol": "TWS:7765:STOCK"
+     },
+     {
+      "code": "6697",
+      "name": "東捷資訊",
+      "symbol": "TWS:6697:STOCK"
+     },
+     {
+      "code": "8272",
+      "name": "全景軟體",
+      "symbol": "TWS:8272:STOCK"
+     },
+     {
+      "code": "6690",
+      "name": "安碁資訊",
+      "symbol": "TWS:6690:STOCK"
+     },
+     {
+      "code": "7714",
+      "name": "創泓科技",
+      "symbol": "TWS:7714:STOCK"
+     },
+     {
+      "code": "6590",
+      "name": "普鴻",
+      "symbol": "TWS:6590:STOCK"
+     },
+     {
+      "code": "6245",
+      "name": "立端",
+      "symbol": "TWS:6245:STOCK"
+     },
+     {
+      "code": "3564",
+      "name": "其陽",
+      "symbol": "TWS:3564:STOCK"
+     },
+     {
+      "code": "6416",
+      "name": "瑞祺電通",
+      "symbol": "TWS:6416:STOCK"
+     },
+     {
+      "code": "3029",
+      "name": "零壹",
+      "symbol": "TWS:3029:STOCK"
+     },
+     {
+      "code": "3147",
+      "name": "大綜",
+      "symbol": "TWS:3147:STOCK"
+     },
+     {
+      "code": "3529",
+      "name": "力旺",
+      "symbol": "TWS:3529:STOCK"
+     },
+     {
+      "code": "2049",
+      "name": "上銀",
+      "symbol": "TWS:2049:STOCK"
+     },
+     {
+      "code": "4576",
+      "name": "大銀微系統",
+      "symbol": "TWS:4576:STOCK"
+     },
+     {
+      "code": "6166",
+      "name": "凌華",
+      "symbol": "TWS:6166:STOCK"
+     },
+     {
+      "code": "8234",
+      "name": "新漢",
+      "symbol": "TWS:8234:STOCK"
+     },
+     {
+      "code": "2359",
+      "name": "所羅門",
+      "symbol": "TWS:2359:STOCK"
+     },
+     {
+      "code": "2395",
+      "name": "研華",
+      "symbol": "TWS:2395:STOCK"
+     },
+     {
+      "code": "6414",
+      "name": "樺漢",
+      "symbol": "TWS:6414:STOCK"
+     },
+     {
+      "code": "8050",
+      "name": "廣積",
+      "symbol": "TWS:8050:STOCK"
+     },
+     {
+      "code": "3022",
+      "name": "威強電",
+      "symbol": "TWS:3022:STOCK"
+     },
+     {
+      "code": "3227",
+      "name": "原相",
+      "symbol": "TWS:3227:STOCK"
+     },
+     {
+      "code": "5388",
+      "name": "中磊",
+      "symbol": "TWS:5388:STOCK"
+     },
+     {
+      "code": "3596",
+      "name": "智易",
+      "symbol": "TWS:3596:STOCK"
+     },
+     {
+      "code": "6285",
+      "name": "啟碁",
+      "symbol": "TWS:6285:STOCK"
+     },
+     {
+      "code": "3558",
+      "name": "神準",
+      "symbol": "TWS:3558:STOCK"
+     },
+     {
+      "code": "6263",
+      "name": "普萊德",
+      "symbol": "TWS:6263:STOCK"
+     },
+     {
+      "code": "4906",
+      "name": "正文",
+      "symbol": "TWS:4906:STOCK"
+     },
+     {
+      "code": "4979",
+      "name": "華星光",
+      "symbol": "TWS:4979:STOCK"
+     },
+     {
+      "code": "3163",
+      "name": "波若威",
+      "symbol": "TWS:3163:STOCK"
+     },
+     {
+      "code": "3450",
+      "name": "聯鈞",
+      "symbol": "TWS:3450:STOCK"
+     },
+     {
+      "code": "3081",
+      "name": "聯亞",
+      "symbol": "TWS:3081:STOCK"
+     },
+     {
+      "code": "6442",
+      "name": "光聖",
+      "symbol": "TWS:6442:STOCK"
+     },
+     {
+      "code": "2330",
+      "name": "台積電",
+      "symbol": "TWS:2330:STOCK"
+     },
+     {
+      "code": "2454",
+      "name": "聯發科",
+      "symbol": "TWS:2454:STOCK"
+     },
+     {
+      "code": "2308",
+      "name": "台達電",
+      "symbol": "TWS:2308:STOCK"
+     },
+     {
+      "code": "2317",
+      "name": "鴻海",
+      "symbol": "TWS:2317:STOCK"
+     },
+     {
+      "code": "2382",
+      "name": "廣達",
+      "symbol": "TWS:2382:STOCK"
+     },
+     {
+      "code": "3008",
+      "name": "大立光",
+      "symbol": "TWS:3008:STOCK"
+     },
+     {
+      "code": "4919",
+      "name": "新唐",
+      "symbol": "TWS:4919:STOCK"
+     },
+     {
+      "code": "3645",
+      "name": "達邁",
+      "symbol": "TWS:3645:STOCK"
+     },
+     {
+      "code": "2451",
+      "name": "創見",
+      "symbol": "TWS:2451:STOCK"
+     },
+     {
+      "code": "6488",
+      "name": "環球晶",
+      "symbol": "TWS:6488:STOCK"
+     },
+     {
+      "code": "3706",
+      "name": "神達",
+      "symbol": "TWS:3706:STOCK"
+     },
+     {
+      "code": "8069",
+      "name": "元太",
+      "symbol": "TWS:8069:STOCK"
+     },
+     {
+      "code": "8261",
+      "name": "富鼎",
+      "symbol": "TWS:8261:STOCK"
+     },
+     {
+      "code": "3675",
+      "name": "德微",
+      "symbol": "TWS:3675:STOCK"
+     },
+     {
+      "code": "2603",
+      "name": "長榮",
+      "symbol": "TWS:2603:STOCK"
+     },
+     {
+      "code": "2615",
+      "name": "萬海",
+      "symbol": "TWS:2615:STOCK"
+     }
+    ],
+    "categoryName": "專家觀點",
+    "source": null
+   }
+  ]
+ }
+}

@@ -85,6 +85,22 @@ export async function captureCase(c: EvalCase): Promise<Captured | { error: stri
     cap = { system, messages: messages.map((m) => ({ ...m })), options: { ...options } };
     return { answer: "", usedAi: false, failureReason: "eval capture" } satisfies ProviderResult;
   });
+  const { setEvalAgentNews, toView } = await import("@/lib/agentApi/newsStore");
+  setEvalAgentNews(
+    c.museNews?.map((m, i) =>
+      toView({
+        ID: `EVAL${i}`,
+        Title: m.title,
+        Summary: m.summary ?? "",
+        Symbols: m.symbols.join(","),
+        PublishedAt: m.publishedAt,
+        Channel: m.channel,
+        Platform: m.platform ?? "",
+        Author: m.author ?? "",
+        Sentiment: "neutral",
+      })
+    )
+  );
   const quiet = silenceConsole();
   try {
     await withFakeClock(c.clock, async () => {
@@ -96,6 +112,7 @@ export async function captureCase(c: EvalCase): Promise<Captured | { error: stri
   } finally {
     quiet.restore();
     setAiEvalInterceptor(undefined);
+    setEvalAgentNews(undefined);
   }
   if (!cap) return { error: "answerQuestion 沒有呼叫 AI（可能走了別的分支）" };
   const user = cap.messages[cap.messages.length - 1]?.content ?? "";

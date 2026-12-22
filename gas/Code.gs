@@ -64,7 +64,7 @@ const TABLES = {
     AgentNews: {
         key: 'ID',
         cols: ['ID', 'At', 'AtUtc', 'PublishedAt', 'Source', 'Title', 'Url', 'Summary', 'Symbols', 'Sentiment', 'Importance', 'Tags',
-            'Account', 'Name', 'UserId', 'Check']
+            'Account', 'Name', 'UserId', 'Check', 'Channel', 'Platform', 'Author', 'Engagement', 'Corroboration']
     }
 };
 

@@ -12,6 +12,7 @@ import { SECTOR_FACTORS_TITLE } from "./grounding/sectorFactors";
 import { PRICE_LEVELS_TITLE } from "./grounding/priceLevels";
 import { MARKET_HISTORY_TITLE } from "./marketHistoryText";
 import { TOPIC_NEWS_TITLE } from "@/lib/data/topicNews";
+import { MUSE_NEWS_TITLE } from "./grounding/agentNews";
 import {
   SYSTEM_ROLE,
   RULE_HONESTY,
@@ -35,6 +36,7 @@ import {
   RULE_INTRADAY_US,
   RULE_MACRO,
   RULE_TOPIC_NEWS,
+  RULE_SOCIAL_UNVERIFIED,
   RULE_RATE_HIKE_NUANCE,
   RULE_NIGHT_FUTURES,
   RULE_MOVERS,
@@ -91,6 +93,7 @@ export const BLOCK_MARKERS = {
   aiView: AI_VIEW_TITLE, // learning/aiAdjust.ts（共用常數）
   topicNews: TOPIC_NEWS_TITLE, // data/topicNews.ts（共用常數）
   ratingChange: RATING_CHANGE_TITLE, // ratingChange.ts（共用常數）
+  museNews: MUSE_NEWS_TITLE, // grounding/agentNews.ts（共用常數；系統開關 museNewsInAi 打開才會出現）
 } as const;
 
 /** 使用者引用「你更早說過」的話（看不到的對話）。 */
@@ -189,6 +192,7 @@ export function composeAskSystemPrompt(c: AskPromptContext): string {
     // 大盤／總經
     c.indexText.includes(BLOCK_MARKERS.macro) ? RULE_MACRO : "",
     (c.topicNewsText ?? "").includes(BLOCK_MARKERS.topicNews) ? RULE_TOPIC_NEWS : "",
+    dataText.includes(BLOCK_MARKERS.museNews) ? RULE_SOCIAL_UNVERIFIED : "",
     RATE_TOPIC_PATTERN.test(asked) ? RULE_RATE_HIKE_NUANCE : "",
     c.indexText.includes(BLOCK_MARKERS.nightFutures) && (outlook || MARKET_JUDGMENT_PATTERN.test(asked)) ? RULE_NIGHT_FUTURES : "",
     // 全市場篩選

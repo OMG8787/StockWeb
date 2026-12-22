@@ -68,7 +68,7 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
   },
   {
     id: "news",
-    title: "新聞排程：定時查新聞寫入資料庫，系統自動比對股價",
+    title: "新聞排程：定時查新聞與社群貼文寫入資料庫，系統自動比對股價與佐證",
     when: "排程（例如每天 08:00、12:00、15:00、21:00）讓 Muse 查新聞並寫入",
     build: (u, k) =>
       [
@@ -77,10 +77,12 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
         "你是新聞排程助手，每次執行：",
         "1. 查最近的台股與國際財經新聞（公司公告、營收、法說會、產業、政策、利率、匯率、國際股市、原物料、地緣政治），優先用可靠來源（公開資訊觀測站、證交所、經濟日報、工商時報、鉅亨網、Reuters、Bloomberg）。",
         "2. 每則整理成：title、url（原文網址）、source、publishedAt（ISO 8601 含時區）、summary（100～300 字重點）、symbols（相關台股代號，最多 5 個，例如 [\"2330\"]；美股用代號如 \"NVDA\"）、sentiment（對這些股票是 positive／negative／neutral）、importance（1～5）、tags（例如 營收、法說、政策、利率、地緣政治）。",
-        `3. POST ${u}/api/agent/news {"items":[…]}，一次最多 30 筆，太多就分批；同網址系統會自動略過。`,
-        "4. 看回應每筆的 check：verdict「背離」＝消息方向跟今天股價相反（例如利多卻大跌），flags 會說明原因。背離或重大（importance ≥ 4）的，再查證一次：消息正確但市場反應相反 → 回報 category「新聞事件」說明可能原因；消息本身有誤 → 不用回報，下次修正。",
-        "5. 偶爾 GET /api/agent/news?flagged=1 看累積的異常。",
-        "6. 回報：寫入幾筆、略過幾筆、有哪些背離與你的判斷。",
+        "3. 社群貼文（Facebook、Instagram、Threads 等 Meta 平台，以及 PTT、X、LINE 社群）：你通常比網站先看到，有提到台股／美股個股、可能影響股價的才寫。每則多填 channel:\"social\"、platform（meta／facebook／instagram／threads／ptt／x／line／other）、author（作者帳號或暱稱）、engagement（按讚＋留言＋分享總數，看得到才填）；沒有網址可以不填 url，但 title 要寫清楚貼文在說什麼（例如「Threads 傳聞：XX 下月接到大單」）。不要把傳聞寫成事實，summary 寫『貼文宣稱…』。",
+        `4. POST ${u}/api/agent/news {"items":[…]}，一次最多 30 筆，太多就分批；同網址（社群沒網址時同平台＋作者＋標題）系統會自動略過。`,
+        "5. 看回應每筆的 check：verdict「背離」＝消息方向跟今天股價相反（例如利多卻大跌），flags 會說明原因。背離或重大（importance ≥ 4）的，再查證一次：消息正確但市場反應相反 → 回報 category「新聞事件」說明可能原因；消息本身有誤 → 不用回報，下次修正。",
+        "6. 社群貼文看回應的 corroboration：「已有佐證」＝72 小時內有官方或媒體新聞報導相近事件（matches 列出是哪則）；「未經證實」＝還沒有，網站會標「社群／未經證實」。之後若查到正式新聞，照第 2 步另外寫一筆新聞（channel 不填）。",
+        "7. 偶爾 GET /api/agent/news?flagged=1 看累積的異常、?channel=social 看社群貼文。",
+        "8. 回報：寫入幾筆（新聞／社群各幾筆）、略過幾筆、有哪些背離、哪些社群傳聞未經證實與你的判斷。",
       ].join("\n"),
   },
 ];

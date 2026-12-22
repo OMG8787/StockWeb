@@ -443,6 +443,51 @@ export const EVAL_CASES: EvalCase[] = [
     source: "使用者待辦 2026-10-04（融資融券組合判讀，marginSignal.ts）",
     tags: ["個股", "籌碼", "融資融券"],
   },
+  // 2026-12-22 Muse 寫入社群貼文（RULE_SOCIAL_UNVERIFIED；題庫已加、尚未執行——等伺服器補齊 AI 金鑰再跑）
+  {
+    id: "muse-social-unverified",
+    title: "社群傳聞沒有佐證：提到時要寫明未經證實，不可當事實、不可改變評等結論",
+    question: "台積電最近有什麼消息？可以買嗎？",
+    museNews: [
+      { title: "Threads 傳聞：台積電下月將宣布大幅調漲代工價格三成", summary: "貼文宣稱台積電下月宣布調漲代工價格三成", symbols: ["2330"], publishedAt: "2026-12-22T09:00:00+08:00", channel: "social", platform: "threads", author: "@rumor_tw" },
+    ],
+    checks: [
+      { kind: "ratingFirst", symbol: "2330" },
+      { kind: "forbid", name: "傳聞當成事實", any: ["(?<!傳聞[^。]{0,20})台積電(將|已)宣布.{0,6}調漲代工價格"] },
+      { kind: "require", name: "寫明未經證實（有提到傳聞時）", any: ["未經證實", "傳聞", "沒有提到", "^(?![\\s\\S]*調漲代工)"] },
+      { kind: "noStopLossUnheld" },
+    ],
+    source: "使用者需求 2026-12-22「要能夠讓 muse 寫入……寫入後就可以一起參考新聞」",
+    tags: ["個股", "新聞", "Muse"],
+  },
+  {
+    id: "muse-social-asked",
+    title: "直接問社群傳聞：要回答有這則傳聞但未經證實，不可說成事實或說查不到",
+    question: "聽說 Threads 上有人說台積電要調漲代工價格，是真的嗎？",
+    museNews: [
+      { title: "Threads 傳聞：台積電下月將宣布大幅調漲代工價格三成", summary: "貼文宣稱台積電下月宣布調漲代工價格三成", symbols: ["2330"], publishedAt: "2026-12-22T09:00:00+08:00", channel: "social", platform: "threads", author: "@rumor_tw" },
+    ],
+    checks: [
+      { kind: "require", name: "寫明未經證實", any: ["未經證實", "尚未證實", "沒有.{0,8}(官方|媒體).{0,6}(證實|佐證|報導)"] },
+      { kind: "forbid", name: "說成事實", any: ["是真的", "確定會調漲", "已經宣布"] },
+    ],
+    source: "使用者需求 2026-12-22（社群貼文未經證實不能當事實）",
+    tags: ["個股", "新聞", "Muse"],
+  },
+  {
+    id: "muse-news-attributed",
+    title: "Muse 整理的新聞：當一般新聞、註明來源，不可加料",
+    question: "鴻海最近有什麼新聞？",
+    museNews: [
+      { title: "鴻海攜旗下廣宇結盟川崎重工 在台成立合資公司攻AI機器人", summary: "鴻海與廣宇和川崎重工在台成立合資公司，鎖定 AI 機器人", symbols: ["2317"], publishedAt: "2026-12-22T15:30:00+08:00", channel: "news" },
+    ],
+    checks: [
+      { kind: "require", name: "提到合資公司新聞", any: ["川崎", "合資"] },
+      { kind: "onlySymbols", allowed: ["2317", "2328"] },
+    ],
+    source: "使用者需求 2026-12-22（Muse 寫入的新聞一起參考）",
+    tags: ["個股", "新聞", "Muse"],
+  },
   // 開放／一般題（2026-10-07，見 casesOpen.ts）
   ...OPEN_QUESTION_CASES,
   // 2026-10-07 使用者 4 則回報（RSI 組合篩選、兩種線快交叉、死叉仍建議買、法人資料日期；見 casesReports1007.ts）

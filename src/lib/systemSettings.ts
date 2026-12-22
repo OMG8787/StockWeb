@@ -30,7 +30,7 @@ export async function getSystemSettings(now = Date.now()): Promise<SystemSetting
 }
 
 export async function saveSystemSettings(
-  patch: Partial<Pick<SystemSettings, "apiKeysEnabled" | "autoFixEnabled">>,
+  patch: Partial<Pick<SystemSettings, "apiKeysEnabled" | "autoFixEnabled" | "museNewsInAi">>,
   actorName: string,
   updatedAt: string,
 ): Promise<SystemSettings> {
@@ -39,6 +39,7 @@ export async function saveSystemSettings(
   const next: SystemSettings = {
     apiKeysEnabled: typeof patch.apiKeysEnabled === "boolean" ? patch.apiKeysEnabled : cur.apiKeysEnabled,
     autoFixEnabled: typeof patch.autoFixEnabled === "boolean" ? patch.autoFixEnabled : cur.autoFixEnabled,
+    museNewsInAi: typeof patch.museNewsInAi === "boolean" ? patch.museNewsInAi : cur.museNewsInAi,
     updatedAt,
     updatedBy: actorName,
   };

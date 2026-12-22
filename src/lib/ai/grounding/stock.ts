@@ -2,6 +2,10 @@ import { getChart, getChartLive, getChips, getChipsRatios, getEarnings, getFunda
 import type { Market } from "@/lib/data";
 import { dedupeNews, fetchNews, fetchNewsMulti, type NewsItem } from "@/lib/data/news";
 import { fetchFinnhubCompanyNews } from "@/lib/data/finnhub";
+import { fetchStockNewsSources } from "@/lib/data/newsSources";
+import { getSystemSettings } from "@/lib/systemSettings";
+import { evalAgentNewsActive, listUsableAgentNews } from "@/lib/agentApi/newsStore";
+import { describeAgentNews } from "./agentNews";
 
 /** 美股個股新聞每次最多從 Finnhub 補幾則（Google News 中英兩版各 4 則之外） */
 const FINNHUB_NEWS_LIMIT = 4;
@@ -10,7 +14,9 @@ const FINNHUB_NEWS_LIMIT = 4;
  * 美股：Google News（中英兩版）＋ Finnhub company-news 合併去重；Finnhub 沒設定金鑰時
  * fetchFinnhubCompanyNews 直接回空陣列，結果跟以前完全一樣。台股維持只用 Google News。
  */
-async function fetchStockNews(quote: { symbol: string; market: Market }, newsQuery: string): Promise<NewsItem[]> {
+async function fetchStockNews(quote: { symbol: string; market: Market }, newsQuery: string, multiSource = false): Promise<NewsItem[]> {
+  // 系統開關 museNewsInAi 打開：改用多來源（官方重大訊息＋Google＋鉅亨網＋Yahoo 股市；美股 Google 中英＋Finnhub），見 data/newsSources。
+  if (multiSource) return (await fetchStockNewsSources(quote.symbol, quote.market, newsQuery, 10)).items;
   if (quote.market !== "US") return fetchNews(newsQuery, 8);
   const [google, finnhub] = await Promise.all([
     fetchNewsMulti(newsQuery, 4, ["zh-TW", "en-US"]).catch(() => []),
@@ -91,6 +97,13 @@ export async function buildStockGrounding(
   // surfaces English-language wire coverage (Reuters/Bloomberg/MarketWatch)
   // that the zh-TW edition mostly doesn't carry.
   const newsQuery = `${quote.name} ${quote.symbol}`;
+  // Muse 寫入的新聞／社群貼文與多來源新聞：系統開關 museNewsInAi（預設關，等跨模型評測通過才打開）。
+  const museOn =
+    evalAgentNewsActive() ||
+    (await getSystemSettings()
+      .then((x) => x.museNewsInAi)
+      .catch(() => false));
+  const agentNewsPromise = museOn ? listUsableAgentNews({ symbol: quote.symbol, limit: 10 }).catch(() => []) : Promise.resolve([]);
   const chipsRatiosPromise = getChipsRatios(quote.symbol, quote.market).catch(() => null);
   // 各段自己有時間上限、全部 fail open（見 history.ts），跟下面其他資料並行跑。
   const historyPromise = chipsRatiosPromise
@@ -106,7 +119,7 @@ export async function buildStockGrounding(
   }).catch(() => undefined);
   const [earnings, news, fundamentals, chips, announcements, chipsRatios, socialSentiment, historyText, sectorFactorsText] = await Promise.all([
     getEarnings(quote.symbol, quote.market).catch(() => null),
-    fetchStockNews(quote, newsQuery).catch(() => []),
+    fetchStockNews(quote, newsQuery, museOn).catch(() => []),
     getFundamentals(quote.symbol, quote.market).catch(() => null),
     getChips(quote.symbol, quote.market).catch(() => null),
     getMaterialAnnouncements(quote.symbol, quote.market).catch(() => []),
@@ -319,6 +332,12 @@ export async function buildStockGrounding(
   if (newsLines.length > 0) {
     lines.push(`近期相關新聞：\n${newsLines.join("\n")}`);
   }
+  const agentNewsText = describeAgentNews(
+    await agentNewsPromise,
+    news.map((n) => ({ title: n.title, source: n.source, pubDate: n.pubDate, link: n.link, authority: (n as { authority?: "official" | "media" | "social" }).authority ?? "media" })),
+    [quote.symbol, quote.name]
+  );
+  if (agentNewsText) lines.push(agentNewsText);
 
   return { symbol: quote.symbol, text: lines.join("\n") };
 }

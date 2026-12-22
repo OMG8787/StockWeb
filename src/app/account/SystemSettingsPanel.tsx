@@ -5,7 +5,7 @@ import { cardCls, sendJson } from "@/components/auth/ui";
 import { SYSTEM_SETTING_LABELS, type SystemSettings } from "@/lib/systemSettingsShared";
 
 type Key = keyof typeof SYSTEM_SETTING_LABELS;
-const KEYS: Key[] = ["apiKeysEnabled", "autoFixEnabled"];
+const KEYS: Key[] = ["apiKeysEnabled", "autoFixEnabled", "museNewsInAi"];
 
 /** 帳號設定頁「🛠 系統開關」：只有系統管理員看得到（AccountClient 判斷），API 也只收系統管理員。 */
 export default function SystemSettingsPanel() {

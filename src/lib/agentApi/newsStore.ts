@@ -3,6 +3,9 @@ import { taipeiNow } from "@/lib/auth/accounts";
 import { getStore, type Row } from "@/lib/auth/store";
 import { detectMarket, getQuotesBatch, normalizeSymbol } from "@/lib/data";
 import { NEWS_SENTIMENTS, checkNews, type NewsCheck, type NewsQuoteSnap, type NewsSentiment } from "./newsCheck";
+import { corroborate, type Corroboration, type CorroborationCandidate } from "./newsCorroborate";
+import { fetchStockNewsSources } from "@/lib/data/newsSources";
+import { cached } from "@/lib/data/cache";
 
 /**
  * AI 代理寫入的新聞（AgentNews 表）。Muse 排程查新聞 → POST /api/agent/news → 這裡去重、比對當下報價
@@ -15,6 +18,22 @@ export const NEWS_MAX_SYMBOLS_PER_ITEM = 5;
 
 export class NewsInputError extends Error {}
 
+/** 頻道：news＝新聞（預設）、social＝社群貼文（Meta／PTT／X／LINE 社群等，Muse 比我們先看到）。 */
+export const NEWS_CHANNELS = ["news", "social"] as const;
+export type NewsChannel = (typeof NEWS_CHANNELS)[number];
+export const NEWS_PLATFORMS = ["meta", "facebook", "instagram", "threads", "ptt", "x", "line", "other"] as const;
+export type NewsPlatform = (typeof NEWS_PLATFORMS)[number];
+export const NEWS_PLATFORM_LABEL: Record<NewsPlatform, string> = {
+  meta: "Meta",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  threads: "Threads",
+  ptt: "PTT",
+  x: "X",
+  line: "LINE 社群",
+  other: "其他社群",
+};
+
 export interface NewsInput {
   title: string;
   url: string;
@@ -26,6 +45,14 @@ export interface NewsInput {
   /** 重要性 1～5（5 最重要） */
   importance: number;
   tags: string[];
+  /** 頻道（舊資料沒有＝news）。 */
+  channel: NewsChannel;
+  /** 社群平台（channel＝social 時必填；news 可省略）。 */
+  platform?: NewsPlatform;
+  /** 社群貼文作者（帳號或暱稱；可省略）。 */
+  author?: string;
+  /** 互動數（按讚＋留言＋分享的總數；可省略）。 */
+  engagement?: number;
 }
 
 export interface NewsView extends NewsInput {
@@ -35,6 +62,8 @@ export interface NewsView extends NewsInput {
   account: string;
   name: string;
   check: NewsCheck | null;
+  /** 社群貼文是否有官方或媒體佐證（newsCorroborate.ts；新聞與舊資料為 null）。 */
+  corroboration: Corroboration | null;
 }
 
 const clip = (v: unknown, max: number) => String(v ?? "").replace(/[\r\t]+/g, " ").trim().slice(0, max);
@@ -58,12 +87,43 @@ export function parseNewsInput(raw: unknown, index: number): NewsInput {
   if (symbols.length > NEWS_MAX_SYMBOLS_PER_ITEM) throw new NewsInputError(`${at}：symbols 最多 ${NEWS_MAX_SYMBOLS_PER_ITEM} 個`);
   const importance = Math.min(5, Math.max(1, Math.round(Number(o.importance ?? 3)) || 3));
   const tags = (Array.isArray(o.tags) ? o.tags : []).map((t) => clip(t, 20)).filter(Boolean).slice(0, 8);
-  return { title, url, source: clip(o.source, 60), publishedAt, summary: clip(o.summary, 1000), symbols, sentiment, importance, tags };
+  const channel = String(o.channel ?? "news") as NewsChannel;
+  if (!(NEWS_CHANNELS as readonly string[]).includes(channel)) throw new NewsInputError(`${at}：channel 必須是 news 或 social`);
+  const platformRaw = o.platform === undefined || o.platform === null || o.platform === "" ? undefined : String(o.platform).toLowerCase();
+  if (platformRaw !== undefined && !(NEWS_PLATFORMS as readonly string[]).includes(platformRaw)) {
+    throw new NewsInputError(`${at}：platform 必須是 ${NEWS_PLATFORMS.join("、")} 其中之一`);
+  }
+  if (channel === "social" && !platformRaw) throw new NewsInputError(`${at}：社群貼文（channel=social）要填 platform`);
+  const author = clip(o.author, 60) || undefined;
+  const eng = Number(o.engagement);
+  const engagement = o.engagement !== undefined && Number.isFinite(eng) && eng >= 0 ? Math.round(eng) : undefined;
+  return {
+    title,
+    url,
+    source: clip(o.source, 60),
+    publishedAt,
+    summary: clip(o.summary, 1000),
+    symbols,
+    sentiment,
+    importance,
+    tags,
+    channel,
+    ...(platformRaw ? { platform: platformRaw as NewsPlatform } : {}),
+    ...(author ? { author } : {}),
+    ...(engagement !== undefined ? { engagement } : {}),
+  };
 }
 
-/** 去重用的編號：有網址用網址，沒有用「來源＋標題」。 */
-export function newsId(n: Pick<NewsInput, "url" | "title" | "source">): string {
-  const basis = n.url ? n.url.replace(/[#?].*$/, "").toLowerCase() : `${n.source}|${n.title}`;
+/**
+ * 去重用的編號：有網址用網址；沒有網址的新聞用「來源＋標題」（跟原本相同，舊資料編號不變）；
+ * 沒有網址的社群貼文用「平台＋作者＋標題」（同一則不會被重複寫入）。
+ */
+export function newsId(n: Pick<NewsInput, "url" | "title" | "source"> & Partial<Pick<NewsInput, "channel" | "platform" | "author">>): string {
+  const basis = n.url
+    ? n.url.replace(/[#?].*$/, "").toLowerCase()
+    : n.channel === "social"
+      ? `social|${n.platform ?? ""}|${(n.author ?? "").toLowerCase()}|${n.title.replace(/\s+/g, "")}`
+      : `${n.source}|${n.title}`;
   return "N" + createHash("sha256").update(basis).digest("hex").slice(0, 16);
 }
 
@@ -79,13 +139,20 @@ async function quoteSnaps(symbols: string[]): Promise<Map<string, NewsQuoteSnap 
   return out;
 }
 
-function toView(r: Row): NewsView {
-  let check: NewsCheck | null = null;
+function parseJson<T>(v: string | undefined): T | null {
   try {
-    check = r.Check ? (JSON.parse(r.Check) as NewsCheck) : null;
+    return v ? (JSON.parse(v) as T) : null;
   } catch {
-    check = null;
+    return null;
   }
+}
+
+/** 一列 → 畫面格式；舊資料沒有 Channel／Platform 等欄位時給預設值（相容）。 */
+export function toView(r: Row): NewsView {
+  const check = parseJson<NewsCheck>(r.Check);
+  const channel: NewsChannel = r.Channel === "social" ? "social" : "news";
+  const platform = (NEWS_PLATFORMS as readonly string[]).includes(r.Platform ?? "") ? (r.Platform as NewsPlatform) : undefined;
+  const eng = Number(r.Engagement);
   return {
     id: r.ID,
     at: r.At ?? "",
@@ -98,10 +165,32 @@ function toView(r: Row): NewsView {
     sentiment: ((NEWS_SENTIMENTS as readonly string[]).includes(r.Sentiment ?? "") ? r.Sentiment : "neutral") as NewsSentiment,
     importance: Number(r.Importance) || 3,
     tags: (r.Tags ?? "").split(",").filter(Boolean),
+    channel,
+    ...(platform ? { platform } : {}),
+    ...(r.Author ? { author: r.Author } : {}),
+    ...(r.Engagement !== undefined && r.Engagement !== "" && Number.isFinite(eng) ? { engagement: eng } : {}),
     account: r.Account ?? "",
     name: r.Name ?? "",
     check,
+    corroboration: parseJson<Corroboration>(r.Corroboration),
   };
+}
+
+/** 一則貼文的佐證候選：同代號的官方重大訊息＋媒體新聞（多來源）＋已寫入的新聞頻道項目。 */
+async function corroborationCandidates(symbols: string[], rows: Row[]): Promise<Map<string, CorroborationCandidate[]>> {
+  const out = new Map<string, CorroborationCandidate[]>();
+  for (const sym of symbols.slice(0, NEWS_MAX_SYMBOLS_PER_ITEM)) {
+    const market = detectMarket(sym);
+    const fetched = await fetchStockNewsSources(sym, market, sym, 20).catch(() => ({ items: [] }));
+    const fromStore: CorroborationCandidate[] = rows
+      .filter((r) => r.Channel !== "social" && (r.Symbols ?? "").split(",").includes(sym))
+      .map((r) => ({ title: r.Title ?? "", summary: r.Summary ?? "", source: r.Source ?? "", pubDate: r.PublishedAt ?? "", authority: "media" as const, link: r.Url || undefined }));
+    out.set(sym, [
+      ...fetched.items.map((i) => ({ title: i.title, source: i.source, pubDate: i.pubDate, authority: i.authority, link: i.link })),
+      ...fromStore,
+    ]);
+  }
+  return out;
 }
 
 export interface NewsWriteResult {
@@ -122,6 +211,8 @@ export async function addNews(inputs: NewsInput[], who: { uid: string; account: 
   });
   if (!fresh.length) return { added: [], duplicates };
   const quotes = await quoteSnaps(fresh.flatMap((f) => f.n.symbols));
+  const socialSymbols = [...new Set(fresh.filter((f) => f.n.channel === "social").flatMap((f) => f.n.symbols))];
+  const candidates = socialSymbols.length ? await corroborationCandidates(socialSymbols, rows) : new Map<string, CorroborationCandidate[]>();
   const now = new Date();
   const at = taipeiNow(now);
   const newRows: Row[] = fresh.map(({ id, n }) => ({
@@ -141,6 +232,19 @@ export async function addNews(inputs: NewsInput[], who: { uid: string; account: 
     Name: who.name,
     UserId: who.uid,
     Check: JSON.stringify(checkNews(n, quotes, now)),
+    Channel: n.channel,
+    Platform: n.platform ?? "",
+    Author: n.author ?? "",
+    Engagement: n.engagement === undefined ? "" : String(n.engagement),
+    Corroboration:
+      n.channel === "social"
+        ? JSON.stringify(
+            corroborate(n, n.symbols.flatMap((sym) => candidates.get(sym) ?? []), {
+              exclude: [...n.symbols, ...n.symbols.map((sym) => quotes.get(sym)?.name ?? "")],
+              now,
+            })
+          )
+        : "",
   }));
   await getStore().batch([{ op: "upsert", table: "AgentNews", rows: newRows }, { op: "trim", table: "AgentNews", keep: NEWS_KEEP }]);
   return { added: newRows.map(toView), duplicates };
@@ -153,6 +257,8 @@ export interface NewsQuery {
   /** 只要有異常（flags 不是空的）的 */
   flagged?: boolean;
   sentiment?: NewsSentiment;
+  /** 只要某個頻道（news／social）。 */
+  channel?: NewsChannel;
   limit: number;
 }
 
@@ -161,6 +267,8 @@ export interface NewsSummary {
   bySentiment: Record<NewsSentiment, number>;
   diverged: number;
   flagged: number;
+  social: number;
+  unverified: number;
 }
 
 /** 新到舊。 */
@@ -169,7 +277,7 @@ export async function listNews(q: NewsQuery): Promise<{ items: NewsView[]; summa
   const sym = q.symbol ? normalizeSymbol(q.symbol) : "";
   const all = rows
     .map(toView)
-    .filter((n) => (!sym || n.symbols.includes(sym)) && (!q.since || n.at.slice(0, 10) >= q.since) && (!q.sentiment || n.sentiment === q.sentiment))
+    .filter((n) => (!sym || n.symbols.includes(sym)) && (!q.since || n.at.slice(0, 10) >= q.since) && (!q.sentiment || n.sentiment === q.sentiment) && (!q.channel || n.channel === q.channel))
     .filter((n) => !q.flagged || (n.check?.flags.length ?? 0) > 0)
     .reverse();
   const summary: NewsSummary = {
@@ -177,7 +285,45 @@ export async function listNews(q: NewsQuery): Promise<{ items: NewsView[]; summa
     bySentiment: { positive: 0, negative: 0, neutral: 0 },
     diverged: all.filter((n) => n.check?.verdict === "背離").length,
     flagged: all.filter((n) => (n.check?.flags.length ?? 0) > 0).length,
+    social: all.filter((n) => n.channel === "social").length,
+    unverified: all.filter((n) => n.corroboration?.status === "未經證實").length,
   };
   for (const n of all) summary.bySentiment[n.sentiment]++;
   return { items: all.slice(0, q.limit), summary };
+}
+
+/**
+ * 網站與 AI 參考用的 Muse 寫入項目（唯一入口）：排除「查無代號」與舊聞（超過 72 小時）的項目，新到舊。
+ * 新聞牆、AI 參考資料都呼叫這一個，判斷不會各自漂移。
+ */
+/**
+ * 僅供跨模型評測（scripts/eval）：設定後 listUsableAgentNews 直接回這份（依代號篩），並視同 museNewsInAi 已打開。
+ * 正式流程從不呼叫。
+ */
+let evalAgentNews: NewsView[] | undefined;
+export function setEvalAgentNews(items: NewsView[] | undefined): void {
+  evalAgentNews = items;
+}
+export function evalAgentNewsActive(): boolean {
+  return evalAgentNews !== undefined;
+}
+
+export function listUsableAgentNews(q: { symbol?: string; limit?: number } = {}): Promise<NewsView[]> {
+  if (evalAgentNews) {
+    const sym = q.symbol ? normalizeSymbol(q.symbol) : "";
+    return Promise.resolve(evalAgentNews.filter((n) => !sym || n.symbols.includes(sym)).slice(0, q.limit ?? 50));
+  }
+  // 讀整張 AgentNews 表：每個代號／全部各快取 60 秒（AI 參考資料與新聞牆共用，不必每個請求都讀資料庫）。
+  return cached(`agent-news-usable:v1:${q.symbol ? normalizeSymbol(q.symbol) : "all"}:${q.limit ?? 50}`, 60_000, () => loadUsableAgentNews(q));
+}
+
+async function loadUsableAgentNews(q: { symbol?: string; limit?: number }): Promise<NewsView[]> {
+  const { items } = await listNews({ symbol: q.symbol, limit: 500 });
+  return items
+    .filter((n) => !(n.check?.flags ?? []).some((f) => f.startsWith("查無代號") || f.startsWith("舊聞")))
+    .filter((n) => {
+      const t = Date.parse(n.publishedAt);
+      return Number.isFinite(t) && Date.now() - t <= 72 * 3_600_000;
+    })
+    .slice(0, q.limit ?? 50);
 }

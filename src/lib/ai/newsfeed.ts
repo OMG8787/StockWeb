@@ -30,6 +30,16 @@ export interface NewsFeedItem extends NewsItem {
    *  /stock page rather than an external publisher, and the UI renders
    *  them accordingly ("查看個股" not "查看原文"). */
   kind: "news" | "data";
+  /** 額外來源的標示（鉅亨網／Yahoo 股市／Muse 寫入；lib/newsExtras.ts）。原本的 Google News 項目沒有這個欄位。 */
+  origin?: {
+    /** 例如「Muse 寫入」「鉅亨網」。 */
+    label: string;
+    authority: "official" | "media" | "social";
+    /** 社群平台名稱（Threads、PTT…）。 */
+    platform?: string;
+    /** 社群貼文的佐證狀態：「已有佐證」或「社群／未經證實」。 */
+    status?: string;
+  };
 }
 
 export interface NewsFeed {

@@ -54,6 +54,8 @@ export interface EvalCase {
   holdings?: HoldingInput[];
   /** 假時鐘（台北時間 ISO，例如 "2026-10-05T10:30:00+08:00"）：測時段立場用，只影響組參考資料那一段 */
   clock?: string;
+  /** Muse 寫入的新聞／社群貼文（測 RULE_SOCIAL_UNVERIFIED）：設定後組參考資料時視同系統開關 museNewsInAi 打開，並只用這幾則。 */
+  museNews?: Array<{ title: string; summary?: string; symbols: string[]; publishedAt: string; channel: "news" | "social"; platform?: string; author?: string }>;
   checks: CheckSpec[];
   /** 題目來源（使用者回報日期、規則名稱） */
   source: string;
