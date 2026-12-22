@@ -40,6 +40,8 @@ export interface SourceSnapshot {
   tradeDate?: string;
   /** 上游資料時間（ISO）；不知道就不填。 */
   asOf?: string;
+  /** 這個交易日已收盤定案（兩邊都定案時，即時欄位不看資料時間差；收盤後 MIS 的 tlong 會跳到 14:30 盤後交易時間）。 */
+  settled?: boolean;
   values: Partial<Record<ConsensusField, number | null>>;
 }
 
@@ -66,6 +68,7 @@ function tolerance(field: ConsensusField, adopted: number, reference: number): n
  */
 export function judgeField(field: ConsensusField, snapshots: SourceSnapshot[], reference = 0): FieldVerdict {
   const sorted = [...snapshots].sort((a, b) => SOURCE_PRIORITY.indexOf(a.source) - SOURCE_PRIORITY.indexOf(b.source));
+  const settledBy = new Map(sorted.map((s) => [s.source, s.settled === true]));
   const values = sorted.map((s) => ({
     source: s.source,
     label: s.label,
@@ -86,7 +89,7 @@ export function judgeField(field: ConsensusField, snapshots: SourceSnapshot[], r
   const head = present[0];
   const comparable = present.slice(1).filter((v) => {
     if (head.tradeDate && v.tradeDate && head.tradeDate !== v.tradeDate) return false;
-    if (LIVE_FIELDS.includes(field) && head.asOf && v.asOf) {
+    if (LIVE_FIELDS.includes(field) && head.asOf && v.asOf && !(settledBy.get(head.source) && settledBy.get(v.source))) {
       const gap = Math.abs(Date.parse(head.asOf) - Date.parse(v.asOf));
       if (Number.isFinite(gap) && gap > SYNC_WINDOW_MS) return false;
     }

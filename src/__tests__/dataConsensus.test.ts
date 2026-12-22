@@ -122,3 +122,17 @@ describe("差異紀錄", () => {
     expect(items[0].values.map((v) => v.value)).toEqual([2145, 2200]);
   });
 });
+
+describe("收盤定案", () => {
+  it("兩邊都已收盤定案時不看資料時間差（收盤後 MIS tlong 跳到 14:30）", async () => {
+    const { isSessionSettled } = await import("@/lib/data/dataCheck");
+    const after = new Date("2026-12-22T08:40:00.000Z"); // 台北 16:40
+    expect(isSessionSettled("2026-12-22", after)).toBe(true);
+    expect(isSessionSettled("2026-12-22", new Date("2026-12-22T03:00:00.000Z"))).toBe(false); // 11:00
+    expect(isSessionSettled("2026-12-19", new Date("2026-12-22T01:00:00.000Z"))).toBe(true);
+    const a = { ...official({ volume: 21_921_000, price: 2145 }, { asOf: "2026-12-22T06:30:00.000Z" }), settled: true };
+    const b = { ...yahoo({ volume: 23_032_417, price: 2145 }), settled: true };
+    expect(judgeField("volume", [a, b]).status).toBe("agree");
+    expect(judgeField("price", [a, { ...b, settled: false }]).status).toBe("time-gap");
+  });
+});

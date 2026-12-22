@@ -7,6 +7,7 @@ import { ensureTwUniverseWarm } from "./universe";
 import { describeMismatches, judgeQuoteConsensus, type FieldVerdict, type SourceSnapshot } from "./consensus";
 import { logDiscrepancies } from "./discrepancyLog";
 import { redis } from "./kv";
+import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { measureFreshness, type Freshness } from "./freshness";
 import type { Quote } from "./types";
 
@@ -35,12 +36,30 @@ const DAILY_LABEL: Record<string, string> = { TWSE: "證交所盤後日行情", 
 export const LAST_CHECK_KEY_PREFIX = "data:check:last:v1:";
 const LAST_CHECK_TTL_SEC = 15 * 60;
 
-function officialSnapshot(q: Quote, exchange: string | undefined): SourceSnapshot {
+/** 單一來源最多等多久（API maxDuration 30 秒，一次最多 3 檔循序）。 */
+const SOURCE_WAIT_MS = 7_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+}
+
+/** 這個交易日已經收盤定案（比對即時欄位時不必再看資料時間差）：早於今天，或今天台北 13:35 之後。 */
+export function isSessionSettled(tradeDate: string | undefined, now: Date = new Date()): boolean {
+  if (!tradeDate) return false;
+  const today = taipeiDayKey(now);
+  if (tradeDate < today) return true;
+  if (tradeDate > today) return false;
+  const t = new Date(now.getTime() + 8 * 3_600_000);
+  return t.getUTCHours() * 60 + t.getUTCMinutes() >= 13 * 60 + 35;
+}
+
+function officialSnapshot(q: Quote, exchange: string | undefined, now: Date): SourceSnapshot {
   return {
     source: "official-live",
     label: EXCHANGE_LABEL[exchange ?? ""] ?? "官方即時",
     tradeDate: q.tradeDate,
     asOf: q.tradeTime,
+    settled: isSessionSettled(q.tradeDate, now),
     values: { price: q.price, change: q.change, prevClose: q.prevClose, volume: q.volume },
   };
 }
@@ -55,25 +74,32 @@ export async function checkSymbolData(symbolInput: string, now: Date = new Date(
   await ensureTwUniverseWarm();
   const exchange = resolveTwExchange(symbol);
   const listed = exchange === "TWSE" || exchange === "TPEx" ? exchange : undefined;
+  // 每個來源最多等 SOURCE_WAIT_MS：上櫃盤後日行情整包第一次抓實測要 20 秒以上（正式站 6488 整個請求 28 秒），
+  // 等不到就先不比這個來源（抓取照樣在背景完成並進快取，下一次就有）。
   const [quote, yahoo, bar] = await Promise.all([
-    getQuote(symbol, "TW").catch(() => null),
-    getYahooTwQuote(symbol, exchange).catch(() => null),
-    listed ? getTwDailyBar(symbol, listed).catch(() => undefined) : Promise.resolve(undefined),
+    withTimeout(getQuote(symbol, "TW").catch(() => null), SOURCE_WAIT_MS, null),
+    withTimeout(getYahooTwQuote(symbol, exchange).catch(() => null), SOURCE_WAIT_MS, null),
+    listed ? withTimeout(getTwDailyBar(symbol, listed).catch(() => undefined), SOURCE_WAIT_MS, undefined) : Promise.resolve(undefined),
   ]);
+  const settled = (d: string | undefined) => isSessionSettled(d, now);
 
   const snapshots: SourceSnapshot[] = [];
-  if (quote) snapshots.push(officialSnapshot(quote, exchange));
+  if (quote) snapshots.push(officialSnapshot(quote, exchange, now));
   if (bar && listed) {
     // 日行情是「某一天收盤後」的官方數字：跟今天的即時報價同一天就比現價／漲跌／量／昨收；
     // 是前一個交易日（盤中常見）就只拿它的收盤去比今天的昨收。
     const sameDay = quote?.tradeDate === bar.date;
+    // 前一個交易日的日行情才拿來比昨收（相差超過 5 天＝日行情沒更新，不比）。
+    const recentPrev =
+      !!quote?.tradeDate && bar.date < quote.tradeDate && Date.parse(quote.tradeDate) - Date.parse(bar.date) <= 5 * 86_400_000;
     snapshots.push({
       source: "official-daily",
       label: DAILY_LABEL[listed],
       tradeDate: sameDay ? bar.date : quote?.tradeDate,
+      settled: true,
       values: sameDay
         ? { price: bar.close, change: Math.round((bar.close - bar.prevClose) * 100) / 100, prevClose: bar.prevClose, volume: bar.volume }
-        : quote?.tradeDate && bar.date < quote.tradeDate
+        : recentPrev
           ? { prevClose: bar.close }
           : {},
     });
@@ -84,6 +110,7 @@ export async function checkSymbolData(symbolInput: string, now: Date = new Date(
       label: "Yahoo",
       tradeDate: yahoo.tradeDate,
       asOf: yahoo.asOf,
+      settled: settled(yahoo.tradeDate),
       values: { price: yahoo.price, change: yahoo.change, prevClose: yahoo.prevClose, volume: yahoo.volume },
     });
   }
