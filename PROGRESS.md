@@ -415,6 +415,8 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
      - B（Opus medium）資料多方比對＋即時性量測＋AI 排序（照 FonegleWeb：多組／多金鑰／多模型排序、當日額度用完自動跳過到重置、每把測試、依實測表現自動排序；管理頁新分頁）；AI 流程改動要跑跨模型評測。
      - C（Sonnet medium）紀錄庫（新的試算表 Apps Script，只增不刪：API 呼叫紀錄、版本紀錄、歷史數據與回饋備份；API 只能讀不能刪）＋資料庫用量與備份（照 FonegleWeb dbStatus_／dbBackup_）＋自動修改發布 workflow（回報觸發＋每日巡檢、依系統開關、測試沒過不推送）。需要使用者：建新試算表並部署 Apps Script、`claude setup-token` 存 GitHub Secrets、Vercel 加 GitHub dispatch token。
      - D（Sonnet medium）20～30 年總經／跨資產歷史資料（只用免費來源）＋對台股的比對與風險預測回測報告。
+     - 四個都在 16:25 前派出，時限 150 分（約 18:55 前回報）；main 用 Monitor 每 5 分心跳。agent 沒回報時先 SendMessage 詢問，10 分鐘沒回應就停掉、只重派未完成項目。各自未完成的 patch 在 scratchpad\A～D\。
+     - B 16:22 回報：這台裝置的 .env.local 沒有 GEMINI／NVIDIA／GROQ 金鑰，跨模型評測本機跑不了 → 排序設計成「沒有自訂、沒有統計時順序與現在逐項相同」，評測延後。**待使用者**：提供 AI 金鑰到這台的 .env.local（或用 vercel env pull），才能補跑評測（A 若改提示詞也需要）。
 4. ⏳ 未開工：新聞接進 AI 問答／評等（要先跑跨模型評測與回測）；「為何操作還是輸大盤、輸 0050」要用 /scoreboard、rec-ledger 實際數字分析（這次沒分析）。
 
 **10/16 17:00：使用者需求全部完成（含策略搜尋第一版策略、教學助手、Austin「策略無法刪除」修正 `821f622`）。排定觀察已確認（17:05 查 Redis）：14:40 推薦紀錄每日排程有跑（`done:2026-10-16`、當日新增 19 筆、持有中 共振 14／AI 48）；Austin 智能清單 10:00、12:30 兩輪都有自動跑（掃 299／311 檔、清單 196 檔）。剩下：第一版策略範本（`c1fd65c`）正式站外觀尚未另行驗證。**
