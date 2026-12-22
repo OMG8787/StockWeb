@@ -1,0 +1,103 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { isAdmin } from "@/lib/auth/permissions";
+import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
+import {
+  AGENT_ISSUE_ACTIONS,
+  AGENT_ISSUE_CATEGORIES,
+  FEEDBACK_VIEWS,
+  FeedbackError,
+  agentIssueAction,
+  appendFeedback,
+  listAgentIssues,
+  type AgentIssueAction,
+  type FeedbackViewFilter,
+} from "@/lib/feedbackStore";
+
+/**
+ * AI 代理問題回報看板（2026-12-22 使用者：「muse 一邊操作一邊回報問題，你偵測到問題就要直接做修改」「你們要互相監督、互相確認工作內容」）。
+ * 存在 Feedback 表（rating＝agent），所以 scripts/check-feedback.py、/admin「使用者回饋」都看得到；
+ * 開發者改完用 scripts/resolve-feedback.py 標已完成，回報者再用 PATCH 確認或退回。
+ *
+ * - POST：回報；本機腳本（服務金鑰、沒有登入身分）可帶 assignTo 指派任務給某個帳號（例如請 Muse 驗證）。
+ * - GET：登入者看自己回報的＋指派給自己的；管理員與本機腳本看全部。
+ * - PATCH：{ id, action, note }，見 feedbackStore.agentIssueAction。
+ */
+const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export async function POST(req: NextRequest) {
+  const s = sessionFrom(req);
+  const b = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const category = clip(b.category, 20);
+  if (!(AGENT_ISSUE_CATEGORIES as readonly string[]).includes(category)) {
+    return NextResponse.json({ error: `category 必須是：${AGENT_ISSUE_CATEGORIES.join("、")}` }, { status: 400 });
+  }
+  const title = clip(b.title, 120);
+  const detail = clip(b.detail, 1000);
+  if (!title) return NextResponse.json({ error: "缺少 title（一句話說明問題）" }, { status: 400 });
+  const extra = [
+    ["預期", clip(b.expected, 500)],
+    ["實際", clip(b.actual, 500)],
+    ["證據", clip(b.evidence, 800)],
+  ].filter(([, v]) => v).map(([k, v]) => `【${k}】${v}`).join("\n");
+  const assignTo = !s ? clip(b.assignTo, 60) : "";
+  try {
+    const id = await appendFeedback(
+      {
+        rating: "agent",
+        category,
+        question: title,
+        answer: extra,
+        ...(detail ? { reason: detail } : {}),
+        ...(clip(b.symbol, 20) ? { symbol: clip(b.symbol, 20) } : {}),
+        ...(clip(b.page, 200) ? { page: clip(b.page, 200) } : {}),
+        ...(assignTo ? { assignTo } : {}),
+        ...(s ? { account: s.acc, name: s.name } : { account: "claude", name: "Claude（開發者）" }),
+        at: new Date().toISOString(),
+      },
+      s?.uid ?? "",
+    );
+    return NextResponse.json({ ok: true, id });
+  } catch (err) {
+    return authErrorResponse(err);
+  }
+}
+
+export async function GET(req: NextRequest) {
+  const s = sessionFrom(req);
+  const p = req.nextUrl.searchParams;
+  const view = p.get("view") ?? "all";
+  if (!(FEEDBACK_VIEWS as readonly string[]).includes(view)) {
+    return NextResponse.json({ error: "view 必須是 open、review、confirmed 或 all" }, { status: 400 });
+  }
+  const mineRaw = p.get("mine");
+  const mine = mineRaw === "reported" || mineRaw === "assigned" ? mineRaw : undefined;
+  const limit = Math.min(Math.max(Math.floor(Number(p.get("limit") ?? "50")) || 50, 1), 500);
+  try {
+    const who = !s || (isAdmin(s.perms) && !mine) ? "all" : { uid: s.uid, account: s.acc };
+    const items = await listAgentIssues(who, { view: view as FeedbackViewFilter, limit, mine });
+    return NextResponse.json({ count: items.length, items: items.map(({ userId: _u, ...rest }) => (void _u, rest)) });
+  } catch (err) {
+    return authErrorResponse(err);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const s = sessionFrom(req);
+  if (!s) return NextResponse.json({ error: "本機腳本請用 scripts/resolve-feedback.py 標處理狀態" }, { status: 400 });
+  const b = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const id = clip(b.id, 40);
+  const action = clip(b.action, 20) as AgentIssueAction;
+  if (!id) return NextResponse.json({ error: "缺少 id" }, { status: 400 });
+  if (!(AGENT_ISSUE_ACTIONS as readonly string[]).includes(action)) {
+    return NextResponse.json({ error: `action 必須是：${AGENT_ISSUE_ACTIONS.join("、")}` }, { status: 400 });
+  }
+  try {
+    const item = await agentIssueAction(id, { uid: s.uid, account: s.acc, name: s.name }, action, b.note);
+    const { userId: _u, ...rest } = item;
+    void _u;
+    return NextResponse.json({ item: rest });
+  } catch (err) {
+    if (err instanceof FeedbackError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return authErrorResponse(err);
+  }
+}

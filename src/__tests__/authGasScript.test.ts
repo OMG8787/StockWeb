@@ -147,7 +147,7 @@ describe("gas/Code.gs ＋ GasStore 整合", () => {
   });
 
   it("setup 建立三張表、刪掉空白預設工作表、產生 API_SECRET", () => {
-    expect(env.sheets.map((s) => s.name).sort()).toEqual(["Feedback", "Holdings", "Indicators", "LoginLog", "Sessions", "SimNav", "SimTrades", "Sims", "Strategies", "Users"].sort());
+    expect(env.sheets.map((s) => s.name).sort()).toEqual(["AgentNews", "ApiKeys", "Feedback", "Holdings", "Indicators", "LoginLog", "Sessions", "SimNav", "SimTrades", "Sims", "Strategies", "Users"].sort());
     expect(env.secret).toMatch(/^[0-9a-f-]{60,}$/);
     expect(env.sheets.find((s) => s.name === "Users")!.rows[0]).toContain("PasswordHash");
   });

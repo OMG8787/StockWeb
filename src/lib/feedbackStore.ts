@@ -12,7 +12,8 @@ import { taipeiNow } from "@/lib/auth/accounts";
  * （狀態回到待處理）。這幾欄也可以直接在試算表改。
  */
 
-export const FEEDBACK_RATINGS = ["up", "down", "report", "site"] as const;
+/** agent＝AI 代理（Muse 等）透過 /api/agent/issues 回報的問題，或開發者指派給代理的任務 */
+export const FEEDBACK_RATINGS = ["up", "down", "report", "site", "agent"] as const;
 export type FeedbackRating = (typeof FEEDBACK_RATINGS)[number];
 export const FEEDBACK_STATUSES = ["待處理", "已完成", "不處理"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
@@ -41,6 +42,10 @@ export interface FeedbackEntry {
   model?: string;
   /** rating＝site 時：回報當下所在頁面 */
   page?: string;
+  /** rating＝agent：分類（見 AGENT_ISSUE_CATEGORIES） */
+  category?: string;
+  /** rating＝agent：指派給哪個帳號處理／驗證（開發者指派任務給 AI 代理時用；空白＝給開發者） */
+  assignTo?: string;
   /** 回報的帳號（服務金鑰呼叫時沒有） */
   account?: string;
   name?: string;
@@ -50,6 +55,8 @@ export interface FeedbackEntry {
 
 export interface FeedbackView extends FeedbackEntry {
   id: string;
+  /** 回報者的 UserId（判斷是不是自己回報的；不對外顯示也沒關係） */
+  userId: string;
   /** 台北日期 YYYY-MM-DD */
   date: string;
   /** 台北時間 YYYY-MM-DD HH:mm:ss */
@@ -90,6 +97,8 @@ export async function appendFeedback(entry: FeedbackEntry, userId = ""): Promise
         Symbol: entry.symbol ?? "",
         Page: entry.page ?? "",
         Model: entry.model ?? "",
+        Category: entry.category ?? "",
+        AssignTo: entry.assignTo ?? "",
         UserId: userId,
         AtUtc: entry.at,
       },
@@ -110,6 +119,7 @@ function toView(r: Row): FeedbackView | null {
   const opt = (k: string, v: string | undefined) => (v ? { [k]: v } : {});
   return {
     id: r.ID,
+    userId: r.UserId ?? "",
     rating: r.Rating,
     question: r.Question ?? "",
     answer: r.Answer ?? "",
@@ -117,6 +127,8 @@ function toView(r: Row): FeedbackView | null {
     ...opt("symbol", r.Symbol),
     ...opt("model", r.Model),
     ...opt("page", r.Page),
+    ...opt("category", r.Category),
+    ...opt("assignTo", r.AssignTo),
     ...opt("account", r.Account),
     ...opt("name", r.Name),
     at: r.AtUtc ?? "",
@@ -211,4 +223,78 @@ export async function updateFeedback(id: string, input: FeedbackUpdate, actor: {
   if (Object.keys(patch).length === 0) throw new FeedbackError("沒有要更新的內容");
   await getStore().batch([{ op: "update", table: "Feedback", key: id, patch }]);
   return toView({ ...row, ...patch })!;
+}
+
+// ───────── AI 代理問題回報看板（/api/agent/issues；2026-12-22 使用者要求 Muse 回報、開發者修正、雙方互相確認） ─────────
+
+export const AGENT_ISSUE_CATEGORIES = ["資料錯誤", "功能異常", "AI 回答錯誤", "推薦／策略表現", "建議優化", "新聞事件", "驗證任務", "其他"] as const;
+
+/**
+ * 回報者（或被指派的帳號）對一筆 agent 項目的動作：
+ * - confirm：驗證修好了 → 已確認（ConfirmedBy＝回報者名字）
+ * - rework：沒修好 → 退回待處理＋需重改，note 寫原因（開發者下次檢查會看到）
+ * - done：被指派的任務做完了 → 已完成，note＝結果
+ * - comment：補充說明（附在處理說明後面，不改狀態）
+ */
+export const AGENT_ISSUE_ACTIONS = ["confirm", "rework", "done", "comment"] as const;
+export type AgentIssueAction = (typeof AGENT_ISSUE_ACTIONS)[number];
+
+export async function agentIssueAction(
+  id: string,
+  actor: { uid: string; account: string; name: string },
+  action: AgentIssueAction,
+  noteRaw: unknown,
+): Promise<FeedbackView> {
+  const [rows] = (await getStore().batch([{ op: "read", table: "Feedback" }])) as Row[][];
+  const row = rows.find((r) => r.ID === id);
+  if (!row || row.Rating !== "agent") throw new FeedbackError("查無這筆回報", 404);
+  const mine = row.UserId === actor.uid;
+  const assigned = (row.AssignTo ?? "").toLowerCase() === actor.account.toLowerCase();
+  if (!mine && !assigned) throw new FeedbackError("只能處理自己回報、或指派給自己的項目", 403);
+  const note = clip(noteRaw, 1000);
+  const now = taipeiNow();
+  const stamp = `［${now} ${actor.name}］`;
+  const appendTo = (old: string | undefined) => clip([old ?? "", note ? stamp + note : ""].filter(Boolean).join("\n"), 4000);
+  const patch: Row = {};
+  switch (action) {
+    case "confirm":
+      if (row.Status === "待處理") throw new FeedbackError("還沒處理完（狀態＝待處理），不能確認");
+      Object.assign(patch, { Confirm: "已確認", ConfirmedBy: actor.name, ConfirmedAt: now });
+      if (note) patch.AdminNote = appendTo(row.AdminNote);
+      break;
+    case "rework":
+      if (!note) throw new FeedbackError("退回重改要寫原因（note）");
+      Object.assign(patch, { Confirm: "需重改", Status: "待處理", ResolvedAt: "", ConfirmedBy: actor.name, ConfirmedAt: now, AdminNote: appendTo(row.AdminNote) });
+      break;
+    case "done":
+      if (!assigned) throw new FeedbackError("只有被指派的帳號能標記完成", 403);
+      Object.assign(patch, { Status: "已完成", ResolvedAt: now, Confirm: "未確認", ConfirmedBy: "", ConfirmedAt: "", ResolveNote: appendTo(row.ResolveNote) });
+      break;
+    case "comment":
+      if (!note) throw new FeedbackError("補充說明不可空白");
+      patch.AdminNote = appendTo(row.AdminNote);
+      break;
+    default:
+      throw new FeedbackError("未知的動作");
+  }
+  await getStore().batch([{ op: "update", table: "Feedback", key: id, patch }]);
+  return toView({ ...row, ...patch })!;
+}
+
+/** 某帳號看得到的 agent 項目：自己回報的＋指派給自己的（all＝管理員／服務金鑰看全部）。新到舊。 */
+export async function listAgentIssues(
+  who: { uid: string; account: string } | "all",
+  filter: { view?: FeedbackViewFilter; limit: number; mine?: "reported" | "assigned" },
+): Promise<FeedbackView[]> {
+  const items = await listFeedback(FEEDBACK_KEEP, { rating: "agent", view: filter.view });
+  return items
+    .filter((x) => {
+      if (who === "all") return true;
+      const reported = x.userId === who.uid;
+      const assigned = (x.assignTo ?? "").toLowerCase() === who.account.toLowerCase();
+      if (filter.mine === "reported") return reported;
+      if (filter.mine === "assigned") return assigned;
+      return reported || assigned;
+    })
+    .slice(0, filter.limit);
 }

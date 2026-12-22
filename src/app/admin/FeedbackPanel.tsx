@@ -6,7 +6,9 @@ import { btnGhost, btnPrimary, inputCls, sendJson } from "@/components/auth/ui";
 /** /api/ask-feedback 回傳的一筆（欄位見 lib/feedbackStore.ts 的 FeedbackView） */
 interface FeedbackItem {
   id: string;
-  rating: "up" | "down" | "report" | "site";
+  rating: "up" | "down" | "report" | "site" | "agent";
+  category?: string;
+  assignTo?: string;
   question: string;
   answer: string;
   reason?: string;
@@ -40,6 +42,7 @@ const RATING_LABEL: Record<FeedbackItem["rating"], string> = {
   down: "👎 差評",
   report: "📝 回報",
   site: "🛠 網站回報",
+  agent: "🤖 AI 代理回報",
 };
 
 const STATUSES: FeedbackItem["status"][] = ["待處理", "已完成", "不處理"];
@@ -144,6 +147,8 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
         </span>
         {item.symbol && <span className="rounded bg-(--page-plane) px-1.5 text-xs">{item.symbol}</span>}
         {item.page && <span className="rounded bg-(--page-plane) px-1.5 text-xs">{item.page}</span>}
+        {item.category && <span className="rounded bg-(--page-plane) px-1.5 text-xs">{item.category}</span>}
+        {item.assignTo && <span className="rounded bg-(--page-plane) px-1.5 text-xs">指派給 {item.assignTo}</span>}
         <span className={`ml-auto rounded border px-2 py-0.5 text-xs ${b.cls}`}>{b.text}</span>
       </div>
 

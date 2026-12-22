@@ -122,6 +122,19 @@ function toUser(r: Row): User {
 
 const normAccount = (s: string) => s.trim().toLowerCase();
 
+/** 依 UserId 讀一個帳號（API 金鑰驗證用；只讀那一列）。查無回 null。 */
+export async function getUserById(userId: string): Promise<User | null> {
+  if (!userId) return null;
+  const [rows] = (await getStore().batch([{ op: "readKeys", table: "Users", col: "UserId", values: [userId] }])) as Row[][];
+  const row = rows.find((r) => r.UserId === userId);
+  return row ? toUser(row) : null;
+}
+
+/** 帳號目前能不能用（已核准、啟用中）。登入與 API 金鑰共用同一個判斷。 */
+export function userUsable(u: User): boolean {
+  return u.isActive && u.approval === APPROVAL.APPROVED;
+}
+
 function cleanText(v: unknown, max: number): string {
   return String(v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
 }
@@ -606,6 +619,7 @@ export async function deleteUser(actor: SessionPayload, userId: string): Promise
       : []),
     { op: "deleteWhere", table: "Sims", col: "UserId", values: [userId] },
     { op: "deleteWhere", table: "Alerts", col: "ID", values: [userId] },
+    { op: "deleteWhere", table: "ApiKeys", col: "UserId", values: [userId] },
     // 最後才刪帳號本身：前面任何一步失敗，帳號還在，可以再按一次刪除
     { op: "delete", table: "Users", key: userId },
   ];
@@ -632,6 +646,8 @@ export async function resetUserPassword(actor: SessionPayload, userId: string): 
       patch: { PasswordHash: hashPassword(pw), MustChangePassword: "TRUE", ResetRequestedAt: "", ResetContact: "", UpdatedAt: now },
     },
     ...sessions.filter((r) => r.UserId === userId).flatMap((s) => endSessionOps(s, `密碼重設（${admin.name}）`, now)),
+    // 重設密碼＝帳號可能外洩：這個帳號的 API 金鑰全部刪除（同 FonegleWeb 規則）
+    { op: "deleteWhere", table: "ApiKeys", col: "UserId", values: [userId] },
   ]);
   return { tempPassword: pw };
 }

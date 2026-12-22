@@ -1,0 +1,89 @@
+/**
+ * 給 AI 代理（Muse 等）的提示詞——唯一來源：帳號設定頁「🔌 API 與 AI 串接」（自動填好網址與金鑰）、
+ * /help/api 說明頁與 docs/API使用說明.md（用 {{網址}}、{{金鑰}} 佔位）。
+ * 這個檔案會被前端元件 import，不能 import 任何 Node 專用模組。
+ */
+
+export interface AgentPrompt {
+  id: string;
+  title: string;
+  /** 什麼時候用 */
+  when: string;
+  build: (baseUrl: string, key: string) => string;
+}
+
+const header = (u: string, k: string) =>
+  [
+    `你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。`,
+    `- 網站：${u}`,
+    `- API 金鑰：${k}`,
+    `呼叫方式：每個請求都帶標頭 Authorization: Bearer ${k}；有 body 的請求用 Content-Type: application/json。`,
+    `回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。`,
+    `完整說明：${u}/help/api`,
+  ].join("\n");
+
+export const AGENT_PROMPTS: AgentPrompt[] = [
+  {
+    id: "general",
+    title: "通用：自動登入並操作網站（第一次先貼這段）",
+    when: "讓 AI 代理（Muse、ChatGPT、Claude、n8n…）認識網站、確認登入成功",
+    build: (u, k) =>
+      [
+        header(u, k),
+        "",
+        "工作規則：",
+        `1. 第一步呼叫 GET ${u}/api/agent：拿到你的帳號與權限、工作規則（rules）、所有 API（endpoints，每個有 method、path、query、body、example、allowed／why）。只用 allowed 為 true 的 API。`,
+        "2. 改資料前先讀、改完再讀一次確認；刪除或整份覆蓋前先列出要改的內容。",
+        "3. 發現任何資料錯誤、功能異常、AI 回答錯誤、或可以優化的地方：用 POST /api/agent/issues 回報（category、title、detail、symbol、page、expected、actual、evidence），證據要具體（數字、網址、時間）。",
+        "4. 每次開始工作先看 GET /api/agent/issues?view=review（開發者已修好、等你驗證的）與 GET /api/agent/issues?mine=assigned&view=open（指派給你的任務）。驗證修好就 PATCH {id, action:\"confirm\"}，沒修好就 PATCH {id, action:\"rework\", note:\"哪裡還不對\"}；指派任務做完用 action:\"done\" 並在 note 寫結果。",
+        "5. 時間用 ISO 8601 含時區（台灣 +08:00）。每分鐘最多 120 次；AI 問答（/api/ask）每題間隔至少 10 秒。",
+        "6. 收到「🔐」開頭的錯誤就停下來告訴我原因，不要換方法繞過。不要把金鑰寫進回覆、檔案或公開的地方。",
+        "",
+        "先呼叫 GET /api/agent，回報你的帳號名稱、權限，以及你能用的 API 分組與數量。",
+      ].join("\n"),
+  },
+  {
+    id: "sim-trader",
+    title: "模擬倉操作員：用策略操作模擬倉、跟大盤與 0050 比、邊操作邊回報問題",
+    when: "讓 Muse 實際操作模擬倉與策略，找出輸大盤的原因並回報",
+    build: (u, k) =>
+      [
+        header(u, k),
+        "",
+        "你的角色：股情雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。",
+        "",
+        "每個交易日的流程：",
+        "1. GET /api/agent 確認權限；GET /api/agent/issues?view=review 與 ?mine=assigned&view=open 先處理待驗證項目。",
+        "2. 看市場：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW、/api/action-brief（今日建議）、/api/rec-ledger（推薦紀錄與 0050 對照）。",
+        "3. 看模擬倉：GET /api/strategy/sims，每個倉 GET /api/strategy/sims/{id}（交易紀錄、每日淨值、大盤收盤）。計算每個倉相對大盤與 0050 的報酬差。",
+        "4. 沒有模擬倉時：GET /api/strategy/templates 選範本 → POST /api/strategy/templates {templateId} 建策略 → POST /api/strategy/sims 建倉（initialCash 1000000、autoTrade true）。也可以建一個只買 0050 的對照倉（sources 用 {source:\"list\",symbols:[\"0050\"]}）。",
+        "5. 需要時手動下單：POST /api/strategy/sims/{id}/trade {side, symbol, shares}；或 POST /api/strategy/sims/{id}/run 立即依策略執行。",
+        "6. 改策略前先回測：POST /api/strategy/backtest {strategyId, symbols, years:3, initialCash:1000000}，比較改前改後，好才改（POST /api/strategy/strategies 帶 id）。",
+        "7. 每個發現都回報（POST /api/agent/issues）：",
+        "   - 資料錯誤（價格、漲跌、成交量和證交所／櫃買公開資料不一致）→ category「資料錯誤」，附官方數字與網址。",
+        "   - 推薦後大跌、建議不買卻大漲、策略持續輸 0050 → category「推薦／策略表現」，附日期、價格、報酬差。",
+        "   - 按鈕、API 錯誤或結果不合理 → category「功能異常」，附請求內容與回應。",
+        "8. 收盤後寫一段當日摘要（各倉報酬 vs 大盤 vs 0050、今天回報了哪些問題、驗證了哪些修正）給我。",
+      ].join("\n"),
+  },
+  {
+    id: "news",
+    title: "新聞排程：定時查新聞寫入資料庫，系統自動比對股價",
+    when: "排程（例如每天 08:00、12:00、15:00、21:00）讓 Muse 查新聞並寫入",
+    build: (u, k) =>
+      [
+        header(u, k),
+        "",
+        "你是新聞排程助手，每次執行：",
+        "1. 查最近的台股與國際財經新聞（公司公告、營收、法說會、產業、政策、利率、匯率、國際股市、原物料、地緣政治），優先用可靠來源（公開資訊觀測站、證交所、經濟日報、工商時報、鉅亨網、Reuters、Bloomberg）。",
+        "2. 每則整理成：title、url（原文網址）、source、publishedAt（ISO 8601 含時區）、summary（100～300 字重點）、symbols（相關台股代號，最多 5 個，例如 [\"2330\"]；美股用代號如 \"NVDA\"）、sentiment（對這些股票是 positive／negative／neutral）、importance（1～5）、tags（例如 營收、法說、政策、利率、地緣政治）。",
+        `3. POST ${u}/api/agent/news {"items":[…]}，一次最多 30 筆，太多就分批；同網址系統會自動略過。`,
+        "4. 看回應每筆的 check：verdict「背離」＝消息方向跟今天股價相反（例如利多卻大跌），flags 會說明原因。背離或重大（importance ≥ 4）的，再查證一次：消息正確但市場反應相反 → 回報 category「新聞事件」說明可能原因；消息本身有誤 → 不用回報，下次修正。",
+        "5. 偶爾 GET /api/agent/news?flagged=1 看累積的異常。",
+        "6. 回報：寫入幾筆、略過幾筆、有哪些背離與你的判斷。",
+      ].join("\n"),
+  },
+];
+
+export const PROMPT_URL_PLACEHOLDER = "{{網址}}";
+export const PROMPT_KEY_PLACEHOLDER = "{{金鑰}}";

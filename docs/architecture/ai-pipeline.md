@@ -261,3 +261,10 @@ flowchart TD
 - 參考指標計算一律呼叫 `lib/indicators.ts`（RSI 券商 Wilder、KD 券商遞迴、MACD 12/26/9）與 `getStockRating()`（本站綜合評等），不另外重算；改這些函式時，策略的判斷會跟著變，要一併確認 `src/__tests__/strategyEngine.test.ts`。
 - 手續費／證交稅沿用 `lib/simPortfolio/rules.ts` 的 `buyFee`／`sellFee`（與 AI 模擬組合同一份）。
 - 日K來源與全站相同（`getChart`），已結束月份經 `lib/data/closedMonthCache.ts` 長期快取。
+
+## AI 代理 API（Muse 等；2026-12-22）
+
+- **身分**：`swk_` API 金鑰（`lib/auth/apiKeys.ts`）由 `proxy.ts` 驗證後，把請求的 cookie 換成該帳號的登入憑證——所有既有 API 照舊用 `sessionFrom()`，不各自支援金鑰。權限＝帳號當下權限＋金鑰範圍（rw／read）；禁止路徑 `KEY_BLOCKED_PREFIXES`。
+- **API 目錄唯一來源**：`lib/agentApi/catalog.ts`（`/api/agent`、`/help/api`、`docs/API使用說明.md` 共用；權限一律用 `routeAccess()` 算）。新增／修改 API 時改這裡並跑 `npx tsx scripts/gen-docs.ts`。提示詞 `lib/agentApi/prompts.ts`、手寫說明 `lib/agentApi/apiGuide.ts`。
+- **問題回報看板**：Feedback 表 rating＝agent（`feedbackStore.ts` 的 `agentIssueAction`／`listAgentIssues`），所以 `check-feedback.py`、`/admin` 都看得到；指派任務 `scripts/agent-task.py`。
+- **新聞**：`AgentNews` 表（`lib/agentApi/newsStore.ts`），寫入時用 `getQuotesBatch()` 取當下報價，比對規則唯一來源 `lib/agentApi/newsCheck.ts`。**尚未接進 AI 問答／評等**——接之前要跑跨模型評測與回測。

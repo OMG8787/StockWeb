@@ -1,0 +1,56 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { NEWS_SENTIMENTS, type NewsSentiment } from "@/lib/agentApi/newsCheck";
+import { NEWS_MAX_PER_POST, NewsInputError, addNews, listNews, parseNewsInput } from "@/lib/agentApi/newsStore";
+import { canUseApi } from "@/lib/auth/apiKeys";
+import { PERM, hasPerm } from "@/lib/auth/permissions";
+import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
+
+/**
+ * AI 代理寫入的新聞（Muse 排程查新聞寫進來）＋程式比對結果（lib/agentApi/newsCheck.ts）。
+ * - POST { items: [...] }：要有「API 串接」權限（或管理員）；最多 NEWS_MAX_PER_POST 筆、同網址去重。
+ * - GET：有「行情瀏覽」權限即可查；本機腳本（服務金鑰）也可以。
+ */
+export const maxDuration = 60;
+
+export async function POST(req: NextRequest) {
+  const s = sessionFrom(req);
+  if (!s) return NextResponse.json({ error: "未登入" }, { status: 401 });
+  if (!canUseApi(s.perms)) return NextResponse.json({ error: "🔐 寫入新聞需要「API 串接」權限" }, { status: 403 });
+  const b = ((await req.json().catch(() => null)) ?? {}) as { items?: unknown };
+  const raw = Array.isArray(b.items) ? b.items : [];
+  if (!raw.length) return NextResponse.json({ error: "缺少 items（陣列）" }, { status: 400 });
+  if (raw.length > NEWS_MAX_PER_POST) return NextResponse.json({ error: `一次最多 ${NEWS_MAX_PER_POST} 筆，請分批` }, { status: 400 });
+  try {
+    const inputs = raw.map((x, i) => parseNewsInput(x, i));
+    return NextResponse.json(await addNews(inputs, { uid: s.uid, account: s.acc, name: s.name }));
+  } catch (err) {
+    if (err instanceof NewsInputError) return NextResponse.json({ error: err.message }, { status: 400 });
+    return authErrorResponse(err);
+  }
+}
+
+export async function GET(req: NextRequest) {
+  const s = sessionFrom(req);
+  if (s && !hasPerm(s.perms, [PERM.MARKET])) return NextResponse.json({ error: "🔐 需要「行情瀏覽」權限" }, { status: 403 });
+  const p = req.nextUrl.searchParams;
+  const since = p.get("since") ?? "";
+  if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return NextResponse.json({ error: "since 格式是 YYYY-MM-DD" }, { status: 400 });
+  const sentiment = p.get("sentiment");
+  if (sentiment && !(NEWS_SENTIMENTS as readonly string[]).includes(sentiment)) {
+    return NextResponse.json({ error: "sentiment 必須是 positive、negative 或 neutral" }, { status: 400 });
+  }
+  const limit = Math.min(Math.max(Math.floor(Number(p.get("limit") ?? "50")) || 50, 1), 500);
+  try {
+    return NextResponse.json(
+      await listNews({
+        symbol: p.get("symbol") ?? undefined,
+        since: since || undefined,
+        flagged: p.get("flagged") === "1",
+        sentiment: (sentiment as NewsSentiment) || undefined,
+        limit,
+      }),
+    );
+  } catch (err) {
+    return authErrorResponse(err);
+  }
+}

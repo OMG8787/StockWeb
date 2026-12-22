@@ -1,0 +1,215 @@
+import { isApiKeyBlocked, type ApiKeyScope } from "@/lib/auth/apiKeys";
+import { PERM, PERMISSION_LIST, hasPerm, routeAccess, type PermCode } from "@/lib/auth/permissions";
+
+/**
+ * AI 代理（Muse 等）能呼叫的 API 目錄——唯一來源：/api/agent（讓 AI 自己查能用什麼）、/help/api 說明頁、
+ * docs/API使用說明.md（scripts/gen-docs.ts 產生）都讀這一份。需要什麼權限不寫在這裡，
+ * 一律用 permissions.ts 的 routeAccess() 算（跟 proxy 真正擋法同一套），只有 route 內部額外檢查的權限寫在 extraPerm。
+ *
+ * 新增或修改 API 時，同步改這裡（docs 會跟著重新產生）。
+ */
+
+export interface ApiEndpointDoc {
+  group: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** 實際路徑；路徑參數用 {symbol}、{id} 表示 */
+  path: string;
+  title: string;
+  /** 網址參數說明 */
+  query?: string;
+  /** JSON body 說明 */
+  body?: string;
+  /** 範例（curl 以外的簡短 JSON 或網址） */
+  example?: string;
+  /** 回傳重點 */
+  returns?: string;
+  /** route 內部額外要求的權限（proxy 以外） */
+  extraPerm?: PermCode[];
+  note?: string;
+}
+
+export const API_GROUPS = [
+  "開始與身分",
+  "問題回報看板（雙方互相確認）",
+  "新聞寫入與比對",
+  "模擬倉與策略（網頁「模擬倉」選單的所有操作）",
+  "行情與個股",
+  "推薦、建議與成績",
+  "AI 問答與 AI 模擬組合",
+  "我的關注與庫存",
+] as const;
+
+const G = API_GROUPS;
+
+export const API_ENDPOINTS: ApiEndpointDoc[] = [
+  // ───────── 開始與身分 ─────────
+  {
+    group: G[0], method: "GET", path: "/api/agent", title: "我是誰＋我能用哪些 API（第一步先呼叫）",
+    returns: "me（帳號、名稱、權限）、scope（金鑰範圍）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）",
+  },
+
+  // ───────── 問題回報看板 ─────────
+  {
+    group: G[1], method: "POST", path: "/api/agent/issues", title: "回報問題（資料錯誤、功能異常、AI 回答錯誤、建議優化…）",
+    body: "{ category, title, detail, symbol?, page?, expected?, actual?, evidence? }；category 見 GET /api/agent 的 issueCategories",
+    example: '{"category":"資料錯誤","title":"2330 今日收盤價不對","detail":"個股頁顯示 1,050，證交所公告 1,045","symbol":"2330","page":"/stock/2330","expected":"1045","actual":"1050","evidence":"https://www.twse.com.tw/…"}',
+    returns: "{ id }；開發者（Claude）每次對話都會檢查並修正，修好後狀態變「已完成」並附處理說明",
+  },
+  {
+    group: G[1], method: "GET", path: "/api/agent/issues", title: "查看我回報的與指派給我的項目、處理進度",
+    query: "view=open|review|confirmed|all（預設 all）、mine=reported|assigned、limit（預設 50，最多 500）",
+    returns: "items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）",
+  },
+  {
+    group: G[1], method: "PATCH", path: "/api/agent/issues", title: "確認修好、退回重改、完成指派任務、補充說明",
+    body: "{ id, action: confirm|rework|done|comment, note? }；rework 與 comment 一定要寫 note；done 只限指派給你的任務",
+    example: '{"id":"FB1234…","action":"rework","note":"個股頁已修，但首頁關注清單還是 1,050"}',
+    note: "開發者修好的項目（status＝已完成）請實際到網站或 API 重新驗證：對了就 confirm，沒對就 rework 並寫清楚哪裡還不對。",
+  },
+
+  // ───────── 新聞 ─────────
+  {
+    group: G[2], method: "POST", path: "/api/agent/news", title: "寫入新聞（一次最多 30 筆，同網址自動去重）",
+    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[] }] }",
+    example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
+    returns: "added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞）、duplicates",
+    extraPerm: [PERM.API],
+    note: "check 由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」。",
+  },
+  {
+    group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
+    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
+    returns: "items、summary（筆數、利多／利空／中性、背離數、異常數）",
+  },
+
+  // ───────── 模擬倉與策略 ─────────
+  { group: G[3], method: "GET", path: "/api/strategy/sims", title: "我的模擬倉列表", returns: "items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易" },
+  {
+    group: G[3], method: "POST", path: "/api/strategy/sims", title: "建立／修改模擬倉（給 id＝修改）",
+    body: "{ id?, name, strategyId, sources, sourceMode: union|intersect, initialCash（1 萬～10 億，建立時才用）, autoTrade: true|false, schedule: close|intraday }",
+    example: '{"name":"Muse 測試倉","strategyId":"ST…","sources":[{"source":"list","symbols":["2330","2317","2454"]}],"initialCash":1000000,"autoTrade":true,"schedule":"close"}',
+    note: "sources 可複選：{source:\"all\"} 全市場、{source:\"list\",symbols:[…]} 自選、{source:\"strategy\"} 依策略選股、{source:\"metric\",metric,position,count} 依指標排名、{source:\"ai\",mode:\"action_picks\",count} AI 建議名單、{source:\"watchlist\"} 我的關注、{source:\"smart\"} 我的智能清單。選項見 GET /api/strategy/screen。",
+  },
+  { group: G[3], method: "DELETE", path: "/api/strategy/sims", title: "刪除模擬倉", query: "id=SM…" },
+  { group: G[3], method: "GET", path: "/api/strategy/sims/{id}", title: "模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤對照）" },
+  {
+    group: G[3], method: "POST", path: "/api/strategy/sims/{id}/trade", title: "手動下單（以最新報價成交，含手續費與證交稅）",
+    body: '{ side: "buy"|"sell", symbol, shares }', example: '{"side":"buy","symbol":"2330","shares":1000}',
+  },
+  { group: G[3], method: "POST", path: "/api/strategy/sims/{id}/run", title: "立即依策略執行一次（同一交易日只執行一次）" },
+  { group: G[3], method: "GET", path: "/api/strategy/strategies", title: "我的策略列表" },
+  {
+    group: G[3], method: "POST", path: "/api/strategy/strategies", title: "建立／修改策略（給 id＝修改）",
+    body: "{ id?, name, note?, config: { mode: rules|score, buy:{ids,match}, sell:{ids,match}, weights?, buyScore?, sellScore?, stopLossPct, takeProfitPct, maxHoldDays, positionPct, maxPositions, screens? } }；ids＝參考指標的 id",
+    note: "最快的做法：先用 POST /api/strategy/templates 從範本建立，再拿到的策略改參數。",
+  },
+  { group: G[3], method: "DELETE", path: "/api/strategy/strategies", title: "刪除策略（被模擬倉使用中的不能刪）", query: "id=ST…" },
+  { group: G[3], method: "POST", path: "/api/strategy/strategies/preview", title: "用策略判斷一檔股票（測試一檔）", body: "{ strategyId, symbol }" },
+  { group: G[3], method: "GET", path: "/api/strategy/templates", title: "策略範本清單（含歷史回測證據與風險）" },
+  { group: G[3], method: "POST", path: "/api/strategy/templates", title: "從範本一鍵建立策略（連同需要的參考指標）", body: "{ templateId }" },
+  { group: G[3], method: "GET", path: "/api/strategy/indicators", title: "我的參考指標" },
+  {
+    group: G[3], method: "POST", path: "/api/strategy/indicators", title: "建立／修改參考指標（給 id＝修改）",
+    body: "{ id?, typeId, params, name?, note? }；typeId 與 params 見 GET /api/strategy/catalog",
+  },
+  { group: G[3], method: "DELETE", path: "/api/strategy/indicators", title: "刪除參考指標", query: "id=…" },
+  { group: G[3], method: "GET", path: "/api/strategy/catalog", title: "參考指標種類與參數（建立指標前先看）" },
+  {
+    group: G[3], method: "POST", path: "/api/strategy/backtest", title: "策略回測 1～3 年（隔日開盤成交，對照 0050）",
+    body: "{ strategyId, symbols: string[], years: 1|2|3, initialCash }",
+    returns: "報酬、最大回撤、勝率、交易明細、對照 0050；用到籌碼／基本面／本站評等的條件沒有歷史資料，會標資料不足",
+  },
+  { group: G[3], method: "POST", path: "/api/strategy/compare", title: "策略疊圖：多個策略在同一批股票的買賣點比較", body: '{ symbols: string[], strategyIds: string[]（可含 "ai"） }' },
+  { group: G[3], method: "GET", path: "/api/strategy/screen", title: "股票來源／篩選的選項" },
+  { group: G[3], method: "POST", path: "/api/strategy/screen", title: "預覽股票來源會選出哪些股票", body: "{ sources, mode: union|intersect, strategyId? }" },
+  { group: G[3], method: "GET", path: "/api/strategy/smart-list", title: "我的智能清單（設定＋清單內容）" },
+  { group: G[3], method: "POST", path: "/api/strategy/smart-list", title: "立即更新智能清單", body: '{ action: "run" }' },
+  { group: G[3], method: "GET", path: "/api/strategy/alerts", title: "即時提醒設定" },
+  { group: G[3], method: "POST", path: "/api/strategy/alerts", title: "儲存即時提醒設定（也含智能清單設定）", body: "GET 回傳的 config，改要改的欄位後整份送回" },
+  { group: G[3], method: "POST", path: "/api/strategy/alerts/check", title: "依目前設定檢查一次所有提醒名單" },
+  { group: G[3], method: "GET", path: "/api/strategy/orderbook", title: "即時五檔（台股，最多 20 檔）", query: "symbols=2330,2317" },
+
+  // ───────── 行情與個股 ─────────
+  { group: G[4], method: "GET", path: "/api/quote/{symbol}", title: "單檔即時報價", query: "market=TW|US（可省略，自動判斷）", example: "/api/quote/2330" },
+  { group: G[4], method: "GET", path: "/api/quotes", title: "批次報價", query: "items=TW:2330,TW:2317,US:AAPL" },
+  { group: G[4], method: "GET", path: "/api/chart/{symbol}", title: "K 線（日 K 等）", query: "range=today|5d|10d|1m|3m|6m|1y|2y|5y|10y（預設 3m）、market、warmup=1（多抓暖機資料算指標）" },
+  { group: G[4], method: "GET", path: "/api/symbol-lookup", title: "用名稱或代號查股票", query: "q=台積電" },
+  {
+    group: G[4], method: "GET", path: "/api/search", title: "股票篩選（價格、成交量、產業、ETF…）",
+    query: "q、market、sectors、minPrice、maxPrice、minVolume、maxVolume、minTurnover、volumeTrends、etf、sortBy、sortDir、limit、offset、withChips",
+  },
+  { group: G[4], method: "GET", path: "/api/indices", title: "大盤與主要指數" },
+  { group: G[4], method: "GET", path: "/api/taifex-futures", title: "台指期（含夜盤）" },
+  { group: G[4], method: "GET", path: "/api/sectors", title: "產業類股表現", query: "market=TW|US" },
+  { group: G[4], method: "GET", path: "/api/momentum", title: "技術訊號共振股（候選，不是推薦）", query: "market=TW|US" },
+  { group: G[4], method: "GET", path: "/api/chips-ratios/{symbol}", title: "個股籌碼比率（法人、融資券…）", query: "market" },
+  { group: G[4], method: "GET", path: "/api/news-feed", title: "網站新聞牆（系統自動抓的新聞）", query: "offset、limit（最多 50）" },
+
+  // ───────── 推薦、建議與成績 ─────────
+  { group: G[5], method: "GET", path: "/api/action-brief", title: "今日建議／明日操作（本站推薦名單與理由）" },
+  { group: G[5], method: "GET", path: "/api/action-brief/limit", title: "我的 AI 建議名單檔數" },
+  { group: G[5], method: "POST", path: "/api/action-brief/limit", title: "設定 AI 建議名單檔數", body: "{ limit: 5|10|15|20 }" },
+  { group: G[5], method: "GET", path: "/api/action-list-log", title: "AI 建議名單進出紀錄" },
+  { group: G[5], method: "GET", path: "/api/rec-ledger", title: "推薦紀錄（推薦價、買點、停損、每日收盤路徑＋0050 對照）" },
+  { group: G[5], method: "GET", path: "/api/daily-brief", title: "每日快報" },
+  { group: G[5], method: "GET", path: "/api/brief-archive", title: "歷史快報", query: "from、to（YYYY-MM-DD）" },
+  { group: G[5], method: "GET", path: "/api/rating-log", title: "評等紀錄（每天的本站評等與之後 1／5／20 日報酬）", query: "from、to、symbols" },
+  { group: G[5], method: "GET", path: "/api/learning", title: "學習紀錄（推薦失敗檢討）" },
+  { group: G[5], method: "GET", path: "/api/watchlist/advice", title: "關注股的操作建議（買／賣／續抱／不買）", query: "items=TW:2330:1,US:AAPL:0（第三段 1＝有持股）" },
+
+  // ───────── AI 問答與 AI 模擬組合 ─────────
+  {
+    group: G[6], method: "POST", path: "/api/ask", title: "問本站 AI（跟網站右下角同一個）",
+    body: "{ question（500 字內）, symbol?, history?: [{role,content}] }",
+    note: "用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。",
+  },
+  {
+    group: G[6], method: "POST", path: "/api/ask-feedback", title: "對某則 AI 回答按讚／倒讚／回報",
+    body: "{ rating: up|down|report, question, answer, reason?, symbol?, model? }",
+  },
+  { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣）", query: "trades=N（只回最近 N 筆交易）" },
+  { group: G[6], method: "GET", path: "/api/sim-portfolio/archive", title: "AI 模擬組合完整紀錄", query: "kind=trades|decisions|daily、month=YYYY-MM" },
+
+  // ───────── 我的關注與庫存 ─────────
+  { group: G[7], method: "GET", path: "/api/watchlist", title: "我的關注清單與庫存" },
+  {
+    group: G[7], method: "PUT", path: "/api/watchlist", title: "整份換新關注清單與庫存（先 GET，改完整份送回）",
+    body: "{ items: [{ symbol, market: TW|US, name, shares?, costBasis?, buyDate?, sales? }] }",
+    note: "這是整份覆蓋：漏掉的股票會被移除，一定要先 GET 再改。",
+  },
+];
+
+export const AGENT_RULES = [
+  "第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。",
+  "改資料前先讀、改完再讀一次確認；刪除或整份覆蓋（PUT /api/watchlist）前先確認內容。",
+  "發現資料錯誤、功能異常、AI 回答錯誤：用 POST /api/agent/issues 回報，附上預期、實際、證據（網址或數字）。",
+  "定期 GET /api/agent/issues?view=review 看開發者修好的項目，實際重新驗證後 confirm 或 rework。",
+  "也要看 GET /api/agent/issues?mine=assigned&view=open：開發者指派給你的驗證任務，做完用 action=done 回報結果。",
+  "時間一律用 ISO 8601 含時區（台灣 +08:00）；日期 YYYY-MM-DD（台北）。",
+  "每個帳號每分鐘最多 120 次；證交所資料與 AI 問答都有免費額度限制，請循序、少量呼叫（AI 問答每題間隔至少 10 秒）。",
+  "收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。",
+  "不要把 API 金鑰寫進回覆、檔案或公開的地方。",
+];
+
+export interface EndpointAccess extends ApiEndpointDoc {
+  allowed: boolean;
+  why?: string;
+}
+
+const permLabel = (codes: readonly number[]) =>
+  codes.map((c) => PERMISSION_LIST.find((p) => p.code === c)?.label ?? String(c)).join("或");
+
+/** 某個身分能不能用每一個 API（跟 proxy 同一套規則：routeAccess＋金鑰範圍＋金鑰禁止路徑＋route 內的額外權限）。 */
+export function endpointsFor(perms: readonly number[], scope: ApiKeyScope | null): EndpointAccess[] {
+  return API_ENDPOINTS.map((e) => {
+    const path = e.path.replace(/\{[^}]+\}/g, "x");
+    const access = routeAccess(path);
+    const need = access.kind === "public" ? [] : access.need;
+    let why: string | undefined;
+    if (scope && isApiKeyBlocked(path)) why = "API 金鑰不能呼叫";
+    else if (!hasPerm(perms, need)) why = `需要「${permLabel(need)}」權限`;
+    else if (e.extraPerm && !hasPerm(perms, e.extraPerm)) why = `需要「${permLabel(e.extraPerm)}」權限`;
+    else if (scope === "read" && e.method !== "GET") why = "這把金鑰只能讀取";
+    return { ...e, allowed: !why, ...(why ? { why } : {}) };
+  });
+}

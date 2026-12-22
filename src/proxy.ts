@@ -8,9 +8,12 @@ import {
   writeSessionCookies,
 } from "@/lib/auth/sessionCookie";
 import { kvFromRedis, refreshSession } from "@/lib/auth/sessionRefresh";
+import { apiKeyFromHeaders, isApiKeyBlocked, resolveApiKey, touchApiKey, withinRateLimit, type ApiKeyKv } from "@/lib/auth/apiKeys";
+import { encodeSession } from "@/lib/auth/sessionCookie";
 import { redis } from "@/lib/data/kv";
 
 const authKv = kvFromRedis(redis);
+const apiKv = redis as unknown as ApiKeyKv | null;
 
 // 帳號制門禁（2026-10-07 起取代原本的共用密碼）：每個人用自己的帳號登入，
 // 依帳號權限決定能用哪些功能。網址需要哪個權限只寫在 lib/auth/permissions.ts。
@@ -45,6 +48,38 @@ function isServiceRequest(request: NextRequest): boolean {
   return request.headers.get("authorization") === `Bearer ${key}`;
 }
 
+const keyError = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+/**
+ * API 金鑰（swk_，見 lib/auth/apiKeys.ts）：驗證後把請求的 cookie 換成這個帳號的登入憑證，
+ * 後面所有 API 照舊用 sessionFrom() 讀登入者，不用各自支援金鑰。
+ */
+async function handleApiKey(request: NextRequest, event: NextFetchEvent, key: string, need: number[]): Promise<NextResponse> {
+  const { pathname } = request.nextUrl;
+  let id;
+  try {
+    id = await resolveApiKey(key, apiKv);
+  } catch (err) {
+    console.error("[proxy] API 金鑰驗證失敗", err);
+    return keyError("帳號資料庫暫時連不上，請稍後再試", 503);
+  }
+  if (!id) return keyError("API 金鑰無效、已停用，或帳號沒有「API 串接」權限", 401);
+  if (isApiKeyBlocked(pathname)) return keyError("🔐 這個操作不能用 API 金鑰（管理頁、改密碼、登出、管理金鑰），請本人登入網站操作", 403);
+  if (id.scope === "read" && request.method !== "GET" && request.method !== "HEAD") {
+    return keyError("🔐 這把金鑰只能讀取（GET），不能新增或修改", 403);
+  }
+  if (!hasPerm(id.session.perms, need)) return keyError("🔐 這個帳號沒有使用此功能的權限", 403);
+  if (!(await withinRateLimit(apiKv, id.session.uid))) return keyError("API 呼叫太頻繁了（每個帳號每分鐘 120 次），請等一分鐘再試", 429);
+  event.waitUntil(touchApiKey(apiKv, id.keyId).catch(() => {}));
+  const headers = new Headers(request.headers);
+  headers.set("cookie", `${SESSION_COOKIE}=${encodeSession(id.session)}`);
+  headers.delete("authorization");
+  headers.delete("x-api-key");
+  // 給 /api/agent 顯示「這把金鑰的範圍」用（只是說明，真正的擋法在上面）
+  headers.set("x-sw-api-scope", id.scope);
+  return NextResponse.next({ request: { headers } });
+}
+
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const { pathname } = request.nextUrl;
   const access = routeAccess(pathname);
@@ -62,6 +97,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (isServiceRequest(request) && !pathname.startsWith("/admin") && !pathname.startsWith("/api/admin")) {
     return NextResponse.next();
   }
+
+  const apiKey = apiKeyFromHeaders(request.headers);
+  if (apiKey) return handleApiKey(request, event, apiKey, access.need);
 
   let session = decodeSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return toLogin(request);

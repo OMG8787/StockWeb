@@ -55,8 +55,8 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "格式錯誤" }, { status: 400 });
   }
-  if (!isFeedbackRating(body.rating)) {
-    return NextResponse.json({ error: "rating 必須是 up、down、report 或 site" }, { status: 400 });
+  if (!isFeedbackRating(body.rating) || body.rating === "agent") {
+    return NextResponse.json({ error: "rating 必須是 up、down、report 或 site（AI 代理回報請用 /api/agent/issues）" }, { status: 400 });
   }
   const answer = clip(body.answer, MAX_TEXT);
   if (!answer && body.rating !== "site") {

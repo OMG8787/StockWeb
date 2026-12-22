@@ -29,6 +29,8 @@ def show(i: dict) -> None:
     print("-" * 60)
     print(f"[{i.get('rating')}] {i.get('id')} 狀態={i.get('status')}／{i.get('confirm')} 台北 {local}（UTC {at}）")
     print(f"帳號={i.get('name', '-')}({i.get('account', '-')}) 股票={i.get('symbol', '-')} 頁面={i.get('page', '-')} 模型={i.get('model', '-')}")
+    if i.get("category") or i.get("assignTo"):
+        print(f"分類={i.get('category', '-')} 指派給={i.get('assignTo', '-')}")
     print(f"問：{i.get('question', '')[:200]}")
     print(f"答：{i.get('answer', '')[:300]}")
     if i.get("reason"):

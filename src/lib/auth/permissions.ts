@@ -16,6 +16,8 @@ export const PERM = {
   SIM_PORTFOLIO: 33,
   SCOREBOARD: 34,
   STRATEGY_LAB: 36,
+  /** 用 API 金鑰串接（Muse 等 AI 代理、排程程式）：產生金鑰、寫入新聞 */
+  API: 37,
   // 35（關注清單同步）2026-10-07 取消：關注清單與庫存一律綁定帳號，試算表裡殘留的 35 會被 parsePerms 忽略
 } as const;
 
@@ -30,6 +32,7 @@ export const PERMISSION_LIST: Array<{ code: PermCode; label: string; detail: str
   { code: PERM.SIM_PORTFOLIO, label: "AI 模擬組合", detail: "AI 模擬投資組合" },
   { code: PERM.SCOREBOARD, label: "評等看板", detail: "評等紀錄、勝率統計、學習紀錄" },
   { code: PERM.STRATEGY_LAB, label: "模擬倉與策略", detail: "自己的模擬倉、策略庫、參考指標" },
+  { code: PERM.API, label: "API 串接", detail: "產生 API 金鑰給 AI 代理（例如 Muse）或排程程式使用、寫入新聞；金鑰的權限＝這個帳號的其他權限" },
 ];
 
 export const ROLE_TEMPLATES: Array<{ id: string; label: string; perms: PermCode[] }> = [
@@ -85,8 +88,9 @@ export function isAdmin(perms: readonly number[]): boolean {
 /** 不需要登入的路徑（登入頁、登入／申請帳號／忘記密碼 API、排程） */
 const PUBLIC_PREFIXES = ["/login", "/api/auth/login", "/api/auth/setup", "/api/auth/register", "/api/auth/forgot", "/api/cron/"];
 
-/** 登入後即可使用、不需要任何功能權限的路徑（帳號設定、登出、改密碼、自己的關注清單與庫存） */
-const ANY_USER_PREFIXES = ["/account", "/api/auth/", "/api/watchlist", "/help", "/api/help-ask"];
+/** 登入後即可使用、不需要任何功能權限的路徑（帳號設定、登出、改密碼、自己的關注清單與庫存；
+ *  /api/agent＝AI 代理 API 目錄、問題回報看板、新聞，各自在 route 裡再檢查權限） */
+const ANY_USER_PREFIXES = ["/account", "/api/auth/", "/api/watchlist", "/help", "/api/help-ask", "/api/agent"];
 
 /**
  * 網址 → 需要的權限。依序比對，第一個符合的生效；都不符合就需要「行情瀏覽」。

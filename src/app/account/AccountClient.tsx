@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PERMISSION_LIST, hasPerm, routeAccess, strategyLabel } from "@/lib/auth/permissions";
+import { PERM, PERMISSION_LIST, hasPerm, isAdmin, routeAccess, strategyLabel } from "@/lib/auth/permissions";
 import { MIN_PASSWORD_LENGTH_CLIENT } from "@/lib/auth/clientConstants";
 import { useProfile } from "@/lib/auth/useProfile";
 import { btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
+import ApiKeysPanel from "./ApiKeysPanel";
 
 export default function AccountClient() {
   const params = useSearchParams();
@@ -126,6 +127,8 @@ export default function AccountClient() {
           {loading ? "儲存中…" : "更新密碼"}
         </button>
       </form>
+
+      {profile && !force && (hasPerm(profile.perms, [PERM.API]) || isAdmin(profile.perms)) && <ApiKeysPanel myAccount={profile.account} />}
     </div>
   );
 }

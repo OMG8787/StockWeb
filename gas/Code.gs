@@ -34,7 +34,8 @@ const TABLES = {
     Feedback: {
         key: 'ID',
         cols: ['ID', 'Date', 'At', 'Rating', 'Status', 'Confirm', 'Account', 'Name', 'Reason', 'Question', 'Answer',
-            'ResolveNote', 'ResolvedAt', 'ConfirmedBy', 'ConfirmedAt', 'AdminNote', 'Symbol', 'Page', 'Model', 'UserId', 'AtUtc']
+            'ResolveNote', 'ResolvedAt', 'ConfirmedBy', 'ConfirmedAt', 'AdminNote', 'Symbol', 'Page', 'Model', 'UserId', 'AtUtc',
+            'Category', 'AssignTo']
     },
     // 每個帳號的關注清單與庫存（一檔股票一列）
     Holdings: {
@@ -54,7 +55,17 @@ const TABLES = {
         key: 'ID',
         cols: ['ID', 'SimId', 'Account', 'Day', 'At', 'Side', 'Market', 'Symbol', 'Name', 'Shares', 'Price', 'Fee', 'Pnl', 'Source', 'Reason', 'UserId']
     },
-    SimNav: { key: 'ID', cols: ['ID', 'SimId', 'Day', 'Equity', 'Cash', 'IndexClose', 'UserId'] }
+    SimNav: { key: 'ID', cols: ['ID', 'SimId', 'Day', 'Equity', 'Cash', 'IndexClose', 'UserId'] },
+    // API 金鑰（給 Muse 等 AI 代理；只存雜湊）與 AI 代理寫入的新聞（含程式比對結果）
+    ApiKeys: {
+        key: 'ID',
+        cols: ['ID', 'UserId', 'Account', 'Name', 'Scope', 'KeyHash', 'Last4', 'Status', 'CreatedAt', 'CreatedBy', 'LastUsedAt', 'RevokedAt']
+    },
+    AgentNews: {
+        key: 'ID',
+        cols: ['ID', 'At', 'AtUtc', 'PublishedAt', 'Source', 'Title', 'Url', 'Summary', 'Symbols', 'Sentiment', 'Importance', 'Tags',
+            'Account', 'Name', 'UserId', 'Check']
+    }
 };
 
 // 背景紀錄類的表（寫入用獨立的文件鎖，不跟登入搶）

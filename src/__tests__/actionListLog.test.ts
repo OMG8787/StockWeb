@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -14,6 +14,13 @@ vi.mock("@/lib/ai/stockRating", () => ({
 const { diffActionList, recordActionListChange, readActionListLog, removalExplanation, ACTION_LOG_KEY, ACTION_LOG_RETENTION_DAYS } = await import("@/lib/ai/actionListLog");
 const { redis } = await import("@/lib/data/kv");
 const { default: MarkdownLite } = await import("@/components/MarkdownLite");
+
+// 測試資料寫死 2026-10-12；保存期限（30 天）是跟「現在」比，時鐘要固定，不然過了一個月測試就會壞（2026-12-22 發現）
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-12T06:00:00Z"));
+});
+afterEach(() => vi.useRealTimers());
 
 const pick = (symbol: string, name: string, price = 100) => ({ symbol, name, label: "建議買進（可分批）", confidence: "本站把握程度：中", plan: "可分批買", reason: "法人買超", price });
 
