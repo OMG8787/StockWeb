@@ -89,6 +89,8 @@ vi.mock("@/lib/ai/learning/regimeData", () => ({
   // 3% < 弱市況門檻 5%：建議買進要附弱市況提示，各入口都要看到同一句
   getTaiexRet60Pct: async () => 3,
   getTaiexCandles: async () => [],
+  // 大盤跌破均線縮量（actionPicks.capListForWeakMarket）：null＝抓不到＝不縮量，這裡只測各入口一致
+  getTaiexBelowMa: async () => null,
 }));
 vi.mock("@/lib/ai/grounding/sectorFactors", () => ({
   sectorFactorDirection: async () => null,

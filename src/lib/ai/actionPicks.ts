@@ -76,6 +76,29 @@ export function selectPickGroups<T extends PickInput>(picks: T[], limit = PICK_G
   return { buy: sorted.filter((p) => p.rating.code === "buy" || p.rating.code === "buy-on-pullback").slice(0, limit) };
 }
 
+/**
+ * 大盤轉弱時名單縮量（2026-12-22 推薦品質研究，docs/backtest/2026-12-rec-quality.md）：加權指數收盤跌破 WEAK_MARKET_MA_DAYS 日均線時，
+ * 「建議買進」名單（今日建議、AI 建議清單、推薦紀錄、AI 模擬組合都讀同一份）只保留排名最前面的 WEAK_MARKET_LIST_LIMIT 檔；
+ * 個股評等本身不變（個股頁、AI 問答照樣顯示「建議買進」），只是名單少推。不完全關掉：使用者 10/5 要求果斷、不要為了勝率錯失機會，
+ * 且 docs/backtest/2026-10-regime.md 指出硬開關在 V 型反彈時會整段錯過。
+ */
+export const WEAK_MARKET_MA_DAYS = 60;
+export const WEAK_MARKET_LIST_LIMIT = 2;
+
+/** 名單縮量的白話說明（畫面與 AI 參考資料共用同一句）；不縮量回 null。 */
+export function weakListNote(trend: { below: boolean; close: number; ma: number } | null, before: number, after: number): string | null {
+  if (!trend?.below || after >= before) return null;
+  const r = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return `大盤轉弱縮量：加權指數 ${r(trend.close)} 跌破 ${WEAK_MARKET_MA_DAYS} 日均線 ${r(trend.ma)}，本站建議買進名單只保留排名最前面的 ${after} 檔（原本 ${before} 檔；回測：大盤跌破季線時多推的股票平均更差），站回均線後恢復`;
+}
+
+/** 依大盤趨勢縮短名單（純函式）；trend 抓不到（null）＝不縮（fail open）。 */
+export function capListForWeakMarket<T>(list: readonly T[], trend: { below: boolean; close: number; ma: number } | null): { list: T[]; note: string | null } {
+  if (!trend?.below) return { list: [...list], note: null };
+  const kept = list.slice(0, WEAK_MARKET_LIST_LIMIT);
+  return { list: kept, note: weakListNote(trend, list.length, kept.length) };
+}
+
 /** 依 AI 給的排序偏好重排（只動程式給的名單；AI 沒提到的照原順序接在後面、AI 多寫的代號忽略）。 */
 export function applyAiOrder<T extends { symbol: string }>(list: T[], order: unknown): T[] {
   if (!Array.isArray(order)) return list;
@@ -203,6 +226,8 @@ export interface RenderInput {
   notChase: NotChasePick | null;
   /** 大盤偏弱提示（siteRating.ts weakMarketNote；大盤不弱是 null），頁首提示一次 */
   marketNote?: string | null;
+  /** 大盤轉弱名單縮量說明（capListForWeakMarket；沒縮量是 null），頁首提示一次 */
+  listCapNote?: string | null;
   /** 今天有沒有漲幅榜資料（沒有就寫「今日漲幅榜無資料」） */
   gainersAvailable: boolean;
   /** AI 回的 JSON；null＝AI 失敗（fallback，只用程式文字） */
@@ -252,6 +277,7 @@ export function renderActionBrief(input: RenderInput): string {
   const picks = input.buy;
   const out: string[] = [`**大盤**：${sentence(str(ai?.market, 80) || input.marketLine)}。`];
   if (input.marketNote && picks.length > 0) out.push(`**${sentence(input.marketNote).replace(/^大盤偏弱提示：/, "大盤偏弱提示**：")}。`);
+  if (input.listCapNote) out.push(`**${sentence(input.listCapNote).replace(/^大盤轉弱縮量：/, "大盤轉弱縮量**：")}。`);
   out.push(...groupedPickLines(picks, stance, ai));
   const view = str(ai?.view, 220);
   if (view && picks.length > 0) {

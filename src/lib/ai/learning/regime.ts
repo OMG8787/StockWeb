@@ -41,3 +41,13 @@ export function classifyRegime(closes: number[]): MarketRegime | null {
   if (dev < -REGIME_BAND_PCT && now < before) return "bear";
   return "range";
 }
+
+/**
+ * 加權收盤是否跌破 n 日均線（推薦名單縮量用，docs/backtest/2026-12-rec-quality.md）；日K不足回 null（fail open：不縮量）。
+ * 只用最後一根（含當天）之前的收盤，無前視。
+ */
+export function closeBelowMa(closes: number[], n: number): boolean | null {
+  if (closes.length < n) return null;
+  const ma = closes.slice(-n).reduce((a, b) => a + b, 0) / n;
+  return closes[closes.length - 1] < ma;
+}

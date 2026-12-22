@@ -24,7 +24,8 @@ export const SIGNAL_START = "2024-10-01";
 export const SIGNAL_END = "2026-08-31";
 /** 日K下載區間（訊號期前留 80 根以上算 MA60／RSI） */
 export const CHART_FROM = "2024-05-01";
-export const CHART_TO = "2026-10-05";
+/** 2026-12-22 延長到 12/22：推薦品質研究（docs/backtest/2026-12-rec-quality.md）要納入 2026-10～12 的實際空頭期。訊號期仍由各腳本自己的 SIGNAL_END 決定。 */
+export const CHART_TO = "2026-12-22";
 
 /** 來回交易成本（%）：手續費打折後約 0.1%＋證交稅 0.3%。 */
 export const ROUND_TRIP_COST_PCT = 0.4;

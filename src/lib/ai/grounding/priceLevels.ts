@@ -38,7 +38,13 @@ export interface PriceFramework {
   resistances: PriceLevel[]; // 現價上方，由近到遠
   /** null＝現價下方沒有任何支撐（破底），不給買進區間 */
   zone: { low: number; high: number; lowLabel: string; highLabel: string } | null;
+  /**
+   * 買進後出場價。computePriceFramework 算的是「支撐區下緣再往下一個支撐」（遠端）；正式站一律經 ratingCore.ratingPriceFramework
+   * 改成近端停損（holdingStop.computeHoldingStop，離現價最多 8%），見 docs/backtest/2026-12-rec-quality.md。
+   */
   exit: { price: number; label: string } | null;
+  /** 改版前的遠端出場價（ratingPriceFramework 才會填）：只給回測比較用，不可顯示給使用者或 AI */
+  zoneExit?: { price: number; label: string } | null;
   noChase: { price: number; label: string };
 }
 
@@ -169,12 +175,16 @@ export function describePriceFramework(f: PriceFramework | null, opts: { avoid?:
     // 2026-10-05 使用者：「給購買區間、到了區間反而說不建議買」——不再寫「現價不在區間、要等回檔才買」。
     // 現價可買（照本站綜合評等），區間上緣只當「拉回加碼參考價」。
     const extended = (f.price - f.zone.high) / f.zone.high >= NEAR_ZONE_PCT;
+    // 2026-12-22：出場價改成近端停損（離現價最多 8%），可能高於支撐區上緣；這時拉回加碼參考價會低於停損價，不給（跟 siteRating 同一條規則）。
+    const addOk = f.zone.high > f.exit.price;
     lines.push(
       `- 建議框架：支撐區 ${fmt(f.zone.low)}～${fmt(f.zone.high)}（上緣＝${f.zone.highLabel}、下緣＝${f.zone.lowLabel}）；` +
         (extended
-          ? `現價 ${fmt(f.price)} 高於支撐區上緣 ${pctFrom(f.price, f.zone.high)}：若評等是建議買進，現價可分批買，拉回到 ${fmt(f.zone.high)} 附近可加碼（只給這一個參考價，不可寫成「現價不買、等回到區間」）；`
+          ? addOk
+            ? `現價 ${fmt(f.price)} 高於支撐區上緣 ${pctFrom(f.price, f.zone.high)}：若評等是建議買進，現價可分批買，拉回到 ${fmt(f.zone.high)} 附近可加碼（只給這一個參考價，不可寫成「現價不買、等回到區間」）；`
+            : `現價 ${fmt(f.price)} 高於支撐區上緣 ${pctFrom(f.price, f.zone.high)}：若評等是建議買進，現價可分批買（不給拉回加碼價：支撐區上緣已低於出場價）；`
           : `現價 ${fmt(f.price)} 接近支撐區上緣，若評等是建議買進可直接分批買；`) +
-        `買進後跌破 ${fmt(f.exit.price)}（${f.exit.label}，比支撐區下緣低 ${(((f.zone.low - f.exit.price) / f.zone.low) * 100).toFixed(1)}%）建議出場。`
+        `買進後收盤跌破 ${fmt(f.exit.price)}（${f.exit.label}，現價下方 ${pctFrom(f.price, f.exit.price)}）建議出場。`
     );
   } else {
     lines.push(

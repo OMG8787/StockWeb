@@ -4,6 +4,7 @@ import { computeSignals, type Signal } from "@/lib/signals";
 import { score, type ScoredCandidate } from "./actionScoring";
 import { computeChaseMetrics, type ChaseGuardId, type ChaseMetrics } from "./chaseGuards";
 import { computePriceFramework, type PriceFramework } from "./grounding/priceLevels";
+import { computeHoldingStop } from "./holdingStop";
 import { computeSiteRating, type SiteRating } from "./siteRating";
 import type { ChipsWindow } from "./chipsWindow";
 import type { ConfirmState } from "./ratingStability";
@@ -22,7 +23,15 @@ import type { ConfirmState } from "./ratingStability";
  *  - 回測拿不到歷史本益比／財報／持股結構／重訊，一律傳 null（那幾個面向＝無資料）。
  */
 
-/** 價位框架的唯一規則：興櫃成交稀疏不給（個股資料區塊、評等、備援都走這裡）。 */
+/**
+ * 價位框架的唯一規則：興櫃成交稀疏不給（個股資料區塊、評等、備援都走這裡）。
+ *
+ * 買進後出場價＝近端停損（2026-12-22 推薦品質研究，docs/backtest/2026-12-rec-quality.md）：原本的出場價是「支撐區下緣再往下一個支撐」，
+ * 推薦紀錄 372 筆平均離推薦價 13.9%、最遠 60%，等於沒有停損（最差單筆 −45%～−52%）。改用持有中出場價的同一個函式
+ * computeHoldingStop（MA10／MA20／近10日低中離現價最近、至少低 1%、最多低 8%），新買的人與持有中的人用同一套規則。
+ * 回測（樣本外 2022～2024）：固定的近端停損最好，「只往上移」的移動停損反而更差，所以買進後以推薦當時的出場價為準
+ * （AI 模擬組合 keepEntryStop、推薦紀錄 followOutcome 都這樣算）。原本的遠端出場價留在 zoneExit 只給回測比較。
+ */
 export function ratingPriceFramework(
   candles: Candle[] | null | undefined,
   price: number,
@@ -30,7 +39,15 @@ export function ratingPriceFramework(
   board?: string | null
 ): PriceFramework | null {
   if (!candles || board === "emerging") return null;
-  return computePriceFramework(candles, price, market);
+  const f = computePriceFramework(candles, price, market);
+  if (!f || !f.zone || !f.exit) return f;
+  return { ...f, exit: entryStop(candles, price, market) ?? f.exit, zoneExit: f.exit };
+}
+
+/** 推薦（還沒買）時的出場價：跟持有中出場價同一個規則（holdingStop.computeHoldingStop，不帶成本）。 */
+export function entryStop(candles: Candle[], price: number, market: "TW" | "US"): { price: number; label: string } | null {
+  const s = computeHoldingStop({ candles, price, market });
+  return s ? { price: s.price, label: s.label } : null;
 }
 
 export interface RatingCoreInput {

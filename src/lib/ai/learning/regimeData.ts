@@ -2,7 +2,7 @@ import { cachedListWithDegradedEmptyTtl } from "@/lib/data/degradedCache";
 import { fetchUsCandles } from "@/lib/data/us";
 import type { Candle } from "@/lib/data/types";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
-import { classifyRegime, marketReturnPct, type MarketRegime } from "./regime";
+import { classifyRegime, closeBelowMa, marketReturnPct, type MarketRegime } from "./regime";
 
 /** 加權指數在 Yahoo 的代號（marketHistory.ts 也用這個）。 */
 export const TAIEX_YAHOO_SYMBOL = "^TWII";
@@ -30,4 +30,12 @@ export async function getTaiexRet60Pct(): Promise<number | null> {
 export async function getMarketRegime(): Promise<MarketRegime | null> {
   const candles = await getTaiexCandles().catch(() => [] as Candle[]);
   return classifyRegime(candles.map((c) => c.close));
+}
+
+/** 加權指數收盤是否跌破 n 日均線（6 個月日K約 120 根，n 最多 100）；抓不到或日K不足回 null（fail open）。 */
+export async function getTaiexBelowMa(n: number): Promise<{ below: boolean; close: number; ma: number } | null> {
+  const closes = (await getTaiexCandles().catch(() => [] as Candle[])).map((c) => c.close).filter((c) => c > 0);
+  const below = closeBelowMa(closes, n);
+  if (below == null) return null;
+  return { below, close: closes[closes.length - 1], ma: closes.slice(-n).reduce((a, b) => a + b, 0) / n };
 }

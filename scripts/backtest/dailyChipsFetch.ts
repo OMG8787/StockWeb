@@ -8,12 +8,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { WIDE_CACHE_DIR } from "./wideConfig";
+import { CHART_TO, WIDE_CACHE_DIR } from "./wideConfig";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const which = process.argv[2] === "oos" ? "oos" : "is";
 const base = which === "oos" ? path.join(WIDE_CACHE_DIR, "regime-oos") : WIDE_CACHE_DIR;
-const [from, to] = which === "oos" ? ["2021-07-01", "2024-11-30"] : ["2024-05-01", "2026-10-05"];
+const [from, to] = which === "oos" ? ["2021-07-01", "2024-11-30"] : ["2024-05-01", CHART_TO];
 const outDir = path.join(base, "daily-chips");
 fs.mkdirSync(outDir, { recursive: true });
 const syms = fs.readdirSync(path.join(base, "charts")).map((f) => f.replace(/\.json$/, "")).filter((s) => /^\d{4}$/.test(s));

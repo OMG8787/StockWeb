@@ -23,9 +23,9 @@ import { formatSharesWithLots } from "@/lib/format";
 import { buildMarketOverviewText } from "./marketOverview";
 import { getStockRating, getStockRatings, type StockRatingResult } from "./stockRating";
 import { describeSiteRating, isRecommendable, WEAK_MARKET_RET60_PCT, weakMarketNote } from "./siteRating";
-import { getTaiexRet60Pct } from "./learning/regimeData";
+import { getTaiexBelowMa, getTaiexRet60Pct } from "./learning/regimeData";
 import { POOL_CANDIDATE_LIMIT, POOL_CHIP_LIMIT, POOL_GAINER_LIMIT, POOL_MIN_TURNOVER_TWD, POOL_MOMENTUM_LIMIT, POOL_RATED_LIMIT, POOL_TRUST_LIMIT, POOL_VALUE_LIMIT } from "./actionPoolInfo";
-import { AI_LIST_MAX, PICK_GROUP_LIMIT, selectNotChase, selectPickGroups, type NotChasePick } from "./actionPicks";
+import { AI_LIST_MAX, capListForWeakMarket, PICK_GROUP_LIMIT, selectNotChase, selectPickGroups, WEAK_MARKET_MA_DAYS, type NotChasePick } from "./actionPicks";
 import { stabilizeBuyPicks } from "./actionStability";
 import {
   pct,
@@ -243,6 +243,8 @@ export interface ActionGrounding {
   gainersAvailable: boolean;
   /** 大盤偏弱提示（加權 60 日報酬 < WEAK_MARKET_RET60_PCT；不弱或抓不到是 null） */
   marketNote: string | null;
+  /** 大盤轉弱名單縮量說明（actionPicks.capListForWeakMarket；沒縮量是 null） */
+  listCapNote: string | null;
   /**
    * 這次算名單時哪些上游整份抓不到（報價表、技術訊號共振清單、法人買超榜、估值排行為空，或候選股的評等沒算出來）。
    * 空陣列＝輸入完整。非空時名單只快取很短（見 actionBrief.ts），且不當作「上一份名單」存檔。
@@ -342,7 +344,11 @@ export async function buildActionGrounding(opts: ActionGroundingOptions = {}): P
         })
       : ranked;
   // 完整排名名單（最多 AI_LIST_MAX 檔，各帳號依自己設定的檔數取前 N 檔）；今日建議文字與 AI 解說只用前 PICK_GROUP_LIMIT 檔。
-  const listPicks: RatedPick[] = selectPickGroups(members, AI_LIST_MAX).buy.map((g) => g.pick);
+  // 2026-12-22：大盤跌破季線時名單縮量（actionPicks.capListForWeakMarket；個股評等不變），所有入口讀這同一份名單。
+  const trend = await getTaiexBelowMa(WEAK_MARKET_MA_DAYS).catch(() => null);
+  const capped = capListForWeakMarket(selectPickGroups(members, AI_LIST_MAX).buy.map((g) => g.pick), trend);
+  const listPicks: RatedPick[] = capped.list;
+  const listCapNote = capped.note;
   const picks: RatedPick[] = listPicks.slice(0, PICK_GROUP_LIMIT);
   const ret60 = await getTaiexRet60Pct().catch(() => null);
   const marketNote = ret60 != null && ret60 < WEAK_MARKET_RET60_PCT ? weakMarketNote(ret60) : null;
@@ -401,6 +407,7 @@ export async function buildActionGrounding(opts: ActionGroundingOptions = {}): P
     `【建議買進名單（程式已決定，共 ${picks.length} 檔，最多 ${PICK_GROUP_LIMIT} 檔；不可增減，跟個股頁「問AI關於」同一份評等；每一檔都是現價可分批買）】`,
     picks.length > 0 ? picks.map((p) => describeSiteRating(p.rating.name, p.rating.symbol, p.rating.rating)).join("\n") : "（無）",
     marketNote ? `【${marketNote}】` : "",
+    listCapNote ? `【${listCapNote}；其餘仍是建議買進的股票不列進名單，被問到時照個股評等回答】` : "",
     notRecommended.length > 0
       ? `【體質過門檻、但本站綜合評等為「建議先不要買」的（不可列進建議）】\n${notRecommended.map((r) => describeSiteRating(r.name, r.symbol, r.rating)).join("\n")}`
       : "",
@@ -448,5 +455,5 @@ export async function buildActionGrounding(opts: ActionGroundingOptions = {}): P
       : "（目前沒有夠格的重大消息）",
   ].join("\n");
 
-  return { text, qualified, picks, listPicks, indexSummary, notChase, gainersAvailable: liquidGainers.length > 0, marketNote, degradedReasons };
+  return { text, qualified, picks, listPicks, indexSummary, notChase, gainersAvailable: liquidGainers.length > 0, marketNote, listCapNote, degradedReasons };
 }

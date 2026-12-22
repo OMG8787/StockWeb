@@ -674,3 +674,12 @@ export function computePerformance(
     avgRewardPct: state.stats.rewardCount > 0 ? r2(state.stats.rewardSum / state.stats.rewardCount) : null,
   };
 }
+
+/**
+ * 持有中出場價＝買進後第一次算出的近端停損，之後固定不動（2026-12-22 推薦品質研究 docs/backtest/2026-12-rec-quality.md：
+ * 原本每次用新價格重算，股價慢慢跌時停損價跟著往下、永遠碰不到；「只往上移」的移動停損在樣本外 2022～2024 反而更差，
+ * 固定的近端停損最好）。還沒有出場價（剛買進）才用新算的。
+ */
+export function keepEntryStop(prev: number | null | undefined, next: number | null): number | null {
+  return prev ?? next ?? null;
+}

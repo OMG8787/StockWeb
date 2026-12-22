@@ -8,7 +8,7 @@ import { conditionText } from "./TemplateGallery";
 import { PE_CHEAP, PE_EXPENSIVE, QUALIFY_MAX_AGAINST, QUALIFY_MIN_SUPPORT, YIELD_GOOD } from "@/lib/ai/actionScoring";
 import { CONFIDENCE_HIGH_MIN_STREAK, CONFIDENCE_LOW_MAX_STREAK, WEAK_MARKET_RET60_PCT } from "@/lib/ai/siteRating";
 import { NEAR_ZONE_PCT } from "@/lib/ai/grounding/priceLevels";
-import { AI_LIST_MAX, PICK_GROUP_LIMIT } from "@/lib/ai/actionPicks";
+import { AI_LIST_MAX, PICK_GROUP_LIMIT, WEAK_MARKET_LIST_LIMIT, WEAK_MARKET_MA_DAYS } from "@/lib/ai/actionPicks";
 import { POOL_CANDIDATE_LIMIT, POOL_RATED_LIMIT, POOL_SOURCES } from "@/lib/ai/actionPoolInfo";
 import { AI_FULL_TEMPLATE_ID, TEMPLATE_MAP } from "@/lib/strategy/templates";
 
@@ -87,7 +87,7 @@ export default function AiStrategyPanel({ onCreated }: { onCreated: (text: strin
               大盤偏弱（加權指數近 60 個交易日報酬低於 {WEAK_MARKET_RET60_PCT}%）只附提示、不改結論。
             </li>
             <li>
-              AI 建議名單：依把握程度（高→低）、支持面向數、不支持面向數、離支撐遠近排序，最多 {AI_LIST_MAX} 檔（你在「我的關注 → AI 建議清單」設定看前幾檔）；今日建議文字寫前 {PICK_GROUP_LIMIT} 檔。
+              AI 建議名單：依把握程度（高→低）、支持面向數、不支持面向數、離支撐遠近排序，最多 {AI_LIST_MAX} 檔（你在「我的關注 → AI 建議清單」設定看前幾檔）；今日建議文字寫前 {PICK_GROUP_LIMIT} 檔。加權指數跌破 {WEAK_MARKET_MA_DAYS} 日均線時名單只保留前 {WEAK_MARKET_LIST_LIMIT} 檔（個股評等不變）；建議買進的出場價＝現價下方最近的均線／近期低點、最多 8%（買進後以這個價為準）。
             </li>
           </Block>
 

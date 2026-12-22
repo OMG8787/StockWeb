@@ -57,10 +57,12 @@ export interface AiLists {
   pickLimit: number;
   /** 排名名單實際總檔數（設定檔數可能比它大） */
   pickTotal: number;
+  /** 名單比設定少的原因（大盤轉弱縮量，actionPicks.capListForWeakMarket）；沒有是 null */
+  listNote: string | null;
   setPickLimit: (n: number) => void;
 }
 
-const EMPTY: AiLists = { canPicks: false, canHoldings: false, picks: null, holdings: null, picksFailed: false, holdingsFailed: false, picksTitle: "AI 建議清單", pickLimit: AI_PICK_LIMIT_DEFAULT, pickTotal: 0, setPickLimit: () => {} };
+const EMPTY: AiLists = { canPicks: false, canHoldings: false, picks: null, holdings: null, picksFailed: false, holdingsFailed: false, picksTitle: "AI 建議清單", pickLimit: AI_PICK_LIMIT_DEFAULT, pickTotal: 0, listNote: null, setPickLimit: () => {} };
 const Ctx = createContext<AiLists>(EMPTY);
 
 export function AiListsProvider({ children }: { children: ReactNode }) {
@@ -103,6 +105,7 @@ export function AiListsProvider({ children }: { children: ReactNode }) {
       picksTitle: brief?.title ?? "AI 建議清單",
       pickLimit,
       pickTotal: brief ? (brief.listPicks ?? brief.picks).length : 0,
+      listNote: brief?.listCapNote ?? null,
       setPickLimit,
     };
   }, [canPicks, canHoldings, briefState.data, briefState.failed, simState.data, simState.failed, pickLimit]);

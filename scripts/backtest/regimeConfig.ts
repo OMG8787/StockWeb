@@ -1,6 +1,6 @@
 import path from "node:path";
 import { WEAK_MARKET_RET60_PCT } from "@/lib/ai/siteRating";
-import { WIDE_CACHE_DIR } from "./wideConfig";
+import { CHART_TO, WIDE_CACHE_DIR } from "./wideConfig";
 
 /**
  * 研究題目 C：大盤市況開關（2026-10-05 建立）。所有規則在看到任何結果「之前」寫死在這裡，不依結果調參。
@@ -48,5 +48,5 @@ export const IS: PeriodConfig = {
   signalStart: "2024-10-01",
   signalEnd: "2026-08-31",
   chartFrom: "2024-05-01",
-  chartTo: "2026-10-05",
+  chartTo: CHART_TO,
 };

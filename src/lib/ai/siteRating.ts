@@ -207,6 +207,8 @@ function computeRawSiteRating(input: RatingInput, forced: ForcedResult | null): 
   let reason: string;
   /** 建議買進但現價偏高時，單一個拉回加碼參考價（支撐區上緣）；不是買進前提 */
   let pullbackAdd: number | null = null;
+  /** 建議買進但現價偏高（漲多警訊／急漲／高於支撐區上緣）：持有中給「續抱」不給「加碼」 */
+  let extendedBuy = false;
   const shortRisks: string[] = [];
   if (!qualified) {
     code = "avoid";
@@ -234,7 +236,10 @@ function computeRawSiteRating(input: RatingInput, forced: ForcedResult | null): 
       heatHits.length > 0 ||
       (!!zone && !!framework && (overheat.length > 0 || (framework.price - zone.high) / zone.high >= NEAR_ZONE_PCT));
     if (extended) {
-      pullbackAdd = zone ? zone.high : null;
+      extendedBuy = true;
+      // 2026-12-22：出場價改成近端停損（ratingCore.ratingPriceFramework，離現價最多 8%），支撐區上緣可能不高於出場價——
+      // 「拉回到 X 加碼、跌破 Y 出場」而 X ≤ Y 會自相矛盾，這時不給拉回加碼價。
+      pullbackAdd = zone && (exit == null || zone.high > exit) ? zone.high : null;
       shortRisks.push(
         ...heatHits.map((h) => h.message),
         ...(overheat.length > 0 ? [`技術面出現漲多警訊（${overheat.map((s) => s.label).join("、")}）`] : []),
@@ -248,7 +253,9 @@ function computeRawSiteRating(input: RatingInput, forced: ForcedResult | null): 
       ? `${lead}（日K資料不足、未算出參考價位，宜小量分批）`
       : pullbackAdd != null && framework
         ? `${lead}，現價 ${fmt(framework.price)} 可分批買；若拉回到 ${fmt(pullbackAdd)} 附近可加碼`
-        : `${lead}，且現價接近支撐區上緣 ${fmt(zone.high)}，可分批買進`;
+        : extendedBuy && framework
+          ? `${lead}，現價 ${fmt(framework.price)} 可分批買（離支撐區較遠，不另給拉回加碼價）`
+          : `${lead}，且現價接近支撐區上緣 ${fmt(zone.high)}，可分批買進`;
   }
 
   // 急漲只附風險提示、不改結論（見 RISK_NOTE_ONLY_GUARDS）；結論是先不要買時不用再提示追價風險。
@@ -262,9 +269,9 @@ function computeRawSiteRating(input: RatingInput, forced: ForcedResult | null): 
       : RATING_LABEL[code];
   const holdingCode: HoldingCode = forced
     ? forced.holdingCode === "add" || forced.holdingCode === "hold"
-      ? code === "buy" ? (pullbackAdd != null ? "hold" : "add") : "hold"
+      ? code === "buy" ? (extendedBuy ? "hold" : "add") : "hold"
       : forced.holdingCode
-    : code === "buy" ? (pullbackAdd != null ? "hold" : "add") : brokeDown ? "exit" : againstCount >= 2 ? "reduce" : "hold";
+    : code === "buy" ? (extendedBuy ? "hold" : "add") : brokeDown ? "exit" : againstCount >= 2 ? "reduce" : "hold";
   const holdingLabel =
     code === "buy" && pullbackAdd != null
       ? `續抱（拉回到 ${fmt(pullbackAdd)} 附近可加碼）`
@@ -445,7 +452,9 @@ export function describeSiteRating(name: string, symbol: string, r: SiteRating):
     r.code === "avoid"
       ? []
       : [
-          r.pullbackAdd != null ? `拉回加碼參考價 ${fmt(r.pullbackAdd)}` : r.zone ? `支撐區 ${fmt(r.zone.low)}～${fmt(r.zone.high)}` : "",
+          r.pullbackAdd != null
+            ? `拉回加碼參考價 ${fmt(r.pullbackAdd)}`
+            : r.zone && (r.exit == null || r.exit < r.zone.low) ? `支撐區 ${fmt(r.zone.low)}～${fmt(r.zone.high)}` : "",
           r.exit != null ? `買進後跌破 ${fmt(r.exit)} 出場` : "",
         ].filter(Boolean);
   const tail =

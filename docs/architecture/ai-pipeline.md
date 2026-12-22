@@ -130,7 +130,7 @@ flowchart TD
 | 評等翻轉確認（新結論連續 2 個交易日才換，破底立即） | `applyRatingConfirmation()`（ratingStability.ts）→ `computeSiteRating({confirm})`（pendingChange、confirmState）；狀態 `readConfirmBase()／writeConfirmState()`（ratingConfirmStore.ts） | `MAX_GAP_DAYS`＝7、交易日＝最新一根日K日期 | stockRating（正式站）、stability.ts 回測、結論卡主要風險 |
 | 評等快取＋I/O | `getStockRating()`／`getStockRatings()`（stockRating.ts） | `STOCK_RATING_TTL_MS`＝10 分、失敗 60 秒 | 個股資料、持股、今日建議、技術篩選、AI 問答名單行、consistency 評測 |
 | 評等文字（給 AI 與名單） | `describeSiteRating()`（siteRating.ts） | `SITE_RATING_TITLE` | 個股資料、今日建議名單與「先不要買」區、AI 問答全市場名單、持股（未持有） |
-| 價位框架（支撐／壓力／支撐區／出場／不追價） | `ratingPriceFramework()`（ratingCore.ts，興櫃不給）→ `computePriceFramework()`（priceLevels.ts） | `MIN_CANDLES`、`NEAR_ZONE_PCT` | 評等（存在 StockRatingResult.framework）、個股資料【價位參考】（評等失敗時的備援也走同一個） |
+| 價位框架（支撐／壓力／支撐區／出場／不追價） | `ratingPriceFramework()`（ratingCore.ts，興櫃不給）→ `computePriceFramework()`（priceLevels.ts）；**出場價＝近端停損 `entryStop()`＝`computeHoldingStop()` 不帶成本（2026-12-22，離現價最多 `HOLDING_STOP_MAX_PCT`＝8%；遠端出場價只留在 `zoneExit` 給回測）**；拉回加碼價必須高於出場價，否則不給（siteRating.ts、describePriceFramework 同一條） | `MIN_CANDLES`、`NEAR_ZONE_PCT`、`HOLDING_STOP_MAX_PCT` | 評等（存在 StockRatingResult.framework）、個股資料【價位參考】（評等失敗時的備援也走同一個） |
 | 含成本的持股結論＋持有中出場 | `describeRatingForHolding()`（holdingRating.ts）＋`computeHoldingStop()`（holdingStop.ts）＋`applyHoldingCost()／checkTakeProfit()`（siteRating.ts） | `TAKE_PROFIT_PEAK_GAIN_PCT`＝8、`TAKE_PROFIT_GIVEBACK_FLOOR_PCT`＝0；**停利只在有買進日（`buyDate`）時判斷、只看買進日（含）之後的日K，沒有買進日就不觸發**（2026-10-06 國巨：舊近似法抓到幾個月前的高點）。買進日資料流：`WatchlistItem.buyDate／buyDateSrc`（watchlist.ts，股數由空變 >0 自動記台北今天＝auto、使用者改＝user 不被覆蓋、加碼不變、買回重設、賣出紀錄帶 `buyDate`）→ CSV（watchlistCsv.ts 末尾 3 欄）→ ChatWidget → /api/ask `parseHoldings` → `HoldingInput.buyDate` → grounding/holdings.ts、ask.ts（個股題）→ `describeRatingForHolding({costBasis, buyDate})`；模擬組合傳 `holdings.buyDay` | 個股資料（帶 costBasis＋buyDate）、`rateHoldings()`（輕量清單、深度分析、持股彙整） |
 | 「賣哪些」彙整 | `formatHoldingRatingSummary()`（holdingRating.ts） | `HOLDING_SUMMARY_TITLE` | 輕量清單、深度分析 |
 | 今日建議名單（分組上限、去重、不建議追） | `selectPickGroups()`、`selectNotChase()`（actionPicks.ts）；不建議追最後再用 `getStockRating` 驗證不是建議買進（actionGrounding.ts） | `PICK_GROUP_LIMIT`＝5、`NOT_CHASE_MAX_SUPPORT`＝1、`NOT_CHASE_VERIFY_ATTEMPTS`＝3 | 今日建議卡片、AI 問答全市場推薦（只取名單代號，評等行即時重讀） |
@@ -164,11 +164,11 @@ flowchart TD
 
 | 快取 | key | TTL | 版本史／備註 |
 |---|---|---|---|
-| 個股評等 | `stock-rating:v8:{代號}:{台北日期}` | 10 分（失敗 60 秒） | 不含市場（避免同一檔有無市場各算一份）；改評等規則或 StockRatingResult 欄位要升版 |
+| 個股評等 | `stock-rating:v9:{代號}:{台北日期}`（v9＝2026-12-22 近端停損） | 10 分（失敗 60 秒） | 不含市場（避免同一檔有無市場各算一份）；改評等規則或 StockRatingResult 欄位要升版 |
 | 技術篩選（成交金額前 120 檔台股＋60 檔美股的指標狀態） | `tech-screen:{TW｜US}:v6` | 盤中 10 分、收盤後 3 小時（SWR 1 小時） | v6：盤中用即時價補今天這根日K；v5：RSI 改 Wilder；v4：MACD 即將交叉門檻回測重校＋IndicatorState.macdReading；v3：KD 券商遞迴版 |
 | 動能多訊號 | `momentum:{市場}:{minSignals}:v4` | 同上 | v4：盤中補今天這根日K；v3：RSI Wilder |
 | 三大法人全市場表 | `chips:TW:institutional:v3:{台北日期}:{a｜p｜z}` | 一般 1 小時；15:00～17:30 公布窗口（p）10 分鐘 | 公布前（a）、窗口（p）、之後（z）各自一份，跨過 15:00 不沿用公布前的表（chipsPublishWindow.ts）；回答裡法人資料日期由 `ensureChipsDateMentioned` 保證 |
-| 今日建議程式名單層 | `action-list:v7:{台北日期}:{today｜next-open}` | 10 分 | 名單、結論、價位、操作計畫、每檔程式風險原句 riskNote（v4：卡片「風險」優先用評等的具體短線風險，不用 AI 的泛用句；v5：KD 改券商遞迴算法）；跟評等各自 10 分鐘，最壞相差一個 TTL（見第 6 節 P-2） |
+| 今日建議程式名單層 | `action-list:v9:{台北日期}:{today｜next-open}` | 10 分 | 名單、結論、價位、操作計畫、每檔程式風險原句 riskNote（v4：卡片「風險」優先用評等的具體短線風險，不用 AI 的泛用句；v5：KD 改券商遞迴算法；v9：2026-12-22 近端停損＋名單品質規則）；跟評等各自 10 分鐘，最壞相差一個 TTL（見第 6 節 P-2） |
 | 今日建議上一份名單存檔 | `action-list-last:v1:{資料已定時段代號}` | 62 小時 | 平日 22:00～隔天 08:30、週末同一代號（上一個交易日）；只存輸入完整那次的名單評等；重算時上一份名單的股票只有被重新評等為不建議買進才換掉（`actionStability.ts`）。輸入不完整（`degradedReasons`）的名單只快取 1 分鐘、不存檔 |
 | 今日建議 AI 解說層 | `action-brief-ai:v3:{台北日期}:{模式}:{時點}`＋`…:latest` | 時點值 36 小時、latest 7 天 | 名單或評等字樣變動的股票不沿用舊解說；不跨日 |
 | 今日快報 | `daily-brief:v10:{時點}`＋latest | 同上 | 存檔 `brief-archive:v1:{日期}` 400 天 |

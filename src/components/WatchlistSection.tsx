@@ -310,7 +310,10 @@ function WatchlistSectionInner() {
         )
       ) : view === "pick" ? (
         ai.picks ? (
-          <AiPicksTable rows={ai.picks} />
+          <>
+            {ai.listNote && <p className="mb-2 rounded border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-(--text-secondary)">⚠️ {ai.listNote}</p>}
+            <AiPicksTable rows={ai.picks} />
+          </>
         ) : ai.picksFailed ? (
           <p className="py-6 text-center text-sm text-(--text-muted)">AI 建議清單暫時無法取得，請稍後再試。</p>
         ) : (

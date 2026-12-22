@@ -157,6 +157,7 @@ function getStockRatingCached(symbol: string, market?: Market): Promise<StockRat
   // key 刻意不含 market：同一檔從不同入口進來時有的知道市場、有的不知道（問AI關於只帶代號），
   // key 不同就會各算各的、結論可能不一致；台股代號是數字、美股是英文，不會撞。帶台北日期：跨日不沿用。
   return cachedWithDegradedNullTtl<StockRatingResult>(
+    // v9：2026-12-22 出場價改近端停損（ratingCore.ratingPriceFramework，最多離現價 8%）、加碼價不可低於出場價（推薦品質研究）。
     // v8：2026-10-07 盤中用即時價補今天這根日K（liveCandle.ts），評等的技術訊號含盤中最新價；舊快取是前一根為止。
     // v7：2026-10-07 RSI 預設改券商 Wilder 平滑版（rsiFormula.ts），超買／超賣訊號與學習特徵的 RSI 數值都變，舊快取不可沿用。
     // v6：2026-10-07 KD 預設改券商遞迴版（kdFormula.ts），技術面的 KD 訊號與「即將交叉」門檻都變，舊快取不可沿用。
@@ -164,7 +165,7 @@ function getStockRatingCached(symbol: string, market?: Market): Promise<StockRat
     // v4：2026-10-05 果斷二分（不再有等回檔，偏高時附單一拉回加碼價）、弱市況提示、先不要買給改判條件。
     // v3：2026-10-05 擴大回測後：技術面不支持一票否決、急漲改為風險提示不改結論（siteRating.ts）。
     // v2：2026-10-05 加追高防護（chaseGuards.ts）、等回檔字樣改「現價不買，等回到 A～B」。
-    `stock-rating:v8:${sym}:${taipeiDayKey()}`,
+    `stock-rating:v9:${sym}:${taipeiDayKey()}`,
     STOCK_RATING_TTL_MS,
     STOCK_RATING_DEGRADED_TTL_MS,
     () => loadStockRating(sym, market)

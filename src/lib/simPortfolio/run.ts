@@ -15,6 +15,7 @@ import {
   markSlotDone,
   newSimState,
   pendingToOrder,
+  keepEntryStop,
   planSimOrders,
   recordRejected,
   sellFee,
@@ -87,12 +88,13 @@ async function refreshStops(
   for (const h of state.holdings) {
     const p = prices.get(h.symbol);
     if (p && p > 0) h.lastPrice = p;
+    // 出場價買進後固定（keepEntryStop）：2026-12-22 推薦品質研究——原本每次都用新價格重算，股價慢慢跌時停損價跟著往下，永遠不會觸發。
     if (stopBySymbol.has(h.symbol)) {
-      h.stopPrice = stopBySymbol.get(h.symbol) ?? null;
+      h.stopPrice = keepEntryStop(h.stopPrice, stopBySymbol.get(h.symbol) ?? null);
       continue;
     }
     const candles = await dailyCandles(h.symbol);
-    h.stopPrice = computeHoldingStop({ candles, price: p ?? h.avgCost, costBasis: h.avgCost, market: "TW" })?.price ?? h.stopPrice ?? null;
+    h.stopPrice = keepEntryStop(h.stopPrice, computeHoldingStop({ candles, price: p ?? h.avgCost, costBasis: h.avgCost, market: "TW" })?.price ?? null);
     h.lastLabel = candidates.find((c) => c.symbol === h.symbol)?.rating.holdingLabel ?? h.lastLabel;
   }
 }
