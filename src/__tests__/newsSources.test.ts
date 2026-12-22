@@ -186,3 +186,17 @@ describe("新聞牆與 AI 參考的標示", () => {
     expect(describeAgentNews([], [])).toBe("");
   });
 });
+
+describe("isNonNewsTitle（個股頁過濾報價頁）", () => {
+  it("報價頁、債券頁、基金績效頁判為非新聞；一般新聞保留", async () => {
+    const { isNonNewsTitle } = await import("@/lib/newsExtras");
+    expect(isNonNewsTitle("Apple Inc. (AAPL.VI) stock price, news, quote and history")).toBe(true);
+    expect(isNonNewsTitle("Apple Inc. (AAPL.MX) 股價、新聞、報價和記錄")).toBe(true);
+    expect(isNonNewsTitle("AAPL 4.450% 06May2044 Corp (USD) - Apple Inc (蘋果)")).toBe(true);
+    expect(isNonNewsTitle("GraniteShares每日2倍做多AAPL主動型ETF - 績效 - ETF")).toBe(true);
+    expect(isNonNewsTitle("Apple Inc. (AAPL) Options Chain - Yahoo Finance")).toBe(true);
+    expect(isNonNewsTitle("What's Going On With Apple Stock Tuesday?")).toBe(false);
+    expect(isNonNewsTitle("台積電亞利桑那二廠提前量產，股價創新高")).toBe(false);
+    expect(isNonNewsTitle("Apple Inc. (AAPL) Is a Trending Stock: Facts to Know Before Betting on It")).toBe(false);
+  });
+});

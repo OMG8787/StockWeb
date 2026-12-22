@@ -136,7 +136,7 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
       {quote.market === "TW" && <ChipsCard chips={chips} announcements={announcements} />}
 
       {/* 相關新聞：多來源＋Muse 寫入（Suspense 串流，抓新聞慢時不拖住整頁） */}
-      <Suspense fallback={<StockNewsCardSkeleton />}>
+      <Suspense fallback={<StockNewsCardSkeleton market={quote.market} />}>
         <StockNewsCard symbol={quote.symbol} market={quote.market} name={quote.name} />
       </Suspense>
 

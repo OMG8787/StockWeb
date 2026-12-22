@@ -4,12 +4,12 @@ import NewsOriginBadges from "@/components/NewsOriginBadges";
 
 const SHELL = "rounded-lg border border-(--gridline) bg-(--surface-1) p-4 sm:p-6";
 
-function Header() {
+function Header({ market }: { market: "TW" | "US" }) {
   return (
     <div className="mb-3">
       <h2 className="text-lg font-semibold">相關新聞</h2>
       <p className="mt-1 text-xs text-(--text-muted)">
-        來源：官方重大訊息、Google 新聞、鉅亨網、Yahoo 股市，以及 Muse 寫入的新聞與社群貼文。標「⚠️ 社群／未經證實」的是社群消息，請勿當成事實。
+        來源：{market === "TW" ? "官方重大訊息、Google 新聞、鉅亨網、Yahoo 股市" : "Google 新聞（中英文）、Finnhub"}，以及 Muse 寫入的新聞與社群貼文。標「⚠️ 社群／未經證實」的是社群消息，請勿當成事實。
       </p>
     </div>
   );
@@ -20,7 +20,7 @@ export default async function StockNewsCard({ symbol, market, name }: { symbol: 
   const items = await getStockNewsItems(symbol, market, name).catch(() => []);
   return (
     <section className={SHELL}>
-      <Header />
+      <Header market={market} />
       {items.length === 0 ? (
         <p className="text-sm text-(--text-secondary)">近兩週沒有找到這檔的相關新聞，或新聞來源暫時無法連線。</p>
       ) : (
@@ -48,10 +48,10 @@ export default async function StockNewsCard({ symbol, market, name }: { symbol: 
   );
 }
 
-export function StockNewsCardSkeleton() {
+export function StockNewsCardSkeleton({ market }: { market: "TW" | "US" }) {
   return (
     <section className={SHELL}>
-      <Header />
+      <Header market={market} />
       <div className="h-24 animate-pulse rounded bg-(--page-plane)" />
     </section>
   );

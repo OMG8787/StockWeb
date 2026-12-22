@@ -76,6 +76,22 @@ export function getFeedExtras(): Promise<NewsFeedItem[]> {
   });
 }
 
+/**
+ * 不是新聞的搜尋結果（報價頁、期權頁、債券頁、基金績效頁）：Google News 搜美股時常混進來，
+ * 例如「Apple Inc. (AAPL.VI) stock price, news, quote and history」「AAPL 4.450% 06May2044 Corp」（2026-12-22 正式站驗證發現）。
+ * 只用在頁面顯示；AI 參考資料的新聞池不變（改 AI 輸入要先跑跨模型評測）。純函式，有測試。
+ */
+const NON_NEWS_TITLE_PATTERNS: RegExp[] = [
+  /stock price,? news,? quote/i,
+  /\b(options chain|historical (prices|data)|stock quote|price history)\b/i,
+  /股價、新聞、報價|報價和記錄|歷史股價|走勢圖$/,
+  /\d+(\.\d+)?% \d{1,2}[A-Za-z]{3}\d{4}/, // 債券：4.450% 06May2044
+  /- 績效 - (ETF|基金)|基金績效/,
+];
+export function isNonNewsTitle(title: string): boolean {
+  return NON_NEWS_TITLE_PATTERNS.some((re) => re.test(title));
+}
+
 /** 個股頁新聞最多列幾則 */
 export const STOCK_NEWS_LIMIT = 12;
 
@@ -85,14 +101,14 @@ export const STOCK_NEWS_LIMIT = 12;
  * 只給頁面顯示，不影響 AI 參考資料（那邊由系統開關 museNewsInAi 控制）。5 分鐘快取；任一來源失敗都不影響其他。
  */
 export function getStockNewsItems(symbol: string, market: "TW" | "US", name: string): Promise<NewsFeedItem[]> {
-  return cached(`stock-news:v1:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
+  return cached(`stock-news:v2:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
     const [sources, muse] = await Promise.all([
       fetchStockNewsSources(symbol, market, `${name} ${symbol}`, 20).catch(() => ({ items: [] as SourcedNews[] })),
       listUsableAgentNews({ symbol, limit: 10 }).catch(() => [] as NewsView[]),
     ]);
     const cutoff = Date.now() - FEED_MAX_AGE_MS;
     return mergeFeedItems(muse.map(agentNewsToFeedItem), sources.items.map(sourcedToFeedItem))
-      .filter((i) => i.pubDate && Date.parse(i.pubDate) >= cutoff)
+      .filter((i) => i.pubDate && Date.parse(i.pubDate) >= cutoff && !isNonNewsTitle(i.title))
       .slice(0, STOCK_NEWS_LIMIT);
   });
 }
