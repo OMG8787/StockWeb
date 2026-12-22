@@ -400,7 +400,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - **vitest 報「Cannot read properties of undefined (reading 'config')」、0 個測試**：從 Git Bash 用小寫 `d:/` 路徑執行，vitest 解析設定檔路徑大小寫不一致。改用 PowerShell 在 `D:\claude\StockWeb` 執行即可，不是程式問題。→ 工作日誌 2026-12-22，搜尋「AI 代理 API」。
 - **本機 e2e 想用模擬資料庫，結果打到正式資料庫**：把 AUTH_GAS_URL／KV_REST_API_URL 設成空字串沒用，Next 會用 `.env.local` 蓋回去。要暫時把 `.env.local` 改名（測完改回），才會落到 `.cache/auth-dev-store.json`。→ 工作日誌 2026-12-22，搜尋「暫時改名」。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-22 16:20 台北）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-22 17:05 台北）
 
 **12/22 使用者新需求（逐條，原話節錄；全部是累加）：**
 1. ✅（`afef20a`；正式站煙霧測試 12/22 16:25 通過：壞金鑰 401、範本 10 個、新聞與回報看板 API 正常、說明頁未登入會轉登入頁）「加入 muse 建立帳號操作，一邊操作一邊回報問題……將功能都開放成 API，muse 要串接，他直接將問題寫回系統，然後他會排程查詢新聞資料寫入資料庫，然後資料庫也要比對資料，做出判斷……現在先把 API 完成，我先複製給 MUSE 讓他自動登入」＋「需要有操作手冊跟 API 使用，請參考 FonegleWeb」＋「API 要可以操作網頁，尤其是模擬策略那邊」。**待使用者做**：右上角「👥 帳號與權限」建 Muse 帳號（勾「API 串接」＋行情、AI 問答、今日建議、AI 模擬組合、評等看板、模擬倉與策略）→「⚙️ 帳號設定 → 🔌 API 與 AI 串接」選 Muse 產生金鑰 → 複製提示詞給 Muse。Muse 第一次呼叫成功後＝正式站金鑰流程驗證完成（本機已全流程實測）。
@@ -419,6 +419,8 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
      - B 16:22 回報：這台裝置的 .env.local 沒有 GEMINI／NVIDIA／GROQ 金鑰，跨模型評測本機跑不了 → 排序設計成「沒有自訂、沒有統計時順序與現在逐項相同」，評測延後。**待使用者**：提供 AI 金鑰到這台的 .env.local（或用 vercel env pull），才能補跑評測（A 若改提示詞也需要）。
 7. 使用者 12/22 16:27：「完成之後要告訴我該如何處理我該入哪些，要串接哪些才能正式開始」→ 四個 agent 全部完成、驗證後，main 要寫一份 docs/正式啟用清單.md（照順序、每一步在哪個畫面、要填什麼、做完怎麼確認），並在回覆裡給精簡版。已知項目：Muse 帳號與金鑰、AI 金鑰補到這台 .env.local（評測用）、claude setup-token→GitHub Secrets（CLAUDE_CODE_OAUTH_TOKEN、SERVICE_API_KEY、CRON_SECRET）、GitHub fine-grained token→Vercel（GITHUB_DISPATCH_TOKEN、GITHUB_REPO）、新試算表＋Archive.gs 部署→Vercel（ARCHIVE_GAS_URL、ARCHIVE_GAS_SECRET）、帳號設定頁打開「自動修改發布」；C 的報告會補齊。
    - D ✅ 已完成（`11e3212`、`39f943e`）：1997 起 27 序列免費資料；跨資產預測力小（27 特徵 logistic 測試 AUC 0.536 過擬合）；有效的是加權跌破 200 日線降級（2016～2026 減碼 50%：回撤 −33.8%→−25.3%、夏普 1.06→1.15）與 20 日波動 ≥ 訓練期 80 分位（約 29%）減量；12/22 濾網全亮。已轉給 A 驗證。
+8. ⏳ 已排給 B（目前任務完成後接著做，時限 120 分）：使用者 12/22 17:00「然後網路資料不只有現有的，應該多去開發搜尋，另外要能夠讓muse寫入，因為她可以更快看到meta資料，寫入後就可以一起參考新聞」（main 解讀「meta資料」＝Meta 平台社群貼文）。內容：①多來源新聞轉接層（觀測站重大訊息、鉅亨、Yahoo RSS、Finnhub；只用免費免金鑰）；②AgentNews 加 channel／platform／author，社群去重，程式判斷是否有佐證；③新聞頁標示 Muse 寫入；AI grounding 接 AgentNews 用系統開關 museNewsInAi 預設關（本機無 AI 金鑰，跑完跨模型評測才開）；新聞不進評等分數。
+   - 進度：A 2/5（停損改近端移動：AI 名單平均 −7.17%→−3.38%；只取前 5 名 20 日 −8.5%→−3.0%）；B 已推 `fb88998`（AI 排序回歸修正：以 isConfigured 為準）、`e09e65b`（多方比對、/api/agent/data-check）；main 推 `2b2ad68`（docs/正式啟用清單.md，PAT 只需 Contents 讀寫已查證）。
 4. ⏳ 未開工：新聞接進 AI 問答／評等（要先跑跨模型評測與回測）；「為何操作還是輸大盤、輸 0050」要用 /scoreboard、rec-ledger 實際數字分析（這次沒分析）。
 
 **10/16 17:00：使用者需求全部完成（含策略搜尋第一版策略、教學助手、Austin「策略無法刪除」修正 `821f622`）。排定觀察已確認（17:05 查 Redis）：14:40 推薦紀錄每日排程有跑（`done:2026-10-16`、當日新增 19 筆、持有中 共振 14／AI 48）；Austin 智能清單 10:00、12:30 兩輪都有自動跑（掃 299／311 檔、清單 196 檔）。剩下：第一版策略範本（`c1fd65c`）正式站外觀尚未另行驗證。**
