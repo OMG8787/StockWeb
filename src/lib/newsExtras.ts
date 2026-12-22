@@ -87,6 +87,7 @@ const NON_NEWS_TITLE_PATTERNS: RegExp[] = [
   /股價、新聞、報價|報價和記錄|歷史股價|走勢圖$/,
   /\d+(\.\d+)?% \d{1,2}[A-Za-z]{3}\d{4}/, // 債券：4.450% 06May2044
   /- 績效 - (ETF|基金)|基金績效/,
+  /交易想法 —|trading ideas/i, // TradingView 交易想法頁
 ];
 export function isNonNewsTitle(title: string): boolean {
   return NON_NEWS_TITLE_PATTERNS.some((re) => re.test(title));
@@ -101,7 +102,7 @@ export const STOCK_NEWS_LIMIT = 12;
  * 只給頁面顯示，不影響 AI 參考資料（那邊由系統開關 museNewsInAi 控制）。5 分鐘快取；任一來源失敗都不影響其他。
  */
 export function getStockNewsItems(symbol: string, market: "TW" | "US", name: string): Promise<NewsFeedItem[]> {
-  return cached(`stock-news:v3:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
+  return cached(`stock-news:v4:${market}:${symbol}`, EXTRAS_TTL_MS, async () => {
     const [sources, muse] = await Promise.all([
       fetchStockNewsSources(symbol, market, `${name} ${symbol}`, 20).catch(() => ({ items: [] as SourcedNews[] })),
       listUsableAgentNews({ symbol, limit: 10 }).catch(() => [] as NewsView[]),

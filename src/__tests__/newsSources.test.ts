@@ -195,6 +195,7 @@ describe("isNonNewsTitle（個股頁過濾報價頁）", () => {
     expect(isNonNewsTitle("AAPL 4.450% 06May2044 Corp (USD) - Apple Inc (蘋果)")).toBe(true);
     expect(isNonNewsTitle("GraniteShares每日2倍做多AAPL主動型ETF - 績效 - ETF")).toBe(true);
     expect(isNonNewsTitle("Apple Inc. (AAPL) Options Chain - Yahoo Finance")).toBe(true);
+    expect(isNonNewsTitle("Apple Inc. Shs Cert Deposito Arg Repr 0.05 Shs交易想法 — BCBA:AAPL.CI")).toBe(true);
     expect(isNonNewsTitle("What's Going On With Apple Stock Tuesday?")).toBe(false);
     expect(isNonNewsTitle("台積電亞利桑那二廠提前量產，股價創新高")).toBe(false);
     expect(isNonNewsTitle("Apple Inc. (AAPL) Is a Trending Stock: Facts to Know Before Betting on It")).toBe(false);

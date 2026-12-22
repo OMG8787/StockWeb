@@ -411,7 +411,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - **服務金鑰（SERVICE_API_KEY，標頭 `Authorization: Bearer`）只能讀**，寫入型 API 要 swk_ 金鑰或登入身分；驗證寫入要先準備測試用 swk_ 金鑰。2026-12-22。
 - **寫入型 cron 路由必須自己檢查 CRON_SECRET**；**GITHUB_TOKEN 推送不會觸發其他 workflow**（版本紀錄要由 auto-fix.yml 自己寫）；**RuntimeKv 會在測試之間殘留**（測試要清）；**PowerShell 跑 npx 要用 npx.cmd**。2026-12-22 工作日誌「紀錄庫」。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-22 20:56 台北）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-22 21:30 台北）
 
 **下次開新對話先做（依序）：** ①跑 `py scripts/check-feedback.py 2026-12-22T09:46:40Z`；②台北 20:30 以後（5 小時額度重置）派 Sonnet 獨立驗證 agent，範圍見下方第一條待辦（限時 30 分、精簡回報）；③12/23 09:30～10:00 跑盤中即時性量測；④問使用者正式啟用清單做到哪一階段，做完的就驗收（Muse 寫入社群貼文、GitHub Actions 每日歸檔／自動修改發布）。
 - 工作區留著 src/app/api/ask/route.ts、src/lib/ai/recLedgerMath.ts 兩個「修改」：只有換行字元（CRLF）不同、內容沒變，不是誰的未完成工作，不要提交。
@@ -419,7 +419,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 
 **12/22 17:30 現況：四個 agent（A～D）與追加需求 8、10 全部完成並上線，沒有 agent 在跑。** main 在乾淨 HEAD（`9eabcf5`）跑全套 vitest 104 檔 874 個通過；正式站確認今日建議縮量說明（38,667 跌破 60 日線 42,993，16→2 檔）與近端出場價（新潤 30.7／出場 29.75）已生效。
 **還沒做／排定（逐條）：**
-- 🔄 12/22 20:55 已派 Sonnet 獨立驗證 agent（限時 30 分、只讀、服務金鑰登入，管理員面板記「未驗證」；暫存 scratchpad\verify）；沒回報就重派只驗未驗項目。原規劃：17:30 用量 86%，排在 5 小時額度重置（台北 20:30）後派 Sonnet，只驗：今日建議縮量與出場價、AI 建議清單分頁 ⚠️ 說明、新聞牆與個股頁「相關新聞」來源標示、/help/api 與 /help/changelog、帳號設定頁三個面板（API 與 AI 串接、系統開關、資料庫用量與備份）、/admin「🤖 AI 排序」。
+- ✅ 12/22 21:15 獨立驗證 agent 完成（正式站只讀，證據在 scratchpad\verify）：今日建議縮量 2 檔、出場差 3.1%／8.0%（8% 是上限、含等號，非 bug）、新聞牆與 2330／6488／AAPL 相關新聞、data-check、/help/api 都通過。發現 AAPL 相關新聞混入報價頁／債券頁／ETF 績效頁 → 已修（`88d8b38` `71b34f7` 加 TradingView 那筆一起提交；newsExtras.isNonNewsTitle 只過濾頁面，AI 新聞池未動）。「原本 13／14 檔」是 agent 在不同時間看畫面與打 API（名單重算），同一回應內同源，非 bug。/help/changelog 空白＝等使用者設好 GitHub Actions（正式啟用清單第三階段）。⏳ 未驗：首頁「AI 建議清單」分頁 ⚠️ 縮量說明、帳號設定三個面板、/admin「🤖 AI 排序」（需一般／管理員登入，請使用者登入時看一眼）。⏳ AI 參考資料的 Google 新聞池也有同類報價頁，要過濾需先跑跨模型評測。
 - ⏳ 12/23 09:30～10:00 盤中即時性量測（見需求 8 下方那條）。
 - ⏳ 跨模型評測（AI 排序、A 的參考資料措辭：priceLevels.describePriceFramework、siteRating 理由與 describeSiteRating、actionGrounding【大盤轉弱縮量】；B 的 Muse 題 3 題）→ 等系統管理員在伺服器補齊金鑰（使用者 12/22 決定本機不補）；之後才考慮開 museNewsInAi。
 - ⏳ A 的回測資料沒抓齊（樣本外 40／194、樣本內 149／198 檔，FinMind 免金鑰每小時約 300 次）：續傳方法見 docs/backtest/2026-12-rec-quality.md；補齊後重跑 `recQuality.ts both` 確認 C8 結論。
