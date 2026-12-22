@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { askGeminiWithModel, type GeminiPremiumPurpose, type GeminiTier } from "./gemini";
 import { callOpenAiCompatible } from "./openaiCompat";
+import { providerKeys } from "./providerKeys";
 import type { ProviderId } from "./providerHealth";
 import type { ChatTurn } from "./types";
 
@@ -31,12 +32,17 @@ export interface AdapterCallOptions {
   geminiTier?: GeminiTier;
   /** premium 的用途（配額優先順序：今日建議＞快報＞AI 判斷）。 */
   geminiPurpose?: GeminiPremiumPurpose;
+  /** 這次用哪把金鑰（provider.ts 依 AI 排序展開；沒給＝第 1 把）。 */
+  apiKey?: string;
+  /** AI 排序指定的模型；沒給＝該家預設。 */
+  model?: string;
 }
 
 export interface ProviderAdapter {
   id: ProviderId;
   /** 顯示在失敗原因裡的名稱。 */
   label: string;
+  /** 至少有一把金鑰（多把金鑰見 providerKeys.ts）。 */
   isConfigured(): boolean;
   /** 這次請求的大小這家接不接得住（不接得住就直接跳過，不浪費一次呼叫）。 */
   canHandle(system: string, turns: ChatTurn[], maxOutputTokens: number): boolean;
@@ -82,11 +88,12 @@ function estimateGroqTokens(system: string, turns: ChatTurn[]): number {
 const geminiAdapter: ProviderAdapter = {
   id: "gemini",
   label: "Gemini",
-  isConfigured: () => Boolean(process.env.GEMINI_API_KEY),
+  isConfigured: () => providerKeys("gemini").length > 0,
   canHandle: () => true,
   preferredTimeoutMs: (callerTimeoutMs) => callerTimeoutMs,
   call: (system, turns, options) =>
-    askGeminiWithModel(system, turns, process.env.GEMINI_API_KEY ?? "", {
+    askGeminiWithModel(system, turns, options.apiKey ?? providerKeys("gemini")[0] ?? "", {
+      model: options.model,
       timeoutMs: options.timeoutMs,
       maxOutputTokens: options.maxOutputTokens,
       tier: options.geminiTier,
@@ -97,15 +104,15 @@ const geminiAdapter: ProviderAdapter = {
 const nvidiaAdapter: ProviderAdapter = {
   id: "nvidia",
   label: "NVIDIA",
-  isConfigured: () => Boolean(process.env.NVIDIA_API_KEY),
+  isConfigured: () => providerKeys("nvidia").length > 0,
   canHandle: () => true,
   preferredTimeoutMs: (callerTimeoutMs) => Math.max(callerTimeoutMs, NVIDIA_MIN_TIMEOUT_MS),
   call: async (system, turns, options) => {
-    const model = process.env.NVIDIA_MODEL || NVIDIA_DEFAULT_MODEL;
+    const model = options.model || process.env.NVIDIA_MODEL || NVIDIA_DEFAULT_MODEL;
     const { text } = await callOpenAiCompatible({
       label: "NVIDIA",
       url: NVIDIA_URL,
-      apiKey: process.env.NVIDIA_API_KEY ?? "",
+      apiKey: options.apiKey ?? providerKeys("nvidia")[0] ?? "",
       model,
       system,
       turns,
@@ -120,7 +127,7 @@ const nvidiaAdapter: ProviderAdapter = {
 const groqAdapter: ProviderAdapter = {
   id: "groq",
   label: "Groq",
-  isConfigured: () => Boolean(process.env.GROQ_API_KEY),
+  isConfigured: () => providerKeys("groq").length > 0,
   canHandle: (system, turns, maxOutputTokens) => {
     const need = estimateGroqTokens(system, turns) + maxOutputTokens + GROQ_REASONING_ALLOWANCE;
     if (need > GROQ_REQUEST_TOKEN_BUDGET) return false;
@@ -129,11 +136,11 @@ const groqAdapter: ProviderAdapter = {
   },
   preferredTimeoutMs: (callerTimeoutMs) => Math.min(callerTimeoutMs, GROQ_MAX_TIMEOUT_MS),
   call: async (system, turns, options) => {
-    const model = process.env.GROQ_MODEL || GROQ_DEFAULT_MODEL;
+    const model = options.model || process.env.GROQ_MODEL || GROQ_DEFAULT_MODEL;
     const { text, rateLimit } = await callOpenAiCompatible({
       label: "Groq",
       url: GROQ_URL,
-      apiKey: process.env.GROQ_API_KEY ?? "",
+      apiKey: options.apiKey ?? providerKeys("groq")[0] ?? "",
       model,
       system,
       turns,
@@ -155,7 +162,7 @@ const anthropicAdapter: ProviderAdapter = {
   // 光是環境變數裡有金鑰不夠：還要明確設 ALLOW_PAID_AI=true 才會啟用。2026-10-04
   // 發現 Vercel 上其實留著一把 ANTHROPIC_API_KEY（9/9 新增，使用者不記得自己有用過 Claude API），
   // 在這道閘門之前，只要 Gemini／NVIDIA／Groq 全部失敗，系統就會悄悄改打這把金鑰而產生費用。
-  isConfigured: () => Boolean(process.env.ANTHROPIC_API_KEY) && process.env.ALLOW_PAID_AI === "true",
+  isConfigured: () => providerKeys("anthropic").length > 0,
   canHandle: () => true,
   // 接入前 Anthropic 沒有設逾時（SDK 預設很長）；這裡只用整條鏈剩下的時間當上限。
   preferredTimeoutMs: () => Number.POSITIVE_INFINITY,
@@ -163,7 +170,7 @@ const anthropicAdapter: ProviderAdapter = {
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const message = await client.messages.create(
       {
-        model: ANTHROPIC_MODEL,
+        model: options.model || ANTHROPIC_MODEL,
         max_tokens: options.maxOutputTokens,
         system,
         messages: turns.map((t) => ({ role: t.role, content: t.content })),
@@ -179,7 +186,7 @@ const anthropicAdapter: ProviderAdapter = {
     // 快取，每日快報一快取就是 25 小時）。
     if (message.stop_reason === "max_tokens") throw new Error("Claude 回覆被輸出長度上限截斷");
     if (!answer) throw new Error("Claude 回傳了空白回覆");
-    return { text: answer, model: ANTHROPIC_MODEL };
+    return { text: answer, model: options.model || ANTHROPIC_MODEL };
   },
 };
 

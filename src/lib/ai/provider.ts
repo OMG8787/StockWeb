@@ -1,4 +1,7 @@
-import { ADAPTERS, type ProviderAdapter } from "./providerAdapters";
+import { ADAPTERS } from "./providerAdapters";
+import { isDailyQuotaError, markQuotaExhausted, resolveAttempts, type AiAttempt } from "./aiOrder";
+import { recordProviderAttempt } from "./modelStats";
+import { providerKeys } from "./providerKeys";
 import {
   isProviderCoolingDown,
   recordProviderFailure,
@@ -74,7 +77,6 @@ const DEFAULT_MAX_OUTPUT_TOKENS = 1000;
 const DEFAULT_TOTAL_BUDGET_MS = 45_000;
 /** 剩下的時間少於這個就不再嘗試下一家（幾乎不可能在這麼短時間內回完）。 */
 const MIN_ATTEMPT_MS = 3000;
-const DEFAULT_ORDER: ProviderId[] = ["gemini", "nvidia", "groq", "anthropic"];
 
 /**
  * 依序嘗試已設定金鑰的 AI 供應商（順序見 buildProviderChain），回傳第一個
@@ -142,40 +144,59 @@ export async function callAiProviders(
   const simpleTask = options.simpleTask ?? false;
   const geminiTier = options.geminiTier;
   const geminiPurpose = options.geminiPurpose;
-  const chain = options.forceProvider
-    ? [ADAPTERS[options.forceProvider]].filter(
-        (a) => a.isConfigured() && (options.ignoreSizeLimit || a.canHandle(system, turns, maxOutputTokens))
-      )
-    : buildProviderChain(system, turns, maxOutputTokens);
+  // 評測（forceProvider）：只打這一家（多把金鑰依序），不看 AI 排序、不看熔斷、不記統計。
+  const attempts: AiAttempt[] = options.forceProvider
+    ? providerKeys(options.forceProvider).map((_, keyIndex) => ({ provider: options.forceProvider!, keyIndex }))
+    : orderByHealth(await resolveAttempts().catch(() => fallbackAttempts()));
   const failures: string[] = [];
+  const multiKey = (p: ProviderId) => providerKeys(p).length > 1;
 
-  for (const adapter of chain) {
+  for (const attempt of attempts) {
+    const adapter = ADAPTERS[attempt.provider];
+    if (!adapter.isConfigured()) continue;
+    if (!(options.forceProvider && options.ignoreSizeLimit) && !adapter.canHandle(system, turns, maxOutputTokens)) continue;
+    const label = multiKey(attempt.provider) ? `${adapter.label}（金鑰${attempt.keyIndex + 1}）` : adapter.label;
     const remaining = deadline - Date.now();
     if (remaining < MIN_ATTEMPT_MS) {
-      failures.push(`${adapter.label} 未嘗試：整體等待時間已用完`);
+      failures.push(`${label} 未嘗試：整體等待時間已用完`);
       continue;
     }
     const timeoutMs = Math.min(adapter.preferredTimeoutMs(callerTimeoutMs), remaining);
     const startedAt = Date.now();
+    const apiKey = providerKeys(attempt.provider)[attempt.keyIndex];
     try {
-      const { text: raw, model } = await adapter.call(system, turns, { timeoutMs, maxOutputTokens, simpleTask, geminiTier, geminiPurpose });
+      const { text: raw, model } = await adapter.call(system, turns, {
+        timeoutMs,
+        maxOutputTokens,
+        simpleTask,
+        geminiTier,
+        geminiPurpose,
+        apiKey,
+        model: attempt.model,
+      });
       const checked = options.normalizeZhTw === false ? { text: raw, fixedCount: 0 } : normalizeZhTw(raw);
       if ("rejectReason" in checked && checked.rejectReason) {
-        console.error(`[ai] ${adapter.label} output rejected:`, checked.rejectReason);
-        failures.push(`${adapter.label} ${checked.rejectReason}`);
+        console.error(`[ai] ${label} output rejected:`, checked.rejectReason);
+        failures.push(`${label} ${checked.rejectReason}`);
+        if (!options.forceProvider) recordProviderAttempt(attempt.provider, false, 0);
         continue;
       }
       if (checked.fixedCount > 0) {
-        console.warn(`[ai] ${adapter.label} output: fixed ${checked.fixedCount} simplified/Japanese chars`);
+        console.warn(`[ai] ${label} output: fixed ${checked.fixedCount} simplified/Japanese chars`);
       }
-      recordProviderSuccess(adapter.id);
-      console.info(`[ai] answered by ${adapter.label} (${model}) in ${Date.now() - startedAt}ms`);
-      return { answer: checked.text, usedAi: true, provider: adapter.id, model };
+      recordProviderSuccess(healthKey(attempt));
+      const ms = Date.now() - startedAt;
+      if (!options.forceProvider) recordProviderAttempt(attempt.provider, true, ms);
+      console.info(`[ai] answered by ${label} (${model}) in ${ms}ms`);
+      return { answer: checked.text, usedAi: true, provider: attempt.provider, model };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`[ai] ${adapter.label} call failed:`, message);
-      recordProviderFailure(adapter.id, err);
-      failures.push(`${adapter.label} 呼叫失敗：${humanizeProviderError(message)}`);
+      console.error(`[ai] ${label} call failed:`, message);
+      recordProviderFailure(healthKey(attempt), err);
+      if (!options.forceProvider) recordProviderAttempt(attempt.provider, false, 0);
+      // 今日額度用完：這個「家＋模型＋金鑰」到重置時間前直接跳過（aiOrder.ts）。
+      if (isDailyQuotaError(err)) void markQuotaExhausted(attempt).catch(() => {});
+      failures.push(`${label} 呼叫失敗：${humanizeProviderError(message)}`);
     }
   }
 
@@ -184,34 +205,30 @@ export async function callAiProviders(
 }
 
 /**
- * 決定這次請求要依序嘗試哪些供應商：
- * - Gemini → NVIDIA → Groq → Claude。Gemini 是原本的主力、品質基準（實測名詞
- *   白話解釋、新聞挑選判斷都最好）；NVIDIA 接得住本站所有長提示詞、數字忠於
- *   參考資料，當第一備援；Groq 最快（約 1 秒）但免費層只接得住小請求，且實測
- *   新聞挑選會重複挑同一事件、用「美聯儲」等中國用語，品質不及 Gemini，只當
- *   最後的免費備援；Claude 付費，放最後。
- * - 環境變數 AI_PROVIDER_ORDER（例如 "nvidia,gemini"）可以整個覆寫順序，
- *   維運或本機測試備援鏈時用；沒列到的供應商就不會被呼叫。
- * 沒設定金鑰、或這次請求太大接不住的供應商直接排除；正在熔斷冷卻中的排到
- * 最後（全部都在冷卻時仍然照順序試，總比直接放棄好）。
+ * 熔斷鍵：只有一把金鑰時＝供應商 id（跟接入多金鑰前完全相同）；多把時每把各自熔斷，
+ * 第 1 把撞 429 不會連帶讓第 2 把也被跳過。
  */
-function buildProviderChain(system: string, turns: ChatTurn[], maxOutputTokens: number): ProviderAdapter[] {
-  const order: ProviderId[] = parseProviderOrder(process.env.AI_PROVIDER_ORDER) ?? DEFAULT_ORDER;
-  const usable = order
-    .map((id) => ADAPTERS[id])
-    .filter((a) => a.isConfigured() && a.canHandle(system, turns, maxOutputTokens));
-  const healthy = usable.filter((a) => !isProviderCoolingDown(a.id));
-  const cooling = usable.filter((a) => isProviderCoolingDown(a.id));
+function healthKey(a: AiAttempt): string {
+  return providerKeys(a.provider).length > 1 ? `${a.provider}#${a.keyIndex + 1}` : a.provider;
+}
+
+/**
+ * 嘗試順序（AI 排序見 aiOrder.ts resolveAttempts：自訂或自動排序、已展開金鑰、已跳過今日額度用完）
+ * 再依熔斷狀態調整：正在冷卻中的排到最後（全部都在冷卻時仍然照順序試，總比直接放棄好）。
+ * 沒有自訂、沒有統計、每家一把金鑰時，結果跟原本的 buildProviderChain 逐項相同
+ * （Gemini → NVIDIA → Groq → Claude，或環境變數 AI_PROVIDER_ORDER；單元測試 aiOrder.test.ts 有證明）。
+ */
+export function orderByHealth(list: AiAttempt[], now = Date.now()): AiAttempt[] {
+  const healthy = list.filter((a) => !isProviderCoolingDown(healthKey(a), now));
+  const cooling = list.filter((a) => isProviderCoolingDown(healthKey(a), now));
   return [...healthy, ...cooling];
 }
 
-function parseProviderOrder(value: string | undefined): ProviderId[] | undefined {
-  if (!value) return undefined;
-  const ids = value
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter((s): s is ProviderId => s in ADAPTERS);
-  return ids.length > 0 ? ids : undefined;
+/** 讀 AI 排序失敗（理論上不會：裡面都 fail open）時的保底：固定順序、每家全部金鑰。 */
+function fallbackAttempts(): AiAttempt[] {
+  return (["gemini", "nvidia", "groq", "anthropic"] as ProviderId[]).flatMap((provider) =>
+    providerKeys(provider).map((_, keyIndex) => ({ provider, keyIndex }))
+  );
 }
 
 /**

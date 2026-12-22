@@ -232,6 +232,8 @@ export interface GeminiCallOptions {
   tier?: GeminiTier;
   /** premium 的用途（配額優先順序，見 GEMINI_PURPOSE_CAP），預設 action。 */
   purpose?: GeminiPremiumPurpose;
+  /** 指定模型（AI 排序某一項指定了模型時）：只試這一個，不自動挑、不退回 lite。 */
+  model?: string;
 }
 
 /** generationConfig（純函式，有測試）：思考模型加 thinkingConfig，maxOutputTokens 另加思考預算。 */
@@ -307,7 +309,7 @@ export async function askGeminiWithModel(
   const tier = premiumAllowedHere() ? options.tier ?? "standard" : "standard";
   const cacheKey = `${apiKey.slice(-8)}:${tier}`;
   const known = knownGoodModel.get(cacheKey);
-  const candidates = await listCandidateModels(apiKey, tier);
+  const candidates = options.model ? [options.model] : await listCandidateModels(apiKey, tier);
   // 上次成功的模型排第一（仍在候選內才用）；但 premium 時只要偏好更前面的模型額度還在就照偏好順序。
   const order = tier === "standard" && known && candidates.includes(known) ? [known, ...candidates.filter((m) => m !== known)] : candidates;
 
@@ -319,7 +321,7 @@ export async function askGeminiWithModel(
     const thinking = isGeminiThinkingModel(model);
     const remaining = (thinking ? thinkingDeadline : deadline) - Date.now();
     if (remaining < GEMINI_MIN_ATTEMPT_MS) continue;
-    if (thinking && !process.env.GEMINI_MODEL && !(await reserveThinkingCall(model, options.purpose ?? "action"))) {
+    if (thinking && !process.env.GEMINI_MODEL && !options.model && !(await reserveThinkingCall(model, options.purpose ?? "action"))) {
       lastError = new Error(`Gemini（${model}）今日免費額度已用到上限 ${GEMINI_PREMIUM_DAILY_CAP} 次`);
       continue;
     }

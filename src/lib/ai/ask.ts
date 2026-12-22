@@ -4,6 +4,7 @@ import type { Market } from "@/lib/data";
 import { fetchIntlMarketNews, fetchNews, fetchUsMarketNews } from "@/lib/data/news";
 import { formatTopicNewsBlock, searchTopicNews } from "@/lib/data/topicNews";
 import { callAiProviders, type CallAiProvidersOptions } from "@/lib/ai/provider";
+import { recordProviderRuleCheck } from "@/lib/ai/modelStats";
 import { getNewsFeed } from "@/lib/ai/newsfeed";
 import { getActionBrief, type ActionBrief } from "@/lib/ai/actionBrief";
 import { getTradingStance } from "./tradingStance";
@@ -692,6 +693,8 @@ ${actionBriefText}` : "",
       },
     });
     if (checked.issues.length > 0) console.warn("[ask] 回答後檢查：", checked.outcome, JSON.stringify(checked.issues));
+    // AI 排序「自動排序」的依據之一：各供應商回答後檢查一次通過的比例（modelStats.ts）。
+    recordProviderRuleCheck(provider, checked.issues.length === 0);
     // 方法題：模型沒講到判斷方式（例如反問「要查哪一檔」）就改用程式版說明（NVIDIA 評測實測會反問）。
     const methodFallback = methodQuestion && targets.length === 0 && !METHOD_ANSWER_PATTERN.test(checked.answer);
     return {
