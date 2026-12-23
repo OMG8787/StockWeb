@@ -138,6 +138,32 @@ export function normalizeSources(raw: unknown, opts: { allowStrategy?: boolean }
   return out;
 }
 
+/**
+ * 股票來源 sources 的完整格式說明——唯一來源（API 目錄 catalog.ts、模擬倉／預覽的錯誤訊息共用）。
+ * 2026-12-23 Muse 回報（FBe82c08…）：文件只寫 sources，{source:"ai",mode:"action_picks"} 要自己試出來。
+ * 可用值全部讀上面的常數，改常數說明自動跟著變。
+ */
+export const STOCK_SOURCES_HELP = [
+  `sources 是陣列（最多 ${MAX_SOURCES} 個、可複選；sourceMode：union＝聯集、intersect＝交集），每個元素是下列其中一種：`,
+  `①{"source":"all"} 全市場；`,
+  `②{"source":"list","symbols":["2330","2317"]} 自選（最多 ${MAX_LIST_SOURCE_SYMBOLS} 檔）；`,
+  `③{"source":"metric","metric":"${SCREEN_METRICS[0].id}","position":"top","count":20} 依指標排名，metric＝${SCREEN_METRICS.map((m) => `${m.id}（${m.label}）`).join("、")}；position＝${SCREEN_POSITIONS.map((p) => `${p.id}（${p.label}）`).join("、")}；count＝${SCREEN_COUNTS.join("|")}；`,
+  `④{"source":"ai","mode":"${SCREEN_AI_MODES[0].id}","count":10} AI 建議名單（mode 只有 ${SCREEN_AI_MODES.map((m) => m.id).join("、")}）；`,
+  `⑤{"source":"watchlist"} 我的關注；⑥{"source":"smart"} 我的智能清單；⑦{"source":"strategy"} 依模擬倉選的策略的篩選條件選股（模擬倉與預覽可用，策略本身不能用）。`,
+].join("");
+
+/** 找出格式不認得的來源（回傳第幾個，從 1 起算）；API 寫入時用來明確報錯，不默默丟掉。 */
+export function invalidSourcePositions(raw: unknown, opts: { allowStrategy?: boolean } = {}): number[] {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return list.flatMap((x, i) => (normalizeSource(x, opts) ? [] : [i + 1]));
+}
+
+/** 有格式不認得的來源時的錯誤訊息；都正確回 null。 */
+export function sourcesFormatError(raw: unknown, opts: { allowStrategy?: boolean } = {}): string | null {
+  const bad = invalidSourcePositions(raw, opts);
+  return bad.length ? `第 ${bad.join("、")} 個股票來源格式不對。${STOCK_SOURCES_HELP}` : null;
+}
+
 export function describeSource(s: StockSource): string {
   if (s.source === "all") return "全市場（台股當天有成交的股票）";
   if (s.source === "list") return `自選清單 ${s.symbols.length} 檔`;

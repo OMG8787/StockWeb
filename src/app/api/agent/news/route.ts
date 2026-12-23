@@ -1,7 +1,8 @@
 import { withCommLog } from "@/lib/archive/commLog";
 import { NextResponse, type NextRequest } from "next/server";
 import { NEWS_SENTIMENTS, type NewsSentiment } from "@/lib/agentApi/newsCheck";
-import { NEWS_CHANNELS, NEWS_MAX_PER_POST, NewsInputError, addNews, listNews, parseNewsInput, type NewsChannel } from "@/lib/agentApi/newsStore";
+import { NEWS_CHANNELS, NEWS_MAX_PER_POST, NewsInputError, addNews, listNews, parseNewsBatch, parseNewsInput, type NewsChannel } from "@/lib/agentApi/newsStore";
+import { RESEARCH_SLOTS } from "@/lib/agentApi/researchStore";
 import { canUseApi } from "@/lib/auth/apiKeys";
 import { PERM, hasPerm } from "@/lib/auth/permissions";
 import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
@@ -18,13 +19,14 @@ async function handlePOST(req: NextRequest) {
   const s = sessionFrom(req);
   if (!s) return NextResponse.json({ error: "未登入" }, { status: 401 });
   if (!canUseApi(s.perms)) return NextResponse.json({ error: "🔐 寫入新聞需要「API 串接」權限" }, { status: 403 });
-  const b = ((await req.json().catch(() => null)) ?? {}) as { items?: unknown };
+  const b = ((await req.json().catch(() => null)) ?? {}) as { items?: unknown; runId?: unknown; slot?: unknown };
   const raw = Array.isArray(b.items) ? b.items : [];
   if (!raw.length) return NextResponse.json({ error: "缺少 items（陣列）" }, { status: 400 });
   if (raw.length > NEWS_MAX_PER_POST) return NextResponse.json({ error: `一次最多 ${NEWS_MAX_PER_POST} 筆，請分批` }, { status: 400 });
   try {
     const inputs = raw.map((x, i) => parseNewsInput(x, i));
-    return NextResponse.json(await addNews(inputs, { uid: s.uid, account: s.acc, name: s.name }));
+    const batch = parseNewsBatch(b, RESEARCH_SLOTS);
+    return NextResponse.json(await addNews(inputs, { uid: s.uid, account: s.acc, name: s.name }, batch));
   } catch (err) {
     if (err instanceof NewsInputError) return NextResponse.json({ error: err.message }, { status: 400 });
     return authErrorResponse(err);
@@ -44,6 +46,8 @@ export async function GET(req: NextRequest) {
   const limit = Math.min(Math.max(Math.floor(Number(p.get("limit") ?? "50")) || 50, 1), 500);
   const channel = p.get("channel");
   if (channel && !(NEWS_CHANNELS as readonly string[]).includes(channel)) return NextResponse.json({ error: "channel 必須是 news 或 social" }, { status: 400 });
+  const slot = p.get("slot") ?? "";
+  if (slot && !(RESEARCH_SLOTS as readonly string[]).includes(slot)) return NextResponse.json({ error: `slot 必須是 ${RESEARCH_SLOTS.join("、")} 其中之一` }, { status: 400 });
   try {
     return NextResponse.json(
       await listNews({
@@ -52,6 +56,8 @@ export async function GET(req: NextRequest) {
         flagged: p.get("flagged") === "1",
         sentiment: (sentiment as NewsSentiment) || undefined,
         channel: (channel as NewsChannel) || undefined,
+        batch: p.get("batch") || undefined,
+        slot: slot || undefined,
         limit,
       }),
     );

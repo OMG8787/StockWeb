@@ -61,6 +61,10 @@ export interface NewsView extends NewsInput {
   at: string;
   account: string;
   name: string;
+  /** 寫入批次（同一次 POST 共用；POST 可帶 runId 自訂，否則系統產生）。舊資料沒有。 */
+  batchId?: string;
+  /** 排程時點（RESEARCH_SLOTS，例如 "08:30"；POST 頂層 slot 帶入）。 */
+  slot?: string;
   check: NewsCheck | null;
   /** 社群貼文是否有官方或媒體佐證（newsCorroborate.ts；新聞與舊資料為 null）。 */
   corroboration: Corroboration | null;
@@ -171,6 +175,8 @@ export function toView(r: Row): NewsView {
     ...(r.Engagement !== undefined && r.Engagement !== "" && Number.isFinite(eng) ? { engagement: eng } : {}),
     account: r.Account ?? "",
     name: r.Name ?? "",
+    ...(r.Batch ? { batchId: r.Batch } : {}),
+    ...(r.Slot ? { slot: r.Slot } : {}),
     check,
     corroboration: parseJson<Corroboration>(r.Corroboration),
   };
@@ -193,13 +199,40 @@ async function corroborationCandidates(symbols: string[], rows: Row[]): Promise<
   return out;
 }
 
+/**
+ * 寫入批次與排程時點（2026-12-23 Muse 回報 FB10b6a5…：每日八個時段寫入後只能用寫入時間推測分組，
+ * 補寫或重跑會混在一起）。runId 由寫入方自訂（同一次執行重送可沿用），沒給就系統產生。
+ */
+export interface NewsBatchMeta {
+  batchId: string;
+  slot?: string;
+}
+
+export const NEWS_RUN_ID_MAX = 40;
+
+/** 驗證 POST 頂層的 runId／slot；格式不對丟 NewsInputError。 */
+export function parseNewsBatch(raw: { runId?: unknown; slot?: unknown }, slots: readonly string[], now = new Date()): NewsBatchMeta {
+  const runId = raw.runId == null || raw.runId === "" ? "" : String(raw.runId).trim();
+  if (runId && !/^[A-Za-z0-9_.:\-]{1,40}$/.test(runId)) throw new NewsInputError(`runId 只能用英數與 _ . : -，最長 ${NEWS_RUN_ID_MAX} 字`);
+  const slot = raw.slot == null || raw.slot === "" ? undefined : String(raw.slot).trim();
+  if (slot && !slots.includes(slot)) throw new NewsInputError(`slot 必須是 ${slots.join("、")} 其中之一`);
+  return { batchId: runId || `NB${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...(slot ? { slot } : {}) };
+}
+
 export interface NewsWriteResult {
+  batchId: string;
+  slot?: string;
   added: NewsView[];
   duplicates: Array<{ index: number; id: string; title: string }>;
 }
 
 /** 寫入一批新聞：已存在（同網址）的略過；每筆附上寫入當下的資料比對結果。 */
-export async function addNews(inputs: NewsInput[], who: { uid: string; account: string; name: string }): Promise<NewsWriteResult> {
+export async function addNews(
+  inputs: NewsInput[],
+  who: { uid: string; account: string; name: string },
+  batch: NewsBatchMeta = { batchId: `NB${Date.now().toString(36)}` },
+): Promise<NewsWriteResult> {
+  const meta = { batchId: batch.batchId, ...(batch.slot ? { slot: batch.slot } : {}) };
   const [rows] = (await getStore().batch([{ op: "read", table: "AgentNews" }])) as Row[][];
   const existing = new Set(rows.map((r) => r.ID));
   const duplicates: NewsWriteResult["duplicates"] = [];
@@ -209,7 +242,7 @@ export async function addNews(inputs: NewsInput[], who: { uid: string; account: 
     if (existing.has(id) || fresh.some((f) => f.id === id)) duplicates.push({ index, id, title: n.title });
     else fresh.push({ id, n });
   });
-  if (!fresh.length) return { added: [], duplicates };
+  if (!fresh.length) return { ...meta, added: [], duplicates };
   const quotes = await quoteSnaps(fresh.flatMap((f) => f.n.symbols));
   const socialSymbols = [...new Set(fresh.filter((f) => f.n.channel === "social").flatMap((f) => f.n.symbols))];
   const candidates = socialSymbols.length ? await corroborationCandidates(socialSymbols, rows) : new Map<string, CorroborationCandidate[]>();
@@ -236,6 +269,8 @@ export async function addNews(inputs: NewsInput[], who: { uid: string; account: 
     Platform: n.platform ?? "",
     Author: n.author ?? "",
     Engagement: n.engagement === undefined ? "" : String(n.engagement),
+    Batch: batch.batchId,
+    Slot: batch.slot ?? "",
     Corroboration:
       n.channel === "social"
         ? JSON.stringify(
@@ -247,7 +282,7 @@ export async function addNews(inputs: NewsInput[], who: { uid: string; account: 
         : "",
   }));
   await getStore().batch([{ op: "upsert", table: "AgentNews", rows: newRows }, { op: "trim", table: "AgentNews", keep: NEWS_KEEP }]);
-  return { added: newRows.map(toView), duplicates };
+  return { ...meta, added: newRows.map(toView), duplicates };
 }
 
 export interface NewsQuery {
@@ -259,6 +294,10 @@ export interface NewsQuery {
   sentiment?: NewsSentiment;
   /** 只要某個頻道（news／social）。 */
   channel?: NewsChannel;
+  /** 只要某個寫入批次。 */
+  batch?: string;
+  /** 只要某個排程時點（例如 "08:30"）。 */
+  slot?: string;
   limit: number;
 }
 
@@ -277,7 +316,7 @@ export async function listNews(q: NewsQuery): Promise<{ items: NewsView[]; summa
   const sym = q.symbol ? normalizeSymbol(q.symbol) : "";
   const all = rows
     .map(toView)
-    .filter((n) => (!sym || n.symbols.includes(sym)) && (!q.since || n.at.slice(0, 10) >= q.since) && (!q.sentiment || n.sentiment === q.sentiment) && (!q.channel || n.channel === q.channel))
+    .filter((n) => (!sym || n.symbols.includes(sym)) && (!q.since || n.at.slice(0, 10) >= q.since) && (!q.sentiment || n.sentiment === q.sentiment) && (!q.channel || n.channel === q.channel) && (!q.batch || n.batchId === q.batch) && (!q.slot || n.slot === q.slot))
     .filter((n) => !q.flagged || (n.check?.flags.length ?? 0) > 0)
     .reverse();
   const summary: NewsSummary = {

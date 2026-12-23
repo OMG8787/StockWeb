@@ -1,5 +1,6 @@
 import { isApiKeyBlocked, type ApiKeyScope } from "@/lib/auth/apiKeys";
 import { PERM, PERMISSION_LIST, hasPerm, routeAccess, type PermCode } from "@/lib/auth/permissions";
+import { STOCK_SOURCES_HELP } from "@/lib/strategy/screenConfig";
 
 /**
  * AI 代理（Muse 等）能呼叫的 API 目錄——唯一來源：/api/agent（讓 AI 自己查能用什麼）、/help/api 說明頁、
@@ -46,7 +47,14 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   // ───────── 開始與身分 ─────────
   {
     group: G[0], method: "GET", path: "/api/agent", title: "我是誰＋我能用哪些 API（第一步先呼叫）",
-    returns: "me（帳號、名稱、權限）、scope（金鑰範圍）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）",
+    returns: "me（帳號、名稱、權限）、scope（金鑰範圍）、catalogVersion（API 目錄版本號）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）",
+  },
+  {
+    group: G[0], method: "GET", path: "/api/agent/guide", title: "完整 API 用法＋版本號＋更新紀錄（每天先看一次，有新功能就會出現在這裡）",
+    query: "since=YYYY-MM-DD（只回這天以後的更新紀錄）、allowedOnly=1（只列這把金鑰能用的 API）",
+    example: "/api/agent/guide?since=2026-12-22",
+    returns: "catalogVersion（API 目錄的版本號，任何 API 說明有改就會變）、updatedAt（最近一次更新日期）、changes（更新紀錄，新到舊：date、catalogVersion、items）、guide（使用說明各章節全文）、groups、endpoints（每個 API 的方法、路徑、參數、body、範例、回傳、allowed／why）、rules、issueCategories、issueActions",
+    note: "把上次看到的 catalogVersion 記下來；下次不一樣就讀 changes 裡比上次新的項目，開始使用新功能或改用新格式。",
   },
 
   // ───────── 問題回報看板 ─────────
@@ -71,15 +79,15 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   // ───────── 新聞 ─────────
   {
     group: G[2], method: "POST", path: "/api/agent/news", title: "寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）",
-    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }] }",
+    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }",
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
-    returns: "added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
+    returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
     note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
-    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
+    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
     returns: "items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）",
   },
   {
@@ -100,10 +108,13 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     group: G[3], method: "POST", path: "/api/strategy/sims", title: "建立／修改模擬倉（給 id＝修改）",
     body: "{ id?, name, strategyId, sources, sourceMode: union|intersect, initialCash（1 萬～10 億，建立時才用）, autoTrade: true|false, schedule: close|intraday }",
     example: '{"name":"Muse 測試倉","strategyId":"ST…","sources":[{"source":"list","symbols":["2330","2317","2454"]}],"initialCash":1000000,"autoTrade":true,"schedule":"close"}',
-    note: "sources 可複選：{source:\"all\"} 全市場、{source:\"list\",symbols:[…]} 自選、{source:\"strategy\"} 依策略選股、{source:\"metric\",metric,position,count} 依指標排名、{source:\"ai\",mode:\"action_picks\",count} AI 建議名單、{source:\"watchlist\"} 我的關注、{source:\"smart\"} 我的智能清單。選項見 GET /api/strategy/screen。",
+    note: `${STOCK_SOURCES_HELP} 選項清單也可 GET /api/strategy/screen（sourcesHelp）。格式不認得的來源會回 400 並指出第幾個。`,
   },
   { group: G[3], method: "DELETE", path: "/api/strategy/sims", title: "刪除模擬倉", query: "id=SM…" },
-  { group: G[3], method: "GET", path: "/api/strategy/sims/{id}", title: "模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤對照）" },
+  {
+    group: G[3], method: "GET", path: "/api/strategy/sims/{id}", title: "模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）",
+    returns: "sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 自第一天起報酬率%、bench0050ReturnPct、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct）",
+  },
   {
     group: G[3], method: "POST", path: "/api/strategy/sims/{id}/trade", title: "手動下單（以最新報價成交，含手續費與證交稅）",
     body: '{ side: "buy"|"sell", symbol, shares }', example: '{"side":"buy","symbol":"2330","shares":1000}',
@@ -132,8 +143,12 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     returns: "報酬、最大回撤、勝率、交易明細、對照 0050；用到籌碼／基本面／本站評等的條件沒有歷史資料，會標資料不足",
   },
   { group: G[3], method: "POST", path: "/api/strategy/compare", title: "策略疊圖：多個策略在同一批股票的買賣點比較", body: '{ symbols: string[], strategyIds: string[]（可含 "ai"） }' },
-  { group: G[3], method: "GET", path: "/api/strategy/screen", title: "股票來源／篩選的選項" },
-  { group: G[3], method: "POST", path: "/api/strategy/screen", title: "預覽股票來源會選出哪些股票", body: "{ sources, mode: union|intersect, strategyId? }" },
+  { group: G[3], method: "GET", path: "/api/strategy/screen", title: "股票來源／篩選的選項", returns: "metrics、positions、counts、aiModes、sourcesHelp（sources 每種格式的完整說明）" },
+  {
+    group: G[3], method: "POST", path: "/api/strategy/screen", title: "預覽股票來源會選出哪些股票", body: "{ sources, mode: union|intersect, strategyId? }",
+    example: '{"sources":[{"source":"ai","mode":"action_picks","count":10},{"source":"metric","metric":"volume_today","position":"top","count":20}],"mode":"union"}',
+    note: STOCK_SOURCES_HELP,
+  },
   { group: G[3], method: "GET", path: "/api/strategy/smart-list", title: "我的智能清單（設定＋清單內容）" },
   { group: G[3], method: "POST", path: "/api/strategy/smart-list", title: "立即更新智能清單", body: '{ action: "run" }' },
   { group: G[3], method: "GET", path: "/api/strategy/alerts", title: "即時提醒設定" },
@@ -211,7 +226,62 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
 ];
 
+/**
+ * API 更新紀錄（新到舊）——GET /api/agent/guide 的 changes、docs/API使用說明.md 都讀這一份。
+ * **改了 API_ENDPOINTS（新增 API、改參數或說明）就要在最前面補一筆**，catalogVersion 填 catalogVersion() 的新值；
+ * 測試（agentApiGuide.test.ts）會擋：第一筆的 catalogVersion 必須等於目前目錄的版本號。
+ * AI 代理比對版本號就知道有新功能，不用人工通知。
+ */
+export interface ApiChange {
+  date: string;
+  catalogVersion: string;
+  items: string[];
+}
+
+export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-23",
+    catalogVersion: "ca72096f0e82",
+    items: [
+      "新增 GET /api/agent/guide：一次拿到全部 API 用法、版本號與更新紀錄；GET /api/agent 也附 catalogVersion。",
+      "新增 POST／GET /api/agent/research：市場快照（每天 8 個時點）、歷史事件（1990 年起）、研究結論，只增不刪；網站頁面 /research。",
+      "POST /api/agent/news 可帶 runId（自訂批次）與 slot（排程時點），回傳 batchId；GET /api/agent/news 可用 batch、slot 篩選。",
+      "GET /api/strategy/sims/{id}：nav 每天附 0050 收盤與報酬率、超額百分點，另有 vs0050 整段摘要。",
+      "股票來源 sources 補完整格式說明（GET /api/strategy/screen 的 sourcesHelp）；格式不認得的來源回 400 並指出第幾個。",
+      "API 支援跨網域呼叫（CORS），小工具可在瀏覽器直接用金鑰呼叫。",
+      "POST /api/ask-feedback 補 rating=site（回報網站）寫法；AI 代理回報問題優先用 /api/agent/issues。",
+    ],
+  },
+  {
+    date: "2026-12-22",
+    catalogVersion: "",
+    items: ["AI 代理 API 上線：API 金鑰、問題回報看板、新聞寫入、模擬倉與策略操作、紀錄查詢。"],
+  },
+];
+
+/** 32 位 FNV-1a（純 JS，前後端都能用；不需要 node:crypto）。 */
+function fnv1a(str: string, seed: number): number {
+  let h = seed >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** API 目錄版本號：API_ENDPOINTS 任何一個字改了就會變（12 碼十六進位）。 */
+export function catalogVersion(): string {
+  const text = JSON.stringify(API_ENDPOINTS);
+  return (fnv1a(text, 0x811c9dc5).toString(16).padStart(8, "0") + fnv1a(text, 0x01234567).toString(16).padStart(8, "0")).slice(0, 12);
+}
+
+/** 更新紀錄：since（YYYY-MM-DD）以後的，新到舊。 */
+export function changesSince(since?: string): ApiChange[] {
+  return since ? API_CHANGELOG.filter((c) => c.date >= since) : API_CHANGELOG;
+}
+
 export const AGENT_RULES = [
+  "每天第一次工作前 GET /api/agent/guide，跟上次記下的 catalogVersion 比對；不一樣就讀 changes 的新項目，照新說明使用。",
   "第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。",
   "改資料前先讀、改完再讀一次確認；刪除或整份覆蓋（PUT /api/watchlist）前先確認內容。",
   "發現資料錯誤、功能異常、AI 回答錯誤：用 POST /api/agent/issues 回報，附上預期、實際、證據（網址或數字）。",

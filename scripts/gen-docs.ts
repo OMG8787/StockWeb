@@ -6,7 +6,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { API_GUIDE } from "../src/lib/agentApi/apiGuide";
-import { API_ENDPOINTS, API_GROUPS, AGENT_RULES } from "../src/lib/agentApi/catalog";
+import { API_CHANGELOG, API_ENDPOINTS, API_GROUPS, AGENT_RULES, catalogVersion } from "../src/lib/agentApi/catalog";
 import { AGENT_PROMPTS, PROMPT_KEY_PLACEHOLDER, PROMPT_URL_PLACEHOLDER } from "../src/lib/agentApi/prompts";
 import { PERMISSION_LIST, routeAccess } from "../src/lib/auth/permissions";
 import { MANUAL, MANUAL_GROUPS } from "../src/lib/help/manual";
@@ -42,6 +42,8 @@ for (const g of API_GROUPS) {
     lines.push("");
   }
 }
+lines.push("## 9. API 更新紀錄 {#changelog}", "", `目前 API 目錄版本號：\`${catalogVersion()}\`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。`, "");
+for (const c of API_CHANGELOG) lines.push(`### ${c.date}`, "", ...c.items.map((x) => `- ${x}`), "");
 writeFileSync(path.join(root, "docs", "API使用說明.md"), lines.join("\n"), "utf8");
 
 const m: string[] = [banner("src/lib/help/manual.ts"), "# 📖 網站操作手冊", ""];

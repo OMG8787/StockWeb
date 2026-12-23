@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { API_GROUPS, AGENT_RULES, endpointsFor } from "@/lib/agentApi/catalog";
+import { API_GROUPS, AGENT_RULES, catalogVersion, endpointsFor } from "@/lib/agentApi/catalog";
 import { NEWS_MAX_PER_POST } from "@/lib/agentApi/newsCheck";
 import { API_KEY_SCOPE_LABEL, type ApiKeyScope } from "@/lib/auth/apiKeys";
 import { PERMISSION_LIST } from "@/lib/auth/permissions";
@@ -29,6 +29,8 @@ export async function GET(req: NextRequest) {
     scope: scope ? { id: scope, label: API_KEY_SCOPE_LABEL[scope] } : null,
     baseUrl: SITE_URL,
     docs: `${SITE_URL}/help/api`,
+    catalogVersion: catalogVersion(),
+    guide: `${SITE_URL}/api/agent/guide`,
     rules: AGENT_RULES,
     issueCategories: AGENT_ISSUE_CATEGORIES,
     issueActions: AGENT_ISSUE_ACTIONS,

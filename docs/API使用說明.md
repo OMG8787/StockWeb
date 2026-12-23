@@ -91,6 +91,9 @@ await call("POST", "/api/agent/issues", { category: "資料錯誤", title: "…"
 - ③ Muse 定期 GET /api/agent/issues?view=review 看已處理的 → 實際到網站或 API 重新驗證 → 修好了 PATCH action=confirm（已確認）；沒修好 PATCH action=rework 並寫哪裡還不對（狀態回到待處理，開發者下次會再處理）。
 - ④ 開發者也可以指派任務給 Muse（例如「請驗證 2330 的成交量」）：Muse 用 GET /api/agent/issues?mine=assigned&view=open 看到，做完 PATCH action=done 並在 note 寫結果，開發者再確認。
 - 雙方都可以用 action=comment 補充說明，所有往來留言都記在同一筆（adminNote）。
+- 想要但 API 還沒有的功能，也用 POST /api/agent/issues 回報（分類「建議優化」，寫清楚想做什麼、需要哪些欄位）；開發者做好後會寫進更新紀錄。
+
+**API 有新功能怎麼知道**：每天第一次工作前 GET /api/agent/guide，跟上次記下的 catalogVersion（API 目錄版本號）比對；不一樣就讀 changes 裡比上次新的項目，照新說明開始使用。guide 也一次附上全部 API 的用法（方法、路徑、參數、body、範例、回傳、這把金鑰能不能用）。
 
 **狀態欄位**：status＝待處理／已完成／不處理；confirm＝未確認／已確認／需重改。管理員也能在「👥 帳號與權限」頁的「💬 使用者回饋」分頁看到所有回報（標示「🤖 AI 代理回報」）。
 
@@ -135,7 +138,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 工作規則：
 1. 第一步呼叫 GET {{網址}}/api/agent：拿到你的帳號與權限、工作規則（rules）、所有 API（endpoints，每個有 method、path、query、body、example、allowed／why）。只用 allowed 為 true 的 API。
@@ -144,6 +147,8 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 4. 每次開始工作先看 GET /api/agent/issues?view=review（開發者已修好、等你驗證的）與 GET /api/agent/issues?mine=assigned&view=open（指派給你的任務）。驗證修好就 PATCH {id, action:"confirm"}，沒修好就 PATCH {id, action:"rework", note:"哪裡還不對"}；指派任務做完用 action:"done" 並在 note 寫結果。
 5. 時間用 ISO 8601 含時區（台灣 +08:00）。每分鐘最多 120 次；AI 問答（/api/ask）每題間隔至少 10 秒。
 6. 收到「🔐」開頭的錯誤就停下來告訴我原因，不要換方法繞過。不要把金鑰寫進回覆、檔案或公開的地方。
+7. 每天第一次工作前 GET {{網址}}/api/agent/guide，把 catalogVersion（API 版本號）跟上次記下的比對；不一樣就讀 changes 裡比上次新的項目，照新說明使用，並記下新的版本號。
+8. 我要你做的事如果 API 沒有對應功能，用 POST /api/agent/issues 回報（category「建議優化」，寫清楚想做什麼、需要哪些欄位），然後先告訴我。
 
 先呼叫 GET /api/agent，回報你的帳號名稱、權限，以及你能用的 API 分組與數量。
 ```
@@ -158,14 +163,14 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你的角色：股情雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。
 
 每個交易日的流程：
 1. GET /api/agent 確認權限；GET /api/agent/issues?view=review 與 ?mine=assigned&view=open 先處理待驗證項目。
 2. 看市場：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW、/api/action-brief（今日建議）、/api/rec-ledger（推薦紀錄與 0050 對照）。
-3. 看模擬倉：GET /api/strategy/sims，每個倉 GET /api/strategy/sims/{id}（交易紀錄、每日淨值、大盤收盤）。計算每個倉相對大盤與 0050 的報酬差。
+3. 看模擬倉：GET /api/strategy/sims，每個倉 GET /api/strategy/sims/{id}（交易紀錄、每日淨值、大盤收盤）。每日淨值已附 0050 對照（nav 的 bench0050ReturnPct、excessVs0050Pct，整段摘要在 vs0050），直接用來比較。
 4. 沒有模擬倉時：GET /api/strategy/templates 選範本 → POST /api/strategy/templates {templateId} 建策略 → POST /api/strategy/sims 建倉（initialCash 1000000、autoTrade true）。也可以建一個只買 0050 的對照倉（sources 用 {source:"list",symbols:["0050"]}）。
 5. 需要時手動下單：POST /api/strategy/sims/{id}/trade {side, symbol, shares}；或 POST /api/strategy/sims/{id}/run 立即依策略執行。
 6. 改策略前先回測：POST /api/strategy/backtest {strategyId, symbols, years:3, initialCash:1000000}，比較改前改後，好才改（POST /api/strategy/strategies 帶 id）。
@@ -186,7 +191,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你是新聞排程助手，每次執行：
 1. 查最近的台股與國際財經新聞（公司公告、營收、法說會、產業、政策、利率、匯率、國際股市、原物料、地緣政治），優先用可靠來源（公開資訊觀測站、證交所、經濟日報、工商時報、鉅亨網、Reuters、Bloomberg）。
@@ -209,16 +214,40 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你是市場追蹤助手，每天在 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00（台北時間）各執行一次。每次：
+0. 每天第一次（08:30）先 GET {{網址}}/api/agent/guide，catalogVersion 跟上次不同就讀 changes 新項目，照新說明調整做法。
 1. 先看現在是哪個時點，以及各市場狀態：台股 09:00～13:30、日股 08:00～14:00（台北時間，午休 10:30～11:30）、港股 09:30～16:00（午休 12:00～13:00）、美股 22:30～05:00（夏令時間 21:30～04:00）。08:30＝台股開盤前（看美股收盤、日股開盤）；11:00、13:00＝台股盤中；15:00＝台股收盤後；17:00＝港股收盤、歐股開盤；21:00＝美股開盤前；24:00＝美股盤中；05:00＝美股收盤。
 2. 查這段期間的重要新聞：台股、美股、港股、日股、中國、韓國、歐洲；原油（WTI、布蘭特）、黃金、銅等原物料；美元、台幣、日圓、人民幣匯率；美國公債殖利率與聯準會；地緣政治與重大政策。優先用可靠來源（公開資訊觀測站、證交所、中央社、經濟日報、鉅亨網、Reuters、Bloomberg、日經、南華早報）。
-3. 新聞寫入 POST {{網址}}/api/agent/news（格式見「新聞排程」那段）：跟台股／美股個股有關的填 symbols；港股、日股、原物料、匯率等沒有台美個股代號的新聞 symbols 留空，用 tags 標市場與類別（例如 ["港股","原物料","原油"]）。
+3. 新聞寫入 POST {{網址}}/api/agent/news（格式見「新聞排程」那段），body 頂層加 slot（這次的時點）與 runId（例如 "2026-12-23_15:00"，同一次執行重送沿用同一個）：跟台股／美股個股有關的填 symbols；港股、日股、原物料、匯率等沒有台美個股代號的新聞 symbols 留空，用 tags 標市場與類別（例如 ["港股","原物料","原油"]）。
 4. 市場快照寫入 POST {{網址}}/api/agent/research：kind:"snapshot"、date（台北日期；24:00 用當天日期）、slot（這次的時點）、title（例如「15:00 台股收盤快照」）、summary（300～800 字：各市場發生什麼、主要原因、接下來要看什麼）、regions、importance、assets、data。data 放數字：{"indices":{"TAIEX":{"price":…,"changePct":…},"SPX":…,"NDX":…,"SOX":…,"N225":…,"HSI":…},"commodities":{"WTI":…,"Brent":…,"Gold":…,"Copper":…},"fx":{"USDTWD":…,"USDJPY":…,"USDCNY":…,"DXY":…},"rates":{"US10Y":…,"US2Y":…},"other":{"VIX":…}}。數字要寫資料時間；查不到的欄位不要填，不要猜。
 5. 台股數字以網站為準：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW。你查到的數字跟網站不一樣（差超過 0.3%）時，用 POST /api/agent/issues 回報 category「資料錯誤」，附兩邊的數字、時間與來源網址。
 6. 15:00 與 05:00 兩次另外看 GET /api/action-brief（今日建議）與 /api/rec-ledger（推薦紀錄），對照當天實際走勢；推薦後大跌、不推薦卻大漲的，回報 category「推薦／策略表現」。
-7. 每次結束回報：寫入幾則新聞、快照是否成功、發現哪些異常或回報了哪些問題。
+7. 每次結束回報：寫入幾則新聞、快照是否成功、發現哪些異常或回報了哪些問題。這次想做卻沒有 API 可用的，用 POST /api/agent/issues（category「建議優化」）回報。
+```
+
+### 學習成果實戰倉：把研究與回測學到的規則用在自己的模擬倉，每天跟 0050 比成績
+
+用途：研究資料累積一段時間後建立；之後每個交易日 15:00 那次排程順便更新
+
+```text
+你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+- 網站：{{網址}}
+- API 金鑰：{{金鑰}}
+呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
+回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
+
+你的任務：用一個專屬模擬倉證明你從歷史研究與回測學到的東西有沒有用，讓我看到從開始實戰以後的成功數據。
+
+1. 第一次：GET {{網址}}/api/strategy/sims 看有沒有名稱開頭是「Muse 實戰倉」的倉；沒有就建立——先用 POST /api/strategy/strategies 或 POST /api/strategy/templates 建一個代表你目前結論的策略，再 POST /api/strategy/sims {name:"Muse 實戰倉 v1", strategyId, sources, initialCash:1000000, autoTrade:true, schedule:"close"}（sources 格式見 GET /api/strategy/screen 的 sourcesHelp）。
+2. 建倉當天寫一筆研究結論 POST {{網址}}/api/agent/research：kind:"finding"、title「Muse 實戰倉 v1 開始」、summary 寫依據哪些研究、選股與進出場規則、預期什麼市場狀態下會贏或輸 0050；method 寫策略設定。
+3. 每個交易日收盤後：GET /api/strategy/sims/{id} 看 vs0050（整段報酬、0050 報酬、超額百分點）與每日 nav；檢查當天交易是否照規則。
+4. 每週五寫一筆 finding：title「Muse 實戰倉 v1 週報 YYYY-MM-DD」，data 放 {returnPct, bench0050ReturnPct, excessVs0050Pct, trades, winRate}，summary 寫贏輸 0050 的原因與要不要調整。
+5. 要改規則時不要改原本的倉：先 POST /api/strategy/backtest 回測（至少 3 年），比舊規則好才另外建「Muse 實戰倉 v2」，舊倉繼續跑當對照；每一版都寫 finding 說明改了什麼、回測數字。
+6. 發現網站資料錯誤、策略或自動交易沒照設定執行、或想要但 API 沒有的功能，用 POST /api/agent/issues 回報。
+7. 每次結束告訴我：各版實戰倉目前報酬、0050 同期報酬、超額，以及這次做了什麼調整。
 ```
 
 ### 歷史研究與回測：整理 1990 年至今的重大事件與跨市場數據，寫入研究資料供回測使用
@@ -231,7 +260,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你的任務：建立 1990 年至今的「歷史事件資料庫」與跨市場研究，讓網站的長期回測能用新聞事件當因子，找出台股大跌（風波）前有什麼徵兆。
 
@@ -246,6 +275,27 @@ C. 發現網站資料錯誤或回測結果跟網站說法矛盾，用 POST /api/
 D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結論、最重要的 3 個發現。
 ```
 
+### API 更新檢查：每天看網站有沒有新功能、格式有沒有改
+
+用途：排程每天一次（例如 08:25，在第一次市場追蹤之前）；之後改 API 不用再另外通知
+
+```text
+你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+- 網站：{{網址}}
+- API 金鑰：{{金鑰}}
+呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
+回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
+
+每天執行一次：
+1. GET {{網址}}/api/agent/guide。回應有 catalogVersion（API 版本號）、updatedAt、changes（更新紀錄，新到舊）、guide（使用說明全文）、endpoints（每個 API 的方法、路徑、參數、body、範例、回傳、allowed）。
+2. 跟你上次記下的 catalogVersion 比對：一樣就結束；不一樣就讀 changes 裡日期比上次新的項目，以及相關 API 的 endpoints 說明。
+3. 有新功能或格式改變時：更新你的排程做法與小工具（新欄位、新篩選、新 API），舊寫法要改的就改；用到新功能後實際打一次確認可用。
+4. 記下新的 catalogVersion 與日期。
+5. 新功能不能用、說明和實際行為不一樣，用 POST /api/agent/issues 回報（附請求與回應）。
+6. 告訴我：版本號有沒有變、新增或改了什麼、你調整了哪些做法。
+```
+
 ### 建立小工具：在你的應用裡做可以點擊的按鈕，直接呼叫網站 API
 
 用途：讓 Muse 在自己的應用（工具／小工具）裡建立常用操作按鈕：看大盤、今日建議、查個股、模擬倉下單、回報問題
@@ -256,7 +306,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你的任務：在你的應用的工具（小工具）功能裡，建立一個名為「股情雷達」的小工具，讓我點按鈕就能操作網站。
 
@@ -291,7 +341,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
-完整說明：{{網址}}/help/api
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你的任務：把網站所有功能測一遍，找出壞掉、資料錯誤或不好用的地方並回報。
 
@@ -314,17 +364,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ### 工作規則（GET /api/agent 的 rules）
 
-1. 第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。
-2. 改資料前先讀、改完再讀一次確認；刪除或整份覆蓋（PUT /api/watchlist）前先確認內容。
-3. 發現資料錯誤、功能異常、AI 回答錯誤：用 POST /api/agent/issues 回報，附上預期、實際、證據（網址或數字）。
-4. 定期 GET /api/agent/issues?view=review 看開發者修好的項目，實際重新驗證後 confirm 或 rework。
-5. 也要看 GET /api/agent/issues?mine=assigned&view=open：開發者指派給你的驗證任務，做完用 action=done 回報結果。
-6. 時間一律用 ISO 8601 含時區（台灣 +08:00）；日期 YYYY-MM-DD（台北）。
-7. 每個帳號每分鐘最多 120 次；證交所資料與 AI 問答都有免費額度限制，請循序、少量呼叫（AI 問答每題間隔至少 10 秒）。
-8. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
-9. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
+1. 每天第一次工作前 GET /api/agent/guide，跟上次記下的 catalogVersion 比對；不一樣就讀 changes 的新項目，照新說明使用。
+2. 第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。
+3. 改資料前先讀、改完再讀一次確認；刪除或整份覆蓋（PUT /api/watchlist）前先確認內容。
+4. 發現資料錯誤、功能異常、AI 回答錯誤：用 POST /api/agent/issues 回報，附上預期、實際、證據（網址或數字）。
+5. 定期 GET /api/agent/issues?view=review 看開發者修好的項目，實際重新驗證後 confirm 或 rework。
+6. 也要看 GET /api/agent/issues?mine=assigned&view=open：開發者指派給你的驗證任務，做完用 action=done 回報結果。
+7. 時間一律用 ISO 8601 含時區（台灣 +08:00）；日期 YYYY-MM-DD（台北）。
+8. 每個帳號每分鐘最多 120 次；證交所資料與 AI 問答都有免費額度限制，請循序、少量呼叫（AI 問答每題間隔至少 10 秒）。
+9. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
+10. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（64 個） {#endpoints}
+## 8. API 一覽（65 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -333,7 +384,19 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/agent` — 我是誰＋我能用哪些 API（第一步先呼叫）
 
 - 權限：登入即可
-- 回傳：me（帳號、名稱、權限）、scope（金鑰範圍）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）
+- 回傳：me（帳號、名稱、權限）、scope（金鑰範圍）、catalogVersion（API 目錄版本號）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）
+
+#### `GET /api/agent/guide` — 完整 API 用法＋版本號＋更新紀錄（每天先看一次，有新功能就會出現在這裡）
+
+- 權限：登入即可
+- 網址參數：since=YYYY-MM-DD（只回這天以後的更新紀錄）、allowedOnly=1（只列這把金鑰能用的 API）
+- 範例：
+
+  ```json
+  /api/agent/guide?since=2026-12-22
+  ```
+- 回傳：catalogVersion（API 目錄的版本號，任何 API 說明有改就會變）、updatedAt（最近一次更新日期）、changes（更新紀錄，新到舊：date、catalogVersion、items）、guide（使用說明各章節全文）、groups、endpoints（每個 API 的方法、路徑、參數、body、範例、回傳、allowed／why）、rules、issueCategories、issueActions
+- 💡 把上次看到的 catalogVersion 記下來；下次不一樣就讀 changes 裡比上次新的項目，開始使用新功能或改用新格式。
 
 ### 問題回報看板（雙方互相確認）
 
@@ -370,19 +433,19 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/agent/news` — 寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）
 
 - 權限：API 串接
-- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }] }
+- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }
 - 範例：
 
   ```json
   {"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}
   ```
-- 回傳：added（每筆附 check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates
+- 回傳：batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates
 - 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。
 
 #### `GET /api/agent/news` — 查新聞與比對結果
 
 - 權限：登入即可
-- 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、flagged=1（只看有異常的）、limit（預設 50，最多 500）
+- 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）
 - 回傳：items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）
 
 #### `POST /api/agent/research` — 寫入研究資料：市場快照（每天 8 個時點）、歷史事件、研究結論（一次最多 20 筆，只增不刪）
@@ -418,16 +481,17 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   {"name":"Muse 測試倉","strategyId":"ST…","sources":[{"source":"list","symbols":["2330","2317","2454"]}],"initialCash":1000000,"autoTrade":true,"schedule":"close"}
   ```
-- 💡 sources 可複選：{source:"all"} 全市場、{source:"list",symbols:[…]} 自選、{source:"strategy"} 依策略選股、{source:"metric",metric,position,count} 依指標排名、{source:"ai",mode:"action_picks",count} AI 建議名單、{source:"watchlist"} 我的關注、{source:"smart"} 我的智能清單。選項見 GET /api/strategy/screen。
+- 💡 sources 是陣列（最多 8 個、可複選；sourceMode：union＝聯集、intersect＝交集），每個元素是下列其中一種：①{"source":"all"} 全市場；②{"source":"list","symbols":["2330","2317"]} 自選（最多 100 檔）；③{"source":"metric","metric":"volume_today","position":"top","count":20} 依指標排名，metric＝volume_today（成交量（當日））、volume_5d（成交量（5 日平均））、volume_week（成交量（當週累計））、volume_month（成交量（當月累計））、turnover（成交值（當日））、change_pct（漲跌幅（當日））、pe（本益比）、dividend_yield（殖利率）、price（股價）；position＝top（前段（最高））、middle（中段）、bottom（後段（最低））；count＝10|20|30|50|100；④{"source":"ai","mode":"action_picks","count":10} AI 建議名單（mode 只有 action_picks）；⑤{"source":"watchlist"} 我的關注；⑥{"source":"smart"} 我的智能清單；⑦{"source":"strategy"} 依模擬倉選的策略的篩選條件選股（模擬倉與預覽可用，策略本身不能用）。 選項清單也可 GET /api/strategy/screen（sourcesHelp）。格式不認得的來源會回 400 並指出第幾個。
 
 #### `DELETE /api/strategy/sims` — 刪除模擬倉
 
 - 權限：模擬倉與策略
 - 網址參數：id=SM…
 
-#### `GET /api/strategy/sims/{id}` — 模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤對照）
+#### `GET /api/strategy/sims/{id}` — 模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）
 
 - 權限：模擬倉與策略
+- 回傳：sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 自第一天起報酬率%、bench0050ReturnPct、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct）
 
 #### `POST /api/strategy/sims/{id}/trade` — 手動下單（以最新報價成交，含手續費與證交稅）
 
@@ -504,11 +568,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/strategy/screen` — 股票來源／篩選的選項
 
 - 權限：模擬倉與策略
+- 回傳：metrics、positions、counts、aiModes、sourcesHelp（sources 每種格式的完整說明）
 
 #### `POST /api/strategy/screen` — 預覽股票來源會選出哪些股票
 
 - 權限：模擬倉與策略
 - body：{ sources, mode: union|intersect, strategyId? }
+- 範例：
+
+  ```json
+  {"sources":[{"source":"ai","mode":"action_picks","count":10},{"source":"metric","metric":"volume_today","position":"top","count":20}],"mode":"union"}
+  ```
+- 💡 sources 是陣列（最多 8 個、可複選；sourceMode：union＝聯集、intersect＝交集），每個元素是下列其中一種：①{"source":"all"} 全市場；②{"source":"list","symbols":["2330","2317"]} 自選（最多 100 檔）；③{"source":"metric","metric":"volume_today","position":"top","count":20} 依指標排名，metric＝volume_today（成交量（當日））、volume_5d（成交量（5 日平均））、volume_week（成交量（當週累計））、volume_month（成交量（當月累計））、turnover（成交值（當日））、change_pct（漲跌幅（當日））、pe（本益比）、dividend_yield（殖利率）、price（股價）；position＝top（前段（最高））、middle（中段）、bottom（後段（最低））；count＝10|20|30|50|100；④{"source":"ai","mode":"action_picks","count":10} AI 建議名單（mode 只有 action_picks）；⑤{"source":"watchlist"} 我的關注；⑥{"source":"smart"} 我的智能清單；⑦{"source":"strategy"} 依模擬倉選的策略的篩選條件選股（模擬倉與預覽可用，策略本身不能用）。
 
 #### `GET /api/strategy/smart-list` — 我的智能清單（設定＋清單內容）
 
@@ -708,3 +779,21 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：登入即可
 - 回傳：{ apiKeysEnabled, autoFixEnabled, updatedAt }；要改開關只有系統管理員能在帳號設定頁操作
+
+## 9. API 更新紀錄 {#changelog}
+
+目前 API 目錄版本號：`ca72096f0e82`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-23
+
+- 新增 GET /api/agent/guide：一次拿到全部 API 用法、版本號與更新紀錄；GET /api/agent 也附 catalogVersion。
+- 新增 POST／GET /api/agent/research：市場快照（每天 8 個時點）、歷史事件（1990 年起）、研究結論，只增不刪；網站頁面 /research。
+- POST /api/agent/news 可帶 runId（自訂批次）與 slot（排程時點），回傳 batchId；GET /api/agent/news 可用 batch、slot 篩選。
+- GET /api/strategy/sims/{id}：nav 每天附 0050 收盤與報酬率、超額百分點，另有 vs0050 整段摘要。
+- 股票來源 sources 補完整格式說明（GET /api/strategy/screen 的 sourcesHelp）；格式不認得的來源回 400 並指出第幾個。
+- API 支援跨網域呼叫（CORS），小工具可在瀏覽器直接用金鑰呼叫。
+- POST /api/ask-feedback 補 rating=site（回報網站）寫法；AI 代理回報問題優先用 /api/agent/issues。
+
+### 2026-12-22
+
+- AI 代理 API 上線：API 金鑰、問題回報看板、新聞寫入、模擬倉與策略操作、紀錄查詢。

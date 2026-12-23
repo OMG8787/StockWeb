@@ -28,6 +28,8 @@ interface NavPoint {
   equity: number;
   cash: number;
   indexClose: number | null;
+  /** 0050 同期收盤（API 附上，見 lib/strategy/benchNav.ts） */
+  bench0050Close?: number | null;
 }
 interface Detail {
   sim: Sim;
@@ -38,7 +40,7 @@ interface Detail {
 const th = "px-2 py-2 text-left text-xs font-medium text-(--text-muted) whitespace-nowrap";
 const td = "px-2 py-2 text-sm whitespace-nowrap";
 
-/** 淨值走勢（模擬倉 vs 加權指數，都換算成起點 0% 的報酬率） */
+/** 淨值走勢（模擬倉 vs 加權指數 vs 0050，都換算成起點 0% 的報酬率） */
 function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }) {
   if (nav.length < 2) return <p className="text-sm text-(--text-muted)">累積兩個交易日以上的淨值後會顯示走勢圖。</p>;
   const W = 600;
@@ -46,7 +48,9 @@ function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }
   const simR = nav.map((p) => (p.equity / initialCash - 1) * 100);
   const base = nav.find((p) => p.indexClose)?.indexClose ?? null;
   const idxR = nav.map((p) => (base && p.indexClose ? (p.indexClose / base - 1) * 100 : null));
-  const all = [...simR, ...idxR.filter((x): x is number => x != null), 0];
+  const benchBase = nav.find((p) => p.bench0050Close)?.bench0050Close ?? null;
+  const benchR = nav.map((p) => (benchBase && p.bench0050Close ? (p.bench0050Close / benchBase - 1) * 100 : null));
+  const all = [...simR, ...idxR.filter((x): x is number => x != null), ...benchR.filter((x): x is number => x != null), 0];
   const lo = Math.min(...all);
   const hi = Math.max(...all);
   const y = (v: number) => H - 10 - ((v - lo) / (hi - lo || 1)) * (H - 20);
@@ -58,6 +62,7 @@ function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }
       <svg viewBox={`0 0 ${W} ${H}`} className="h-40 w-full" preserveAspectRatio="none" role="img" aria-label="淨值走勢">
         <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--gridline)" strokeDasharray="4 4" />
         <polyline points={line(idxR)} fill="none" stroke="var(--text-muted)" strokeWidth={1.5} />
+        <polyline points={line(benchR)} fill="none" stroke="var(--text-muted)" strokeWidth={1.5} strokeDasharray="5 3" />
         <polyline points={line(simR)} fill="none" stroke="var(--accent)" strokeWidth={2.5} />
       </svg>
       <div className="flex justify-between text-xs text-(--text-muted)">
@@ -65,6 +70,7 @@ function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }
         <span>
           <span className="text-(--accent)">━ 模擬倉 {pct(simR.at(-1)!)}</span>
           {idxR.at(-1) != null && <span className="ml-3">━ 加權指數 {pct(idxR.at(-1)!)}</span>}
+          {benchR.at(-1) != null && <span className="ml-3">┅ 0050 {pct(benchR.at(-1)!)}</span>}
         </span>
         <span>{nav.at(-1)!.day}</span>
       </div>

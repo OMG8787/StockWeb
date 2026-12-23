@@ -8,7 +8,7 @@ import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { INDICATOR_TYPE_MAP, normalizeParams } from "./indicatorCatalog";
 import { normalizeStrategyConfig, type SimPosition, type StrategyConfig, type UserIndicator } from "./engine";
 import { normalizeAlarms, type AlarmSetting } from "./alertFormat";
-import { describeSources, normalizeSources, type SourceMode, type StockSource } from "./screenConfig";
+import { describeSources, normalizeSources, sourcesFormatError, type SourceMode, type StockSource } from "./screenConfig";
 
 /**
  * 參考指標、策略庫、模擬倉的儲存（Google 試算表 Indicators／Strategies／Sims／SimTrades／SimNav，
@@ -325,6 +325,8 @@ export async function saveSim(
   if (!name) throw new StrategyError("請填寫模擬倉名稱");
   const strategyId = String(input.strategyId ?? "");
   if (strategyId && !strategies.some((s) => s.ID === strategyId)) throw new StrategyError("找不到選擇的策略");
+  const fmt = sourcesFormatError(input.sources, { allowStrategy: true });
+  if (fmt) throw new StrategyError(fmt);
   const sources = normalizeSources(input.sources, { allowStrategy: true });
   const sourceMode: SourceMode = input.sourceMode === "intersect" ? "intersect" : "union";
   // 自選清單補上股票名稱（存進 Symbols 欄，舊畫面與交易紀錄用）
