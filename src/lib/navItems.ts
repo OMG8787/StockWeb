@@ -48,7 +48,15 @@ export const NAV_ITEMS: NavItem[] = [
       { href: "/indicators", label: "📐 參考指標", desc: "建立可調參數的判斷條件" },
     ],
   },
-  { href: "/news", label: "重大新聞" },
+  {
+    href: "/news",
+    label: "重大新聞",
+    alsoActive: ["/research"],
+    children: [
+      { href: "/news", label: "📰 重大新聞", desc: "系統自動抓的新聞與 AI 代理寫入的新聞" },
+      { href: "/research", label: "🔬 研究資料", desc: "AI 代理每天 8 次的市場快照、歷史事件與研究結論" },
+    ],
+  },
   { href: "/search", label: "搜尋 / 篩選" },
 ];
 

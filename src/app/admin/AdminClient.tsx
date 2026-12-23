@@ -6,6 +6,7 @@ import { useProfile } from "@/lib/auth/useProfile";
 import { btnGhost, btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import FeedbackPanel from "./FeedbackPanel";
 import AiOrderPanel from "./AiOrderPanel";
+import CommLogPanel from "./CommLogPanel";
 
 interface UserView {
   userId: string;
@@ -59,7 +60,7 @@ interface Overview {
   onlineMinutes: number;
 }
 
-type Tab = "users" | "sessions" | "log" | "feedback" | "ai-order";
+type Tab = "users" | "sessions" | "log" | "feedback" | "ai-order" | "comm";
 const REFRESH_MS = 60_000;
 
 const th = "px-2 py-2 text-left text-xs font-medium text-(--text-muted) whitespace-nowrap";
@@ -152,6 +153,7 @@ export default function AdminClient() {
             ["log", "🕒 登入紀錄"],
             ["feedback", "💬 使用者回饋"],
             ["ai-order", "🤖 AI 排序"],
+            ["comm", "🗂 溝通紀錄"],
           ] as Array<[Tab, string]>
         ).map(([id, label]) => (
           <button
@@ -178,6 +180,7 @@ export default function AdminClient() {
 
       {tab === "feedback" && <FeedbackPanel />}
       {tab === "ai-order" && <AiOrderPanel />}
+      {tab === "comm" && <CommLogPanel />}
 
       {data && tab === "users" && (
         <>

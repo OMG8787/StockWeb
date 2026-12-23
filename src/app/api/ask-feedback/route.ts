@@ -1,3 +1,4 @@
+import { withCommLog } from "@/lib/archive/commLog";
 import { NextRequest, NextResponse } from "next/server";
 import { recordModelEvent } from "@/lib/ai/modelStats";
 import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
@@ -37,7 +38,7 @@ function clip(v: unknown, max: number): string {
   return typeof v === "string" ? v.slice(0, max) : "";
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   let raw: string;
   try {
     raw = await req.text();
@@ -93,7 +94,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, stored: true });
 }
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   // 沒有登入 session＝通過 proxy 的服務金鑰（本機腳本）；有 session 就必須是管理員
   const session = sessionFrom(req);
   if (session && !isAdmin(session.perms)) {
@@ -117,7 +118,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const session = sessionFrom(req);
   if (session && !isAdmin(session.perms)) {
     return NextResponse.json({ error: "只有管理員能更新回饋狀態" }, { status: 403 });
@@ -133,3 +134,8 @@ export async function PATCH(req: NextRequest) {
     return authErrorResponse(err);
   }
 }
+
+// 代理與開發者的溝通紀錄（lib/archive/commLog.ts）
+export const GET = withCommLog(handleGET);
+export const POST = withCommLog(handlePOST);
+export const PATCH = withCommLog(handlePATCH);

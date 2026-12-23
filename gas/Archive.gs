@@ -29,6 +29,8 @@ const ARCHIVE_REPLAY_MAX_CHARS = 90000;
 const ARCHIVE_TABLES = {
     // 每次 API 金鑰呼叫（時間、金鑰末 4 碼、帳號、方法、路徑、查詢摘要、IP、UA）
     ApiLog: { dedupe: true, cols: ['Uid', 'Day', 'At', 'KeyLast4', 'Account', 'UserId', 'Method', 'Path', 'Query', 'Ip', 'Ua'] },
+    // 代理與開發者的往來（請求與回應內容）
+    CommLog: { dedupe: true, cols: ['Uid', 'Day', 'At', 'Actor', 'Account', 'Name', 'Method', 'Path', 'Query', 'Status', 'Request', 'Response'] },
     // 每一版更新（commit、標題、說明、來源 auto-fix／手動、相關回報 ID、測試結果）
     VersionLog: { dedupe: true, cols: ['Uid', 'Day', 'At', 'Commit', 'Title', 'Body', 'Source', 'IssueIds', 'TestResult', 'Author'] },
     // Feedback 表的每日快照（含 AI 代理回報）

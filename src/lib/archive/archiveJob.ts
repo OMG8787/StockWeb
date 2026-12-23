@@ -5,6 +5,7 @@ import { listFeedback } from "@/lib/feedbackStore";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { readSimArchive } from "@/lib/simPortfolio/archive";
 import { readApiLogDay } from "./apiLog";
+import { readCommDay } from "./commLog";
 import { archiveAppend, archiveConfigured, type ArchiveRow } from "./gasClient";
 import { ARCHIVE_DONE_PREFIX, DISCREPANCY_PREFIX, USAGE_LIST_KEY, shiftDay } from "./keys";
 import { readRedisUsage } from "./usage";
@@ -27,10 +28,14 @@ const tryRead = async <T>(fn: () => Promise<T>, fallback: T): Promise<T> => {
 const taipeiDay = (iso: string) => (iso ? new Date(new Date(iso).getTime() + 8 * 3_600_000).toISOString().slice(0, 10) : "");
 
 export async function buildDayRows(day: string): Promise<Record<string, ArchiveRow[]>> {
-  const rows: Record<string, ArchiveRow[]> = { ApiLog: [], DataDiscrepancy: [], FeedbackArchive: [], HistoryArchive: [] };
+  const rows: Record<string, ArchiveRow[]> = { ApiLog: [], CommLog: [], DataDiscrepancy: [], FeedbackArchive: [], HistoryArchive: [] };
 
   (await tryRead(() => readApiLogDay(day), [])).forEach((e, i) =>
     rows.ApiLog.push({ Uid: `${day}-${i}`, Day: e.day, At: e.at, KeyLast4: e.keyLast4, Account: e.account, UserId: e.userId, Method: e.method, Path: e.path, Query: e.query, Ip: e.ip, Ua: e.ua }),
+  );
+
+  (await tryRead(() => readCommDay(day), [])).forEach((e, i) =>
+    rows.CommLog.push({ Uid: `${day}-${i}`, Day: day, At: e.at, Actor: e.actor, Account: e.account, Name: e.name, Method: e.method, Path: e.path, Query: e.query, Status: String(e.status), Request: e.request, Response: e.response }),
   );
 
   const disc = redis ? await tryRead(() => redis!.lrange<unknown>(`${DISCREPANCY_PREFIX}${day}`, 0, -1), []) : [];

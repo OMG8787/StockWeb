@@ -31,7 +31,7 @@ export interface ApiEndpointDoc {
 export const API_GROUPS = [
   "開始與身分",
   "問題回報看板（雙方互相確認）",
-  "新聞寫入與比對",
+  "新聞與研究資料寫入",
   "模擬倉與策略（網頁「模擬倉」選單的所有操作）",
   "行情與個股",
   "推薦、建議與成績",
@@ -81,6 +81,17 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
     query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
     returns: "items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）",
+  },
+  {
+    group: G[2], method: "POST", path: "/api/agent/research", title: "寫入研究資料：市場快照（每天 8 個時點）、歷史事件、研究結論（一次最多 20 筆，只增不刪）",
+    body: "{ items: [{ kind: snapshot|event|finding, date: YYYY-MM-DD, slot?（snapshot 必填：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00）, title, summary（3000 字內）, regions?: [TW|US|HK|JP|CN|KR|EU|global], category?, impact?: positive|negative|neutral|mixed, importance: 1～5, assets?: [\"TAIEX\",\"WTI\",\"USDTWD\"…], data?: { 數字資料，8000 字內 }, url?, source?, method?（finding 必填）, periodFrom?, periodTo? }] }",
+    example: '{"items":[{"kind":"snapshot","date":"2026-12-23","slot":"15:00","title":"台股收盤快照","summary":"加權重挫 3.61%…","regions":["TW","JP","HK"],"importance":4,"assets":["TAIEX","N225","HSI","WTI","USDTWD"],"data":{"indices":{"TAIEX":{"price":37271.13,"changePct":-3.61}},"commodities":{"WTI":{"price":70.1,"changePct":-1.2}},"fx":{"USDTWD":32.5}}}]}',
+    returns: "added（id、kind、date、title）、duplicates（同一筆重送：snapshot＝同日同時點同帳號；其餘＝同日同標題）",
+  },
+  {
+    group: G[2], method: "GET", path: "/api/agent/research", title: "查研究資料",
+    query: "kind=snapshot|event|finding（必填）、from、to（YYYY-MM-DD；預設歷史事件全部、其餘最近 31 天）、region、slot、q（關鍵字）、limit（預設 100，最多 1000）",
+    returns: "items（新到舊）",
   },
 
   // ───────── 模擬倉與策略 ─────────
@@ -188,11 +199,11 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   // ───────── 紀錄與版本（只能讀，沒有任何刪除紀錄的 API） ─────────
   {
-    group: G[8], method: "GET", path: "/api/agent/logs", title: "查詢紀錄（API 使用、版本更新、回饋、歷史數據摘要、資料差異、資料庫用量）",
-    query: "kind=api|versions|feedback|history|discrepancy|usage（必填）、from、to（YYYY-MM-DD，預設最近 7 天）、limit（預設 100，最多 1000）",
+    group: G[8], method: "GET", path: "/api/agent/logs", title: "查詢紀錄（版本更新、回饋、歷史數據摘要、資料差異、資料庫用量）",
+    query: "kind=versions|feedback|history|discrepancy|usage（必填）、from、to（YYYY-MM-DD，預設最近 7 天）、limit（預設 100，最多 1000）",
     example: "/api/agent/logs?kind=versions&limit=20",
-    returns: "items（新到舊）、source（redis／archive／db）；api 與 feedback 一般帳號只看自己的，管理員看全部；usage 只有管理員",
-    note: "紀錄只增不刪：API 使用紀錄每天歸檔進紀錄庫（試算表）永久保存；每一版更新都有版本紀錄（commit、說明、來源 auto-fix／手動、測試結果）。",
+    returns: "items（新到舊）、source（redis／archive／db）；feedback 一般帳號只看自己的，管理員看全部；usage 只有管理員",
+    note: "每一版更新都有版本紀錄（commit、說明、來源 auto-fix／手動、測試結果）；紀錄只增不刪。",
   },
   {
     group: G[8], method: "GET", path: "/api/agent/system", title: "系統開關狀態（API 是否開放、自動修改發布是否開啟）",

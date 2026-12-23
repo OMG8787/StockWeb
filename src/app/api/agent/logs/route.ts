@@ -13,8 +13,10 @@ export async function GET(req: NextRequest) {
   const s = sessionFrom(req);
   const p = req.nextUrl.searchParams;
   const kind = p.get("kind") ?? "";
-  if (!(LOG_KINDS as readonly string[]).includes(kind)) {
-    return NextResponse.json({ error: `kind 必須是：${LOG_KINDS.join("、")}` }, { status: 400 });
+  // API 金鑰（AI 代理）看不到 API 使用紀錄這一類，也不在錯誤訊息裡列出（使用者 2026-12-23：紀錄不對代理公開）
+  const kinds = req.headers.get("x-sw-api-scope") ? LOG_KINDS.filter((k) => k !== "api") : LOG_KINDS;
+  if (!(kinds as readonly string[]).includes(kind)) {
+    return NextResponse.json({ error: `kind 必須是：${kinds.join("、")}` }, { status: 400 });
   }
   const from = p.get("from") ?? undefined;
   const to = p.get("to") ?? undefined;

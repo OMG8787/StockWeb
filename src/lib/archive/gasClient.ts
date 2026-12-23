@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
  * 再 GET 轉址網址取結果；結果遺失就用同一個 reqId 重送（Archive.gs 會回上次的結果、不重複寫入；有 Uid 的表也會去重）。
  */
 
-export const ARCHIVE_TABLE_NAMES = ["ApiLog", "VersionLog", "FeedbackArchive", "HistoryArchive", "DataDiscrepancy", "DbUsage"] as const;
+export const ARCHIVE_TABLE_NAMES = ["ApiLog", "CommLog", "VersionLog", "FeedbackArchive", "HistoryArchive", "DataDiscrepancy", "DbUsage"] as const;
 export type ArchiveTable = (typeof ARCHIVE_TABLE_NAMES)[number];
 
 export type ArchiveRow = Record<string, string | number | boolean | null | undefined | Record<string, unknown> | unknown[]>;

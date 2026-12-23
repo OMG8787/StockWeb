@@ -1,3 +1,4 @@
+import { withCommLog } from "@/lib/archive/commLog";
 import { withFreshLiveData } from "@/lib/data/livePollContext";
 import { NextRequest, NextResponse } from "next/server";
 import { answerQuestion, type HoldingInput } from "@/lib/ai/ask";
@@ -62,7 +63,7 @@ function parseHistory(raw: unknown): ChatTurn[] {
   return turns;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   // `unknown` rather than a declared shape: this is unvalidated request
   // input, and typing it as strings up front invites trusting it as such.
   let body: { question?: unknown; symbol?: unknown; history?: unknown; holdings?: unknown };
@@ -103,3 +104,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "AI 問答暫時無法使用，請稍後再試" }, { status: 503 });
   }
 }
+
+// 代理與開發者的溝通紀錄（lib/archive/commLog.ts）
+export const POST = withCommLog(handlePOST);

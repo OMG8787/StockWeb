@@ -1,3 +1,4 @@
+import { withCommLog } from "@/lib/archive/commLog";
 import { after } from "next/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { maybeDispatchAutoFix } from "@/lib/autoFix/dispatch";
@@ -26,7 +27,7 @@ import {
  */
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const s = sessionFrom(req);
   const b = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const category = clip(b.category, 20);
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const s = sessionFrom(req);
   const p = req.nextUrl.searchParams;
   const view = p.get("view") ?? "all";
@@ -89,7 +90,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const s = sessionFrom(req);
   if (!s) return NextResponse.json({ error: "本機腳本請用 scripts/resolve-feedback.py 標處理狀態" }, { status: 400 });
   const b = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -109,3 +110,8 @@ export async function PATCH(req: NextRequest) {
     return authErrorResponse(err);
   }
 }
+
+// 代理與開發者的溝通紀錄（lib/archive/commLog.ts）
+export const GET = withCommLog(handleGET);
+export const POST = withCommLog(handlePOST);
+export const PATCH = withCommLog(handlePATCH);

@@ -1,3 +1,4 @@
+import { withCommLog } from "@/lib/archive/commLog";
 import { NextResponse, type NextRequest } from "next/server";
 import { NEWS_SENTIMENTS, type NewsSentiment } from "@/lib/agentApi/newsCheck";
 import { NEWS_CHANNELS, NEWS_MAX_PER_POST, NewsInputError, addNews, listNews, parseNewsInput, type NewsChannel } from "@/lib/agentApi/newsStore";
@@ -13,7 +14,7 @@ import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
  */
 export const maxDuration = 60;
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const s = sessionFrom(req);
   if (!s) return NextResponse.json({ error: "未登入" }, { status: 401 });
   if (!canUseApi(s.perms)) return NextResponse.json({ error: "🔐 寫入新聞需要「API 串接」權限" }, { status: 403 });
@@ -58,3 +59,6 @@ export async function GET(req: NextRequest) {
     return authErrorResponse(err);
   }
 }
+
+// 代理與開發者的溝通紀錄（lib/archive/commLog.ts）
+export const POST = withCommLog(handlePOST);

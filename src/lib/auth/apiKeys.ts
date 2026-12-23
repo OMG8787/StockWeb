@@ -26,7 +26,7 @@ export const API_KEY_CACHE_SEC = 60;
 export const API_RATE_PER_MIN = 120;
 
 /** 用金鑰永遠不能呼叫的路徑（要本人登入網站操作） */
-export const KEY_BLOCKED_PREFIXES = ["/admin", "/api/admin", "/api/auth/"];
+export const KEY_BLOCKED_PREFIXES = ["/admin", "/api/admin", "/api/auth/", "/api/ops"];
 
 export function isApiKeyBlocked(pathname: string): boolean {
   return KEY_BLOCKED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : p + "/"));

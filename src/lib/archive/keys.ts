@@ -1,6 +1,9 @@
 /** 紀錄庫相關的 Redis 鍵與保留天數（唯一來源）。 */
 export const APILOG_PREFIX = "apilog:v1:";
 export const APILOG_KEEP_DAYS = 14;
+/** AI 代理（Muse）與開發者（Claude）之間的溝通紀錄（不對代理公開，見 commLog.ts）。Redis 保留天數；每日歸檔進紀錄庫永久保存。 */
+export const COMMLOG_PREFIX = "commlog:v1:";
+export const COMMLOG_KEEP_DAYS = 60;
 export const DISCREPANCY_PREFIX = "data:discrepancy:v1:";
 export const VERSION_LIST_KEY = "versionlog:v1";
 export const USAGE_LIST_KEY = "dbusage:v1";

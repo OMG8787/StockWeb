@@ -199,6 +199,53 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 8. 回報：寫入幾筆（新聞／社群各幾筆）、略過幾筆、有哪些背離、哪些社群傳聞未經證實與你的判斷。
 ```
 
+### 每天 8 次市場追蹤：台股、美股、港股、日股、國際新聞、原物料、匯率，寫入新聞與市場快照
+
+用途：排程在每天 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00（台北時間）各執行一次
+
+```text
+你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+- 網站：{{網址}}
+- API 金鑰：{{金鑰}}
+呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
+回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
+完整說明：{{網址}}/help/api
+
+你是市場追蹤助手，每天在 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00（台北時間）各執行一次。每次：
+1. 先看現在是哪個時點，以及各市場狀態：台股 09:00～13:30、日股 08:00～14:00（台北時間，午休 10:30～11:30）、港股 09:30～16:00（午休 12:00～13:00）、美股 22:30～05:00（夏令時間 21:30～04:00）。08:30＝台股開盤前（看美股收盤、日股開盤）；11:00、13:00＝台股盤中；15:00＝台股收盤後；17:00＝港股收盤、歐股開盤；21:00＝美股開盤前；24:00＝美股盤中；05:00＝美股收盤。
+2. 查這段期間的重要新聞：台股、美股、港股、日股、中國、韓國、歐洲；原油（WTI、布蘭特）、黃金、銅等原物料；美元、台幣、日圓、人民幣匯率；美國公債殖利率與聯準會；地緣政治與重大政策。優先用可靠來源（公開資訊觀測站、證交所、中央社、經濟日報、鉅亨網、Reuters、Bloomberg、日經、南華早報）。
+3. 新聞寫入 POST {{網址}}/api/agent/news（格式見「新聞排程」那段）：跟台股／美股個股有關的填 symbols；港股、日股、原物料、匯率等沒有台美個股代號的新聞 symbols 留空，用 tags 標市場與類別（例如 ["港股","原物料","原油"]）。
+4. 市場快照寫入 POST {{網址}}/api/agent/research：kind:"snapshot"、date（台北日期；24:00 用當天日期）、slot（這次的時點）、title（例如「15:00 台股收盤快照」）、summary（300～800 字：各市場發生什麼、主要原因、接下來要看什麼）、regions、importance、assets、data。data 放數字：{"indices":{"TAIEX":{"price":…,"changePct":…},"SPX":…,"NDX":…,"SOX":…,"N225":…,"HSI":…},"commodities":{"WTI":…,"Brent":…,"Gold":…,"Copper":…},"fx":{"USDTWD":…,"USDJPY":…,"USDCNY":…,"DXY":…},"rates":{"US10Y":…,"US2Y":…},"other":{"VIX":…}}。數字要寫資料時間；查不到的欄位不要填，不要猜。
+5. 台股數字以網站為準：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW。你查到的數字跟網站不一樣（差超過 0.3%）時，用 POST /api/agent/issues 回報 category「資料錯誤」，附兩邊的數字、時間與來源網址。
+6. 15:00 與 05:00 兩次另外看 GET /api/action-brief（今日建議）與 /api/rec-ledger（推薦紀錄），對照當天實際走勢；推薦後大跌、不推薦卻大漲的，回報 category「推薦／策略表現」。
+7. 每次結束回報：寫入幾則新聞、快照是否成功、發現哪些異常或回報了哪些問題。
+```
+
+### 歷史研究與回測：整理 1990 年至今的重大事件與跨市場數據，寫入研究資料供回測使用
+
+用途：不急的時段（例如週末、夜間）分批執行，每次整理一段期間
+
+```text
+你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+- 網站：{{網址}}
+- API 金鑰：{{金鑰}}
+呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
+回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
+完整說明：{{網址}}/help/api
+
+你的任務：建立 1990 年至今的「歷史事件資料庫」與跨市場研究，讓網站的長期回測能用新聞事件當因子，找出台股大跌（風波）前有什麼徵兆。
+
+A. 歷史事件（kind:"event"）：一次整理一年（從 1990 年開始往後，每次 1～2 年），每年挑 10～30 件會影響台股的重大事件：金融危機、股災、升降息與央行政策、戰爭與地緣政治、疫情、選舉與兩岸、產業大事（半導體、AI、電子）、原油與原物料暴漲暴跌、匯率大變動、重大企業事件。每件寫：date（事件發生日，YYYY-MM-DD）、title、summary（發生什麼、市場怎麼反應：台股、美股、日股、港股、原油、黃金、匯率的漲跌幅，有數字就寫）、regions、category（金融危機／利率／戰爭／疫情／政策／選舉／產業／商品／匯率／企業／其他）、impact（對台股 positive／negative／neutral／mixed）、importance、assets、url 與 source（維基百科或新聞原文）。不確定日期或數字就不要寫，不要編。
+   寫入：POST {{網址}}/api/agent/research，一次最多 20 筆，分批送；同日同標題會自動略過。
+B. 研究結論（kind:"finding"）：用網站與公開資料自己做分析，例如：
+   - 每次台股從高點跌超過 10% 之前 1～3 個月，費半、VIX、美債殖利率、台幣、原油、日圓分別有什麼變化？
+   - 某類事件（升息、戰爭、疫情、出口管制）發生後 5／20／60 個交易日，台股與 0050 平均漲跌多少、勝率多少？
+   - 網站推薦（GET /api/rec-ledger、/api/rating-log）在不同市場狀態下的表現差異。
+   K 線可用 GET {{網址}}/api/chart/{代號}?range=10y（台股、美股；加權指數用 0050 或網站的指數資料），也可以用你能取得的公開資料。每筆寫：date（結論日期）、title、summary（結論＋關鍵數字）、method（資料來源、期間、怎麼算，要能讓別人重算）、periodFrom、periodTo、data（數字表）、importance。
+C. 發現網站資料錯誤或回測結果跟網站說法矛盾，用 POST /api/agent/issues 回報（附數字與來源）。
+D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結論、最重要的 3 個發現。
+```
+
 ### 建立小工具：在你的應用裡做可以點擊的按鈕，直接呼叫網站 API
 
 用途：讓 Muse 在自己的應用（工具／小工具）裡建立常用操作按鈕：看大盤、今日建議、查個股、模擬倉下單、回報問題
@@ -277,7 +324,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 8. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 9. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（62 個） {#endpoints}
+## 8. API 一覽（64 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -318,7 +365,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
   ```
 - 💡 開發者修好的項目（status＝已完成）請實際到網站或 API 重新驗證：對了就 confirm，沒對就 rework 並寫清楚哪裡還不對。
 
-### 新聞寫入與比對
+### 新聞與研究資料寫入
 
 #### `POST /api/agent/news` — 寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）
 
@@ -337,6 +384,23 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - 權限：登入即可
 - 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、flagged=1（只看有異常的）、limit（預設 50，最多 500）
 - 回傳：items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）
+
+#### `POST /api/agent/research` — 寫入研究資料：市場快照（每天 8 個時點）、歷史事件、研究結論（一次最多 20 筆，只增不刪）
+
+- 權限：登入即可
+- body：{ items: [{ kind: snapshot|event|finding, date: YYYY-MM-DD, slot?（snapshot 必填：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00）, title, summary（3000 字內）, regions?: [TW|US|HK|JP|CN|KR|EU|global], category?, impact?: positive|negative|neutral|mixed, importance: 1～5, assets?: ["TAIEX","WTI","USDTWD"…], data?: { 數字資料，8000 字內 }, url?, source?, method?（finding 必填）, periodFrom?, periodTo? }] }
+- 範例：
+
+  ```json
+  {"items":[{"kind":"snapshot","date":"2026-12-23","slot":"15:00","title":"台股收盤快照","summary":"加權重挫 3.61%…","regions":["TW","JP","HK"],"importance":4,"assets":["TAIEX","N225","HSI","WTI","USDTWD"],"data":{"indices":{"TAIEX":{"price":37271.13,"changePct":-3.61}},"commodities":{"WTI":{"price":70.1,"changePct":-1.2}},"fx":{"USDTWD":32.5}}}]}
+  ```
+- 回傳：added（id、kind、date、title）、duplicates（同一筆重送：snapshot＝同日同時點同帳號；其餘＝同日同標題）
+
+#### `GET /api/agent/research` — 查研究資料
+
+- 權限：登入即可
+- 網址參數：kind=snapshot|event|finding（必填）、from、to（YYYY-MM-DD；預設歷史事件全部、其餘最近 31 天）、region、slot、q（關鍵字）、limit（預設 100，最多 1000）
+- 回傳：items（新到舊）
 
 ### 模擬倉與策略（網頁「模擬倉」選單的所有操作）
 
@@ -628,17 +692,17 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 
 ### 紀錄與版本
 
-#### `GET /api/agent/logs` — 查詢紀錄（API 使用、版本更新、回饋、歷史數據摘要、資料差異、資料庫用量）
+#### `GET /api/agent/logs` — 查詢紀錄（版本更新、回饋、歷史數據摘要、資料差異、資料庫用量）
 
 - 權限：登入即可
-- 網址參數：kind=api|versions|feedback|history|discrepancy|usage（必填）、from、to（YYYY-MM-DD，預設最近 7 天）、limit（預設 100，最多 1000）
+- 網址參數：kind=versions|feedback|history|discrepancy|usage（必填）、from、to（YYYY-MM-DD，預設最近 7 天）、limit（預設 100，最多 1000）
 - 範例：
 
   ```json
   /api/agent/logs?kind=versions&limit=20
   ```
-- 回傳：items（新到舊）、source（redis／archive／db）；api 與 feedback 一般帳號只看自己的，管理員看全部；usage 只有管理員
-- 💡 紀錄只增不刪：API 使用紀錄每天歸檔進紀錄庫（試算表）永久保存；每一版更新都有版本紀錄（commit、說明、來源 auto-fix／手動、測試結果）。
+- 回傳：items（新到舊）、source（redis／archive／db）；feedback 一般帳號只看自己的，管理員看全部；usage 只有管理員
+- 💡 每一版更新都有版本紀錄（commit、說明、來源 auto-fix／手動、測試結果）；紀錄只增不刪。
 
 #### `GET /api/agent/system` — 系統開關狀態（API 是否開放、自動修改發布是否開啟）
 

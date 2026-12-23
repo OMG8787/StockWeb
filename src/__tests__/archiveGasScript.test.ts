@@ -69,8 +69,8 @@ describe("gas/Archive.gs 紀錄庫", () => {
   let env: ReturnType<typeof load>;
   beforeEach(() => { env = load(); });
 
-  it("setup 建六張表、產生祕密、建立每日備份觸發器（重跑不重複）", () => {
-    expect(env.sheets.map((s) => s.name).sort()).toEqual(["ApiLog", "DataDiscrepancy", "DbUsage", "FeedbackArchive", "HistoryArchive", "VersionLog"]);
+  it("setup 建七張表、產生祕密、建立每日備份觸發器（重跑不重複）", () => {
+    expect(env.sheets.map((s) => s.name).sort()).toEqual(["ApiLog", "CommLog", "DataDiscrepancy", "DbUsage", "FeedbackArchive", "HistoryArchive", "VersionLog"]);
     expect(env.secret.length).toBeGreaterThan(40);
     expect(env.triggers).toEqual(["dailyBackup"]);
     env.g.setup();
@@ -124,7 +124,7 @@ describe("gas/Archive.gs 紀錄庫", () => {
   it("status 回儲存格用量與百分比；backup 複製整份並記下最後備份，daily 觸發 20 小時內不重複", () => {
     const st = env.call({ op: "status" }).data;
     expect(st.limit).toBe(10_000_000);
-    expect(st.usedCells).toBe(6 * 1000 * st.sheets[0].maxCols - 0 || st.usedCells);
+    expect(st.usedCells).toBe(7 * 1000 * st.sheets[0].maxCols - 0 || st.usedCells);
     expect(st.percent).toBeGreaterThan(0);
     expect(st.lastBackup).toBeNull();
     const b = env.call({ op: "backup" }).data;
