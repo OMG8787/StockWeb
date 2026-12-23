@@ -23,11 +23,11 @@ jobs:
     steps:
       - name: 呼叫歸檔
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.SERVICE_API_KEY }}
           DAYS: ${{ github.event.inputs.days }}
         run: |
           set -u
-          if [ -z "${CRON_SECRET:-}" ]; then echo "::error::沒有 CRON_SECRET（步驟見 docs/自動修改發布設定.md）"; exit 1; fi
+          if [ -z "${CRON_SECRET:-}" ]; then echo "::error::GitHub secrets 沒有 SERVICE_API_KEY（或 CRON_SECRET），步驟見 docs/自動修改發布設定.md"; exit 1; fi
           url="https://stock-web-rho.vercel.app/api/cron/archive"
           [ -n "${DAYS:-}" ] && url="$url?days=$DAYS"
           body=$(mktemp)

@@ -20,12 +20,12 @@ jobs:
           fetch-depth: 0
       - name: 寫入版本紀錄
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.SERVICE_API_KEY }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
           set -u
-          if [ -z "${CRON_SECRET:-}" ]; then echo "::warning::沒有 CRON_SECRET，略過版本紀錄"; exit 0; fi
+          if [ -z "${CRON_SECRET:-}" ]; then echo "::warning::GitHub secrets 沒有 SERVICE_API_KEY（或 CRON_SECRET），略過版本紀錄"; exit 0; fi
           range="$AFTER"
           if [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             commits=$(git rev-list --reverse "$BEFORE..$AFTER")

@@ -1,3 +1,4 @@
+import { requireWriteCron } from "@/lib/auth/cronAuth";
 import { NextResponse, type NextRequest } from "next/server";
 import { runArchive, archiveUsage } from "@/lib/archive/archiveJob";
 import { archiveStatus } from "@/lib/archive/gasClient";
@@ -8,13 +9,12 @@ export const maxDuration = 120;
 /**
  * 每日歸檔（GitHub Actions .github/workflows/archive.yml 每天台北 01:30 呼叫；Vercel Hobby 的 cron 已用滿兩個）。
  * 把昨天與前天的 API 紀錄、資料差異、回饋、歷史數據摘要寫進紀錄庫，並記錄當天資料庫用量。
- * 一定要設定 CRON_SECRET 並帶 Authorization: Bearer（沒設定就拒絕，因為這支會寫入紀錄庫）。
+ * 要帶 Authorization: Bearer <CRON_SECRET 或 SERVICE_API_KEY>（lib/auth/cronAuth.ts；這支會寫入紀錄庫）。
  * ?days=YYYY-MM-DD,YYYY-MM-DD 可手動指定補歸檔的日子（重跑安全：紀錄庫依 Uid 去重）。
  */
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return NextResponse.json({ error: "伺服器沒有設定 CRON_SECRET" }, { status: 503 });
-  if (req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const denied = requireWriteCron(req);
+  if (denied) return denied;
   const daysParam = req.nextUrl.searchParams.get("days");
   const days = daysParam ? daysParam.split(",").map((d) => d.trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 14) : undefined;
   try {

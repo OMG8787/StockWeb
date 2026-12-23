@@ -53,6 +53,9 @@ function fakeArchive() {
   return tables;
 }
 
+const CS = "cron-secret-at-least-24-chars-long";
+const SVC = "service-key-at-least-24-chars-long";
+
 describe("紀錄庫伺服器端", () => {
   beforeEach(async () => {
     setStoreForTests(new MemoryStore());
@@ -88,14 +91,19 @@ describe("紀錄庫伺服器端", () => {
     expect(tables.VersionLog).toHaveLength(1);
   });
 
-  it("/api/cron/version-log 要 CRON_SECRET；沒設定就拒絕", async () => {
+  it("/api/cron/version-log 要 CRON_SECRET 或服務金鑰；都沒設定就拒絕", async () => {
     const body = { commit: "1234567", title: "手動更新" };
+    vi.stubEnv("CRON_SECRET", "");
+    vi.stubEnv("SERVICE_API_KEY", "");
     expect((await versionRoute.POST(req("/api/cron/version-log", { method: "POST", body }))).status).toBe(503);
-    vi.stubEnv("CRON_SECRET", "cs");
+    vi.stubEnv("SERVICE_API_KEY", SVC);
+    const viaKey = await versionRoute.POST(req("/api/cron/version-log", { method: "POST", headers: { authorization: `Bearer ${SVC}` }, body: { commit: "7654321", title: "服務金鑰" } }));
+    expect(viaKey.status).toBe(200);
+    vi.stubEnv("CRON_SECRET", CS);
     expect((await versionRoute.POST(req("/api/cron/version-log", { method: "POST", body }))).status).toBe(401);
-    const ok = await versionRoute.POST(req("/api/cron/version-log", { method: "POST", headers: { authorization: "Bearer cs" }, body }));
+    const ok = await versionRoute.POST(req("/api/cron/version-log", { method: "POST", headers: { authorization: `Bearer ${CS}` }, body }));
     expect(ok.status).toBe(200);
-    expect((await versionRoute.POST(req("/api/cron/version-log", { method: "POST", headers: { authorization: "Bearer cs" }, body: { commit: "no" } }))).status).toBe(400);
+    expect((await versionRoute.POST(req("/api/cron/version-log", { method: "POST", headers: { authorization: `Bearer ${CS}` }, body: { commit: "no" } }))).status).toBe(400);
   });
 
   it("/api/agent/logs：參數檢查；一般帳號只看自己的 API 紀錄，管理員與服務金鑰看全部；用量只有管理員", async () => {
@@ -136,11 +144,13 @@ describe("紀錄庫伺服器端", () => {
     expect(again.results[0].counts.ApiLog).toEqual({ added: 0, skipped: 1 });
   });
 
-  it("/api/cron/archive 要 CRON_SECRET；未設定紀錄庫回說明", async () => {
-    expect((await archiveRoute.GET(req("/api/cron/archive"))).status).toBe(503);
+  it("/api/cron/archive 要 CRON_SECRET 或服務金鑰；太短的不算；未設定紀錄庫回說明", async () => {
     vi.stubEnv("CRON_SECRET", "cs");
+    vi.stubEnv("SERVICE_API_KEY", "");
+    expect((await archiveRoute.GET(req("/api/cron/archive", { headers: { authorization: "Bearer cs" } }))).status).toBe(503);
+    vi.stubEnv("SERVICE_API_KEY", SVC);
     expect((await archiveRoute.GET(req("/api/cron/archive"))).status).toBe(401);
-    const ok = await archiveRoute.GET(req("/api/cron/archive", { headers: { authorization: "Bearer cs" } }));
+    const ok = await archiveRoute.GET(req("/api/cron/archive", { headers: { authorization: `Bearer ${SVC}` } }));
     expect(await ok.json()).toMatchObject({ ok: true, configured: false });
   });
 

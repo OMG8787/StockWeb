@@ -121,7 +121,7 @@ jobs:
       - name: 為這次推送的每個 commit 寫版本紀錄
         if: always()
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.SERVICE_API_KEY }}
           ISSUE_IDS: ${{ needs.check.outputs.issue_ids }}
           BEFORE: ${{ steps.before.outputs.sha }}
         run: |
