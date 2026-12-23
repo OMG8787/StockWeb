@@ -13,7 +13,7 @@ import { encodeSession } from "@/lib/auth/sessionCookie";
 import { getSystemSettings } from "@/lib/systemSettings";
 import { redis } from "@/lib/data/kv";
 import { buildApiLogEntry, recordApiCall } from "@/lib/archive/apiLog";
-import { API_CORS_HEADERS, isApiPreflight, withApiCors } from "@/lib/auth/apiCors";
+import { API_CORS_HEADERS, hasApiKeyHeader, isApiPreflight, withApiCors } from "@/lib/auth/apiCors";
 
 const authKv = kvFromRedis(redis);
 const apiKv = redis as unknown as ApiKeyKv | null;
@@ -125,6 +125,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (apiKey) {
     const res = await handleApiKey(request, event, apiKey, access.need);
     return isApi(pathname) ? withApiCors(res) : res;
+  }
+  // 帶了金鑰標頭但格式不對（不是 swk_、長度不對）：直接說原因並帶 CORS，免得小工具只看到「跨網域錯誤」
+  if (isApi(pathname) && hasApiKeyHeader(request.headers)) {
+    return withApiCors(keyError("API 金鑰格式不正確：請用帳號設定頁產生的 swk_ 開頭金鑰，標頭寫 Authorization: Bearer <金鑰>", 401));
   }
 
   let session = decodeSession(request.cookies.get(SESSION_COOKIE)?.value);

@@ -24,3 +24,8 @@ export function withApiCors<T extends { headers: Headers }>(res: T): T {
   for (const [k, v] of Object.entries(API_CORS_HEADERS)) res.headers.set(k, v);
   return res;
 }
+
+/** 請求有沒有帶金鑰標頭（Authorization 或 X-Api-Key，不論格式對不對）。 */
+export function hasApiKeyHeader(headers: Headers): boolean {
+  return !!(headers.get("authorization") || headers.get("x-api-key"));
+}
