@@ -85,6 +85,37 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
         "8. 回報：寫入幾筆（新聞／社群各幾筆）、略過幾筆、有哪些背離、哪些社群傳聞未經證實與你的判斷。",
       ].join("\n"),
   },
+  {
+    id: "widget",
+    title: "建立小工具：在你的應用裡做可以點擊的按鈕，直接呼叫網站 API",
+    when: "讓 Muse 在自己的應用（工具／小工具）裡建立常用操作按鈕：看大盤、今日建議、查個股、模擬倉下單、回報問題",
+    build: (u, k) =>
+      [
+        header(u, k),
+        "",
+        "你的任務：在你的應用的工具（小工具）功能裡，建立一個名為「股情雷達」的小工具，讓我點按鈕就能操作網站。",
+        "",
+        "技術要求：",
+        `1. 每個請求都帶 Authorization: Bearer <金鑰>；有 body 的用 Content-Type: application/json。網站已允許跨網域（CORS），小工具在瀏覽器裡直接 fetch("${u}/api/...") 也可以。只用 Authorization 標頭帶金鑰，不要放進網址、不要用 cookie。`,
+        "2. 金鑰存在小工具的設定或祕密欄位，不要寫死在會分享出去的程式碼裡；畫面上只顯示末 4 碼。",
+        "3. 每個按鈕按下後顯示「執行中…」；成功時把 JSON 整理成表格或重點文字（不要直接貼整包 JSON）；失敗時顯示 HTTP 狀態碼與回應的 error 欄位。收到「🔐」開頭的錯誤就顯示原因，不要自動重試或換方法繞過。",
+        "4. 會改資料的按鈕（下單、依策略執行、回報問題、確認／退回）按下前先跳確認視窗，列出要送出的內容。",
+        "5. 每個帳號每分鐘最多 120 次；「問 AI」送出後 10 秒內不能再按。",
+        "6. 路徑與參數以 GET /api/agent 回傳的 endpoints 為準，只做 allowed 為 true 的按鈕；沒權限的按鈕不要顯示。",
+        "",
+        "要做的按鈕：",
+        "- 「連線測試」：GET /api/agent → 顯示帳號、權限、可用 API 數量。",
+        "- 「大盤」：GET /api/indices、GET /api/taifex-futures → 指數、漲跌、時間。",
+        "- 「今日建議」：GET /api/action-brief → 推薦名單（代號、名稱、評等、買點、出場價、理由）。",
+        "- 「查個股」：輸入代號或名稱 → GET /api/symbol-lookup?q=… 找代號 → GET /api/quote/{代號} 顯示現價、漲跌、資料時間；旁邊放「問 AI」按鈕：POST /api/ask {\"question\":\"…\",\"symbol\":\"代號\"}。",
+        "- 「我的模擬倉」：GET /api/strategy/sims 列出各倉；點一個倉 → GET /api/strategy/sims/{id} 顯示持股、報酬、大盤對照；倉內放「下單」（POST /api/strategy/sims/{id}/trade {\"side\":\"buy\"或\"sell\",\"symbol\":\"2330\",\"shares\":1000}）與「依策略執行」（POST /api/strategy/sims/{id}/run）。",
+        "- 「推薦紀錄」：GET /api/rec-ledger → 推薦後報酬與 0050 對照。",
+        "- 「回報問題」：表單（category 下拉選單用 GET /api/agent 的 issueCategories、title、detail、symbol、page、expected、actual）→ POST /api/agent/issues；下方列出 GET /api/agent/issues?mine=reported 的處理進度。",
+        "- 「待驗證」：GET /api/agent/issues?view=review → 每筆放「確認修好」（PATCH /api/agent/issues {\"id\":…,\"action\":\"confirm\"}）與「退回重改」（要填 note：{\"id\":…,\"action\":\"rework\",\"note\":\"哪裡還不對\"}）。",
+        "",
+        "完成後逐一按每個按鈕測試（下單用 1 張測試即可），回報：小工具在哪裡點開、哪些按鈕成功、哪些失敗（附狀態碼與 error）。",
+      ].join("\n"),
+  },
 ];
 
 export const PROMPT_URL_PLACEHOLDER = "{{網址}}";

@@ -13,6 +13,7 @@ import { encodeSession } from "@/lib/auth/sessionCookie";
 import { getSystemSettings } from "@/lib/systemSettings";
 import { redis } from "@/lib/data/kv";
 import { buildApiLogEntry, recordApiCall } from "@/lib/archive/apiLog";
+import { API_CORS_HEADERS, isApiPreflight, withApiCors } from "@/lib/auth/apiCors";
 
 const authKv = kvFromRedis(redis);
 const apiKv = redis as unknown as ApiKeyKv | null;
@@ -102,6 +103,8 @@ async function handleApiKey(request: NextRequest, event: NextFetchEvent, key: st
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const { pathname } = request.nextUrl;
+  // AI 代理小工具在別的網域的瀏覽器裡呼叫 API：預檢一律允許（見 lib/auth/apiCors.ts）
+  if (isApiPreflight(request.method, pathname)) return new NextResponse(null, { status: 204, headers: API_CORS_HEADERS });
   const access = routeAccess(pathname);
   if (access.kind === "public") {
     // 已登入（這台裝置記住了）的人打開登入頁，直接回首頁
@@ -119,7 +122,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
 
   const apiKey = apiKeyFromHeaders(request.headers);
-  if (apiKey) return handleApiKey(request, event, apiKey, access.need);
+  if (apiKey) {
+    const res = await handleApiKey(request, event, apiKey, access.need);
+    return isApi(pathname) ? withApiCors(res) : res;
+  }
 
   let session = decodeSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return toLogin(request);
