@@ -172,8 +172,9 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     note: "用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。",
   },
   {
-    group: G[6], method: "POST", path: "/api/ask-feedback", title: "對某則 AI 回答按讚／倒讚／回報",
-    body: "{ rating: up|down|report, question, answer, reason?, symbol?, model? }",
+    group: G[6], method: "POST", path: "/api/ask-feedback", title: "對某則 AI 回答按讚／倒讚／回報，或「🛠 回報網站」",
+    body: "{ rating: up|down|report, question, answer, reason?, symbol?, model? }；「🛠 回報網站」（跟 AI 面板上方同一個）用 { rating: \"site\", reason: \"回報內容\", page?: \"/stock/2330\" }",
+    note: "AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。",
   },
   { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣）", query: "trades=N（只回最近 N 筆交易）" },
   { group: G[6], method: "GET", path: "/api/sim-portfolio/archive", title: "AI 模擬組合完整紀錄", query: "kind=trades|decisions|daily、month=YYYY-MM" },

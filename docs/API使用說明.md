@@ -567,10 +567,11 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 - body：{ question（500 字內）, symbol?, history?: [{role,content}] }
 - 💡 用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。
 
-#### `POST /api/ask-feedback` — 對某則 AI 回答按讚／倒讚／回報
+#### `POST /api/ask-feedback` — 對某則 AI 回答按讚／倒讚／回報，或「🛠 回報網站」
 
 - 權限：AI 問答
-- body：{ rating: up|down|report, question, answer, reason?, symbol?, model? }
+- body：{ rating: up|down|report, question, answer, reason?, symbol?, model? }；「🛠 回報網站」（跟 AI 面板上方同一個）用 { rating: "site", reason: "回報內容", page?: "/stock/2330" }
+- 💡 AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。
 
 #### `GET /api/sim-portfolio` — AI 模擬組合（虛擬 100 萬照本站評等自動買賣）
 
