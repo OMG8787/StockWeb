@@ -79,7 +79,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   // ───────── 新聞 ─────────
   {
     group: G[2], method: "POST", path: "/api/agent/news", title: "寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）",
-    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }",
+    body: "{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數）, symbolSentiments?（逐檔方向，例如 {\"INTC\":\"positive\",\"NVDA\":\"negative\"}；沒填的代號用整則 sentiment） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }",
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
@@ -239,6 +239,14 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-23",
+    catalogVersion: "a1c7f4ab0901",
+    items: [
+      "POST /api/agent/news 每筆可帶 symbolSentiments 逐檔指定利多／利空（同一則新聞對不同股票方向不同時用），check 依逐檔方向判斷背離；check.symbols 每檔附 sentiment。",
+      "修正：港股（0700.HK）、日股（6857.T）報價漲跌幅一律 0%；收盤後第一次查報價可能回前一個交易日的價格（上櫃 5274 案例）。",
+    ],
+  },
   {
     date: "2026-12-23",
     catalogVersion: "ca72096f0e82",

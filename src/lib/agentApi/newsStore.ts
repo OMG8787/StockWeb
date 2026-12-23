@@ -53,6 +53,8 @@ export interface NewsInput {
   author?: string;
   /** 互動數（按讚＋留言＋分享的總數；可省略）。 */
   engagement?: number;
+  /** 逐檔消息方向（例如 {"INTC":"positive","NVDA":"negative"}）；沒填的代號用整則的 sentiment。 */
+  symbolSentiments?: Partial<Record<string, NewsSentiment>>;
 }
 
 export interface NewsView extends NewsInput {
@@ -99,6 +101,18 @@ export function parseNewsInput(raw: unknown, index: number): NewsInput {
   }
   if (channel === "social" && !platformRaw) throw new NewsInputError(`${at}：社群貼文（channel=social）要填 platform`);
   const author = clip(o.author, 60) || undefined;
+  let symbolSentiments: Partial<Record<string, NewsSentiment>> | undefined;
+  if (o.symbolSentiments != null && o.symbolSentiments !== "") {
+    if (typeof o.symbolSentiments !== "object" || Array.isArray(o.symbolSentiments)) throw new NewsInputError(`${at}：symbolSentiments 要是物件，例如 {"INTC":"positive","NVDA":"negative"}`);
+    symbolSentiments = {};
+    for (const [k, v] of Object.entries(o.symbolSentiments as Record<string, unknown>)) {
+      const sym = normalizeSymbol(String(k).trim());
+      if (!symbols.includes(sym)) throw new NewsInputError(`${at}：symbolSentiments 的 ${k} 不在 symbols 裡`);
+      if (!(NEWS_SENTIMENTS as readonly string[]).includes(String(v))) throw new NewsInputError(`${at}：symbolSentiments.${k} 必須是 positive、negative 或 neutral`);
+      symbolSentiments[sym] = v as NewsSentiment;
+    }
+    if (!Object.keys(symbolSentiments).length) symbolSentiments = undefined;
+  }
   const eng = Number(o.engagement);
   const engagement = o.engagement !== undefined && Number.isFinite(eng) && eng >= 0 ? Math.round(eng) : undefined;
   return {
@@ -115,6 +129,7 @@ export function parseNewsInput(raw: unknown, index: number): NewsInput {
     ...(platformRaw ? { platform: platformRaw as NewsPlatform } : {}),
     ...(author ? { author } : {}),
     ...(engagement !== undefined ? { engagement } : {}),
+    ...(symbolSentiments ? { symbolSentiments } : {}),
   };
 }
 
@@ -175,6 +190,7 @@ export function toView(r: Row): NewsView {
     ...(r.Engagement !== undefined && r.Engagement !== "" && Number.isFinite(eng) ? { engagement: eng } : {}),
     account: r.Account ?? "",
     name: r.Name ?? "",
+    ...(r.SymbolSentiments ? { symbolSentiments: parseJson<Partial<Record<string, NewsSentiment>>>(r.SymbolSentiments) ?? undefined } : {}),
     ...(r.Batch ? { batchId: r.Batch } : {}),
     ...(r.Slot ? { slot: r.Slot } : {}),
     check,
@@ -269,6 +285,7 @@ export async function addNews(
     Platform: n.platform ?? "",
     Author: n.author ?? "",
     Engagement: n.engagement === undefined ? "" : String(n.engagement),
+    SymbolSentiments: n.symbolSentiments ? JSON.stringify(n.symbolSentiments) : "",
     Batch: batch.batchId,
     Slot: batch.slot ?? "",
     Corroboration:

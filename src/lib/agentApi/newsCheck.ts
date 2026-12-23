@@ -34,6 +34,8 @@ export interface NewsSymbolCheck {
   name?: string;
   price?: number;
   changePercent?: number;
+  /** 這檔用的消息方向（有填 symbolSentiments 就用逐檔的，否則用整則的 sentiment）。 */
+  sentiment?: NewsSentiment;
   verdict: NewsVerdict;
 }
 
@@ -57,21 +59,23 @@ export function symbolVerdict(sentiment: NewsSentiment, q: NewsQuoteSnap | null)
 const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
 
 export function checkNews(
-  item: { sentiment: NewsSentiment; publishedAt: string; symbols: string[] },
+  item: { sentiment: NewsSentiment; publishedAt: string; symbols: string[]; symbolSentiments?: Partial<Record<string, NewsSentiment>> },
   quotes: Map<string, NewsQuoteSnap | null>,
   now = new Date(),
 ): NewsCheck {
   const flags: string[] = [];
   const symbols: NewsSymbolCheck[] = item.symbols.map((sym) => {
     const q = quotes.get(sym) ?? null;
-    const verdict = symbolVerdict(item.sentiment, q);
+    // 2026-12-23 Muse 回報（FB592d7903…）：同一則新聞對不同股票可能一利多一利空（Intel 拿單＝NVDA 失單），可逐檔指定
+    const sentiment = item.symbolSentiments?.[sym] ?? item.sentiment;
+    const verdict = symbolVerdict(sentiment, q);
     if (!q) flags.push(`查無代號或暫時抓不到報價：${sym}`);
     else if (verdict === "背離") {
-      flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[item.sentiment]}，但今天股價 ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
+      flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但今天股價 ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }
     return q
-      ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, verdict }
-      : { symbol: sym, found: false, verdict };
+      ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict }
+      : { symbol: sym, found: false, sentiment, verdict };
   });
   const pub = Date.parse(item.publishedAt);
   if (!Number.isFinite(pub)) flags.push("發布時間格式無法辨識");

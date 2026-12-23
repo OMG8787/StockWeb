@@ -45,7 +45,7 @@ function readMemory(key: string): { hit: boolean; value: unknown } {
 type MemoryLookup = { state: "fresh" | "stale"; value: unknown } | { state: "miss" };
 
 /** SWR 專用的記憶體讀取：分得出「新鮮」「過期但還在寬限期內」「沒有」三種。 */
-function readMemoryWithStaleness(key: string, swrMs: number): MemoryLookup {
+function readMemoryWithStaleness(key: string, swrMs: number, staleFloorMs = 0): MemoryLookup {
   const entry = memoryStore.get(key);
   if (!entry) return { state: "miss" };
   const now = Date.now();
@@ -54,7 +54,7 @@ function readMemoryWithStaleness(key: string, swrMs: number): MemoryLookup {
   if (until > now) {
     // 寬限期以「現在」的規則為準（見 effectiveStaleUntil）：超過就當 miss，但條目先留著
     // （寬限期內的其他讀法仍可能用到），等寫入新值時自然覆蓋。
-    return effectiveStaleUntil(until, entry.expiresAt, swrMs) > now ? { state: "stale", value: entry.value } : { state: "miss" };
+    return effectiveStaleUntil(until, entry.expiresAt, swrMs, staleFloorMs) > now ? { state: "stale", value: entry.value } : { state: "miss" };
   }
   memoryStore.delete(key);
   return { state: "miss" };
@@ -66,7 +66,9 @@ function readMemoryWithStaleness(key: string, swrMs: number): MemoryLookup {
  * 盤中（寬限期應只有 5 分鐘）照樣被當「可回的舊值」，11:10 還回前一天晚上的報價約 2.5 分鐘。
  * 寬限期固定的快取（AI、全市場掃描）兩者相等，行為不變。
  */
-function effectiveStaleUntil(storedStaleUntil: number, expiresAt: number, swrMs: number): number {
+function effectiveStaleUntil(storedStaleUntil: number, expiresAt: number, swrMs: number, staleFloorMs = 0): number {
+  // staleFloorMs（即時報價用最近一次開盤時間）之前就過期的值屬於上一個交易時段，一律不當舊值回
+  if (staleFloorMs && expiresAt <= staleFloorMs) return 0;
   return Math.min(storedStaleUntil, expiresAt + swrMs);
 }
 
@@ -185,6 +187,8 @@ export interface CachedOptions {
    * 都晚一拍），上游慢的時候訪客也頂多多等這段時間。不傳＝0＝立刻回舊值。
    */
   revalidateWaitMs?: number;
+  /** 只在開了 staleWhileRevalidateMs 時有意義：在這個時間點（毫秒）之前就過期的值不當舊值回（見 effectiveStaleUntil）。 */
+  staleFloorMs?: number;
 }
 
 export function cached<T>(key: string, ttlMs: number, load: () => Promise<T>, opts: CachedOptions = {}): Promise<T> {
@@ -204,6 +208,7 @@ export function cached<T>(key: string, ttlMs: number, load: () => Promise<T>, op
             ttlFor: () => ttlMs,
             forceRefresh: opts.forceRefresh,
             revalidateWaitMs: opts.revalidateWaitMs,
+            staleFloorMs: opts.staleFloorMs,
           })
         : runCached<T>(key, ttlMs, load, opts)
     )
@@ -313,6 +318,8 @@ export interface SwrPolicy<S> {
   forceRefresh?: boolean;
   /** 同 CachedOptions.revalidateWaitMs。 */
   revalidateWaitMs?: number;
+  /** 同 CachedOptions.staleFloorMs。 */
+  staleFloorMs?: number;
 }
 
 /** 同 key 跨 instance 重算鎖的存活上限：最慢的背景重算（AI 快報、全市場技術
@@ -348,7 +355,7 @@ export async function readThroughSwr<S>(
 ): Promise<S> {
   if (policy.forceRefresh) return loadAndStoreSwr(key, swrMs, load, policy);
 
-  const local = readMemoryWithStaleness(key, swrMs);
+  const local = readMemoryWithStaleness(key, swrMs, policy.staleFloorMs);
   if (local.state === "fresh") return local.value as S;
   // 記憶體裡的舊值可能別的 instance 早已在 Redis 更新過 → 背景重算前先看一眼 Redis。
   if (local.state === "stale") return serveStale(key, swrMs, load, policy, local.value as S, true);
@@ -358,7 +365,7 @@ export async function readThroughSwr<S>(
       const hit = await redis.get<CacheEnvelope>(key);
       if (isEnvelope(hit)) {
         const now = Date.now();
-        const staleUntil = effectiveStaleUntil(hit.s ?? hit.e, hit.e, swrMs);
+        const staleUntil = effectiveStaleUntil(hit.s ?? hit.e, hit.e, swrMs, policy.staleFloorMs);
         if (hit.e > now) {
           writeMemoryEntry(key, hit.v, hit.e, staleUntil);
           return hit.v as S;
@@ -520,7 +527,7 @@ async function adoptNewerShared<S>(
     const current = await redis.get<CacheEnvelope>(key);
     if (!isEnvelope(current) || current.e <= mineExpiresAt) return undefined;
     if (policy.isDegraded?.(current.v as S)) return undefined;
-    const staleUntil = effectiveStaleUntil(current.s ?? current.e, current.e, swrMs);
+    const staleUntil = effectiveStaleUntil(current.s ?? current.e, current.e, swrMs, policy.staleFloorMs);
     if (staleUntil <= Date.now()) return undefined;
     writeMemoryEntry(key, current.v, current.e, staleUntil);
     return { value: current.v as S };

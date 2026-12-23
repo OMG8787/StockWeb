@@ -184,6 +184,17 @@ function usEasternDateKey(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
+/**
+ * 換算成「交易所當地」日期（YYYY-MM-DD）。有 gmtoffset（Yahoo 給的交易所 UTC 偏移秒數）就用它，
+ * 沒有才退回美東時間。2026-12-23 Muse 回報（FB1b237666…）：港股、日股日 K 的時間戳是當地 09:00～09:30，
+ * 換成美東是「前一天」，跟 regularMarketTime 的美東日期對不上 → 誤判最後一根不是今天、
+ * 把今天收盤當昨收 → 0700.HK、6857.T 漲跌幅一律 0%。
+ */
+export function exchangeDateKey(unixSeconds: number, gmtoffset?: number): string {
+  if (gmtoffset == null || !Number.isFinite(gmtoffset)) return usEasternDateKey(unixSeconds);
+  return new Date((unixSeconds + gmtoffset) * 1000).toISOString().slice(0, 10);
+}
+
 export async function fetchUsQuote(symbol: string): Promise<Quote> {
   const result = await fetchYahooChart(symbol, "1m");
   const meta = result.meta;
@@ -196,7 +207,7 @@ export async function fetchUsQuote(symbol: string): Promise<Quote> {
     lastIdx >= 0 &&
     meta.regularMarketTime != null &&
     timestamps[lastIdx] != null &&
-    usEasternDateKey(timestamps[lastIdx]) === usEasternDateKey(meta.regularMarketTime);
+    exchangeDateKey(timestamps[lastIdx], meta.gmtoffset) === exchangeDateKey(meta.regularMarketTime, meta.gmtoffset);
   // -1 代表「今天這根K棒根本還不存在」，open/high/low下面會整個改用meta欄位。
   const todayIdx = lastBarIsToday ? lastIdx : -1;
   // 往回找「今天」前面第一個有真實收盤價的交易日——lastBarIsToday時從

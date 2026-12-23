@@ -220,7 +220,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 0. 每天第一次（08:30）先 GET {{網址}}/api/agent/guide，catalogVersion 跟上次不同就讀 changes 新項目，照新說明調整做法。
 1. 先看現在是哪個時點，以及各市場狀態：台股 09:00～13:30、日股 08:00～14:00（台北時間，午休 10:30～11:30）、港股 09:30～16:00（午休 12:00～13:00）、美股 22:30～05:00（夏令時間 21:30～04:00）。08:30＝台股開盤前（看美股收盤、日股開盤）；11:00、13:00＝台股盤中；15:00＝台股收盤後；17:00＝港股收盤、歐股開盤；21:00＝美股開盤前；24:00＝美股盤中；05:00＝美股收盤。
 2. 查這段期間的重要新聞：台股、美股、港股、日股、中國、韓國、歐洲；原油（WTI、布蘭特）、黃金、銅等原物料；美元、台幣、日圓、人民幣匯率；美國公債殖利率與聯準會；地緣政治與重大政策。優先用可靠來源（公開資訊觀測站、證交所、中央社、經濟日報、鉅亨網、Reuters、Bloomberg、日經、南華早報）。
-3. 新聞寫入 POST {{網址}}/api/agent/news（格式見「新聞排程」那段），body 頂層加 slot（這次的時點）與 runId（例如 "2026-12-23_15:00"，同一次執行重送沿用同一個）：跟台股／美股個股有關的填 symbols；港股、日股、原物料、匯率等沒有台美個股代號的新聞 symbols 留空，用 tags 標市場與類別（例如 ["港股","原物料","原油"]）。
+3. 新聞寫入 POST {{網址}}/api/agent/news（格式見「新聞排程」那段），body 頂層加 slot（這次的時點）與 runId（例如 "2026-12-23_15:00"，同一次執行重送沿用同一個）：跟個股有關的填 symbols（台股 2330、美股 NVDA、港股 0700.HK、日股 6857.T 這種格式）；同一則對不同股票方向不同時，用 symbolSentiments 逐檔指定（例如 {"INTC":"positive","NVDA":"negative"}）。原物料、匯率、總經新聞 symbols 留空，用 tags 標市場與類別（例如 ["港股","原物料","原油"]）。
 4. 市場快照寫入 POST {{網址}}/api/agent/research：kind:"snapshot"、date（台北日期；24:00 用當天日期）、slot（這次的時點）、title（例如「15:00 台股收盤快照」）、summary（300～800 字：各市場發生什麼、主要原因、接下來要看什麼）、regions、importance、assets、data。data 放數字：{"indices":{"TAIEX":{"price":…,"changePct":…},"SPX":…,"NDX":…,"SOX":…,"N225":…,"HSI":…},"commodities":{"WTI":…,"Brent":…,"Gold":…,"Copper":…},"fx":{"USDTWD":…,"USDJPY":…,"USDCNY":…,"DXY":…},"rates":{"US10Y":…,"US2Y":…},"other":{"VIX":…}}。數字要寫資料時間；查不到的欄位不要填，不要猜。
 5. 台股數字以網站為準：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW。你查到的數字跟網站不一樣（差超過 0.3%）時，用 POST /api/agent/issues 回報 category「資料錯誤」，附兩邊的數字、時間與來源網址。
 6. 15:00 與 05:00 兩次另外看 GET /api/action-brief（今日建議）與 /api/rec-ledger（推薦紀錄），對照當天實際走勢；推薦後大跌、不推薦卻大漲的，回報 category「推薦／策略表現」。
@@ -433,7 +433,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/agent/news` — 寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）
 
 - 權限：API 串接
-- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }
+- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數）, symbolSentiments?（逐檔方向，例如 {"INTC":"positive","NVDA":"negative"}；沒填的代號用整則 sentiment） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }
 - 範例：
 
   ```json
@@ -782,7 +782,12 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`ca72096f0e82`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`a1c7f4ab0901`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-23
+
+- POST /api/agent/news 每筆可帶 symbolSentiments 逐檔指定利多／利空（同一則新聞對不同股票方向不同時用），check 依逐檔方向判斷背離；check.symbols 每檔附 sentiment。
+- 修正：港股（0700.HK）、日股（6857.T）報價漲跌幅一律 0%；收盤後第一次查報價可能回前一個交易日的價格（上櫃 5274 案例）。
 
 ### 2026-12-23
 

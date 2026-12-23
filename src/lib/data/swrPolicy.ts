@@ -1,4 +1,4 @@
-import { getMarketStatus } from "@/lib/marketStatus";
+import { getMarketStatus, lastSessionOpenMs } from "@/lib/marketStatus";
 import { isTwQuoteWindow } from "@/lib/pollingSchedule";
 import { isLivePollRequest } from "./livePollContext";
 import type { Market } from "./types";
@@ -61,10 +61,16 @@ export function sessionAwareTtl(market: Market, liveTtlMs: number): number {
   return isLiveSession(market) ? liveTtlMs : Math.max(liveTtlMs, OFF_SESSION_HEAVY_TTL_MS);
 }
 
-/** 即時報價類資料的 SWR 選項：盤中寬限 5 分鐘、盤後／週末 3 天，過期時先等 1.5 秒（輪詢請求 6 秒）。 */
-export function liveSwrOptions(market: Market): { staleWhileRevalidateMs: number; revalidateWaitMs: number } {
+/**
+ * 即時報價類資料的 SWR 選項：盤中寬限 5 分鐘、盤後／週末 3 天，過期時先等 1.5 秒（輪詢請求 6 秒）。
+ * staleFloorMs＝最近一次開盤時間：在那之前就過期的舊值是「上一個交易時段」的數字，不當可回的舊值。
+ * 2026-12-23 Muse 回報（FB58409903…）：16:56 新聞比對拿到信驊 5274 的 12/22 收盤 11800（−0.72%），
+ * 當天其實跌停 10620——前一晚寫入的值寬限期 3 天，收盤後第一位查詢者等 1.5 秒沒等到新值就回了昨天的價。
+ */
+export function liveSwrOptions(market: Market): { staleWhileRevalidateMs: number; revalidateWaitMs: number; staleFloorMs: number } {
   return {
     staleWhileRevalidateMs: isLiveSession(market) ? LIVE_SWR_MS : OFF_HOURS_SWR_MS,
     revalidateWaitMs: liveRevalidateWaitMs(),
+    staleFloorMs: lastSessionOpenMs(market === "TW" ? "TW" : "US"),
   };
 }

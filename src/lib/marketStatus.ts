@@ -87,6 +87,24 @@ function localParts(date: Date, timeZone: string): { weekday: number; minutes: n
  * since it never fabricates a price either way, unlike getting this wrong
  * would if it suppressed real updates.
  */
+/**
+ * 最近一次「已經開盤過」的時間（毫秒）：今天是平日且已過開盤時間＝今天開盤；否則往前找最近的平日。
+ * 快取用它判斷舊報價是不是「上一個交易時段」的（swrPolicy.ts liveSwrOptions 的 staleFloorMs）。
+ * 跟 getMarketStatus 一樣不認得國定假日（假日當天會把開盤時間算在今天：舊值不當可回的舊值，改現場重抓，不會回錯的數字）。
+ */
+export function lastSessionOpenMs(scope: MarketScope, now: Date = new Date()): number {
+  const session = SESSIONS[scope];
+  const { weekday, minutes } = localParts(now, session.timeZone);
+  const todayOpen = now.getTime() - (minutes - session.openMinutes) * 60_000;
+  let back = minutes >= session.openMinutes ? 0 : 1;
+  for (;;) {
+    const wd = (((weekday - back) % 7) + 7) % 7;
+    if (wd !== 0 && wd !== 6) break;
+    back++;
+  }
+  return Math.floor((todayOpen - back * 86_400_000) / 60_000) * 60_000;
+}
+
 export function getMarketStatus(scope: MarketScope, now: Date = new Date()): MarketStatus {
   const session = SESSIONS[scope];
   const { weekday, minutes } = localParts(now, session.timeZone);
