@@ -275,6 +275,8 @@ const POLICIES: Policy[] = [
   { key: "C6 前5＋V4＋V6（事後組合）", limit: 5, stop: "trail", weakLimit: 2 },
   { key: "C7 前10＋V4＋V6（事後組合）", limit: 10, stop: "trail", weakLimit: 2 },
   { key: "C8 V3＋V6（事後組合）", limit: 20, stop: "near", weakLimit: 2 },
+  // 2026-12-23 補齊法人資料重跑後加入（事後）：V5 三段組合模擬都最好，看跟近端停損合併會不會更好
+  { key: "C9 V3＋V5（事後組合）", limit: 20, stop: "near", weakLimit: 0 },
   { key: "X3 V3＋MA200最多2檔（事後）", limit: 20, stop: "near", weakLimit: 2, weakBy: "ma200" },
   { key: "X1 大盤<MA200最多2檔（事後）", limit: 20, stop: "far", weakLimit: 2, weakBy: "ma200" },
   { key: "X2 前10＋V2＋V4＋MA200最多2檔（事後）", limit: 10, excludeLow: true, stop: "trail", weakLimit: 2, weakBy: "ma200" },
