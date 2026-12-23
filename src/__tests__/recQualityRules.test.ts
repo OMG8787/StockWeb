@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Facet, Verdict } from "@/lib/ai/actionScoring";
-import type { PriceFramework } from "@/lib/ai/grounding/priceLevels";
+import { computePriceFramework, type PriceFramework } from "@/lib/ai/grounding/priceLevels";
 import type { Candle } from "@/lib/data/types";
 import { computeSiteRating, describeSiteRating } from "@/lib/ai/siteRating";
 import { ratingPriceFramework } from "@/lib/ai/ratingCore";
@@ -37,14 +37,14 @@ function rally(n: number, from: number, to: number): Candle[] {
   });
 }
 
-describe("評等出場價＝近端停損（ratingPriceFramework）", () => {
-  it("出場價離現價不超過 8%，原本的遠端出場價留在 zoneExit（只給回測）", () => {
+describe("評等出場價＝價位框架的遠端支撐（ratingPriceFramework；2026-12-23 改回）", () => {
+  it("出場價＝computePriceFramework 的出場價（不再改成離現價 8% 內的近端停損），zoneExit 相同", () => {
     const cs = rally(63, 50, 100);
     const f = ratingPriceFramework(cs, 100, "TW")!;
+    const raw = computePriceFramework(cs, 100, "TW")!;
     expect(f.zone).not.toBeNull();
-    expect(f.exit!.price).toBeGreaterThanOrEqual(100 * (1 - HOLDING_STOP_MAX_PCT) - 0.5);
-    expect(f.exit!.price).toBeLessThan(100);
-    expect(f.zoneExit!.price).toBeLessThan(f.exit!.price);
+    expect(f.exit).toEqual(raw.exit);
+    expect(f.zoneExit).toEqual(raw.exit);
   });
   it("興櫃仍不給價位框架", () => {
     expect(ratingPriceFramework(rally(63, 50, 100), 100, "TW", "emerging")).toBeNull();
@@ -89,8 +89,12 @@ describe("大盤轉弱名單縮量", () => {
     expect(capListForWeakMarket(list, { below: false, close: 22000, ma: 21000 })).toEqual({ list, note: null });
     expect(capListForWeakMarket(list, null)).toEqual({ list, note: null });
   });
-  it("名單本來就不多於上限：不寫縮量說明", () => {
-    expect(capListForWeakMarket(["A"], { below: true, close: 1, ma: 2 }).note).toBeNull();
+  it("上限 0＝暫停新推薦：名單清空、說明寫「暫停」；名單本來就空不寫說明", () => {
+    expect(WEAK_MARKET_LIST_LIMIT).toBe(0);
+    const r = capListForWeakMarket(["A"], { below: true, close: 1, ma: 2 });
+    expect(r.list).toEqual([]);
+    expect(r.note).toContain("暫停新的建議買進");
+    expect(capListForWeakMarket([], { below: true, close: 1, ma: 2 }).note).toBeNull();
   });
   it("closeBelowMa：日K不足回 null", () => {
     expect(closeBelowMa([1, 2, 3], 60)).toBeNull();

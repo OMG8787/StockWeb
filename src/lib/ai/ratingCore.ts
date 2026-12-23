@@ -26,6 +26,9 @@ import type { ConfirmState } from "./ratingStability";
 /**
  * 價位框架的唯一規則：興櫃成交稀疏不給（個股資料區塊、評等、備援都走這裡）。
  *
+ * 2026-12-23 改回遠端出場價（價位框架的支撐，computePriceFramework 原值）：補齊資料重跑後，近端停損讓勝率掉約 10 個百分點
+ * （常被洗出場），組合報酬三段都比遠端出場差（docs/backtest/2026-12-rec-quality.md 第五節）。以下是 12/22 改近端時的原始說明，保留供查：
+ *
  * 買進後出場價＝近端停損（2026-12-22 推薦品質研究，docs/backtest/2026-12-rec-quality.md）：原本的出場價是「支撐區下緣再往下一個支撐」，
  * 推薦紀錄 372 筆平均離推薦價 13.9%、最遠 60%，等於沒有停損（最差單筆 −45%～−52%）。改用持有中出場價的同一個函式
  * computeHoldingStop（MA10／MA20／近10日低中離現價最近、至少低 1%、最多低 8%），新買的人與持有中的人用同一套規則。
@@ -41,7 +44,7 @@ export function ratingPriceFramework(
   if (!candles || board === "emerging") return null;
   const f = computePriceFramework(candles, price, market);
   if (!f || !f.zone || !f.exit) return f;
-  return { ...f, exit: entryStop(candles, price, market) ?? f.exit, zoneExit: f.exit };
+  return { ...f, zoneExit: f.exit };
 }
 
 /** 推薦（還沒買）時的出場價：跟持有中出場價同一個規則（holdingStop.computeHoldingStop，不帶成本）。 */

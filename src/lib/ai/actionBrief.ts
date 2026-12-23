@@ -267,7 +267,8 @@ async function getActionList(stance: TradingStance, forceRefresh: boolean): Prom
   // v4：2026-10-07 每檔附程式風險原句（riskNote，四入口比較）。
   // v5：2026-10-07 KD 改券商遞迴算法（舊 KD 算的名單不可沿用）。
   // v9：2026-12-22 出場價改近端停損、名單品質規則（docs/backtest/2026-12-rec-quality.md）。
-  const key = `action-list:v9:${taipeiDayKey()}:${stance.briefMode}`;
+  // v10：2026-12-23 弱市暫停新推薦、出場價改回遠端支撐（rec-quality 第五節）。
+  const key = `action-list:v10:${taipeiDayKey()}:${stance.briefMode}`;
   const isDegraded = (l: ActionListLayer) => (l.degradedReasons?.length ?? 0) > 0;
   if (forceRefresh) {
     const fresh = await computeActionList(stance);

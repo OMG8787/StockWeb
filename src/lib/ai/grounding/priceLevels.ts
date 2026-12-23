@@ -39,11 +39,11 @@ export interface PriceFramework {
   /** null＝現價下方沒有任何支撐（破底），不給買進區間 */
   zone: { low: number; high: number; lowLabel: string; highLabel: string } | null;
   /**
-   * 買進後出場價。computePriceFramework 算的是「支撐區下緣再往下一個支撐」（遠端）；正式站一律經 ratingCore.ratingPriceFramework
-   * 改成近端停損（holdingStop.computeHoldingStop，離現價最多 8%），見 docs/backtest/2026-12-rec-quality.md。
+   * 買進後出場價。computePriceFramework 算的是「支撐區下緣再往下一個支撐」（遠端）；2026-12-22 曾改成近端停損，
+   * 2026-12-23 補齊資料重跑後改回遠端（勝率與組合報酬較好），見 docs/backtest/2026-12-rec-quality.md 第五節。
    */
   exit: { price: number; label: string } | null;
-  /** 改版前的遠端出場價（ratingPriceFramework 才會填）：只給回測比較用，不可顯示給使用者或 AI */
+  /** 遠端出場價（ratingPriceFramework 才會填；2026-12-23 起跟 exit 相同）：只給回測比較用，不可顯示給使用者或 AI */
   zoneExit?: { price: number; label: string } | null;
   noChase: { price: number; label: string };
 }

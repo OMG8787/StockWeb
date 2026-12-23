@@ -79,17 +79,23 @@ export function selectPickGroups<T extends PickInput>(picks: T[], limit = PICK_G
 /**
  * 大盤轉弱時名單縮量（2026-12-22 推薦品質研究，docs/backtest/2026-12-rec-quality.md）：加權指數收盤跌破 WEAK_MARKET_MA_DAYS 日均線時，
  * 「建議買進」名單（今日建議、AI 建議清單、推薦紀錄、AI 模擬組合都讀同一份）只保留排名最前面的 WEAK_MARKET_LIST_LIMIT 檔；
- * 個股評等本身不變（個股頁、AI 問答照樣顯示「建議買進」），只是名單少推。不完全關掉：使用者 10/5 要求果斷、不要為了勝率錯失機會，
- * 且 docs/backtest/2026-10-regime.md 指出硬開關在 V 型反彈時會整段錯過。
+ * 個股評等本身不變（個股頁、AI 問答照樣顯示「建議買進」），只是名單少推。
+ * 2026-12-23 改成 0（暫停新推薦）：補齊法人資料重跑回測（docs/backtest/2026-12-rec-quality.md 第五節），「弱市暫停＋遠端出場價」(V5)
+ * 三段期間組合報酬、回撤、勝率都最好（樣本外 +10.6%／−14.9%、勝率 44.4%；原本最多 2 檔＋近端停損 −15.3%／−32.1%、34.1%）。
+ * 使用者 12/23 選擇「看哪種勝率最高」。
  */
 export const WEAK_MARKET_MA_DAYS = 60;
-export const WEAK_MARKET_LIST_LIMIT = 2;
+export const WEAK_MARKET_LIST_LIMIT = 0;
 
 /** 名單縮量的白話說明（畫面與 AI 參考資料共用同一句）；不縮量回 null。 */
 export function weakListNote(trend: { below: boolean; close: number; ma: number } | null, before: number, after: number): string | null {
   if (!trend?.below || after >= before) return null;
   const r = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
-  return `大盤轉弱縮量：加權指數 ${r(trend.close)} 跌破 ${WEAK_MARKET_MA_DAYS} 日均線 ${r(trend.ma)}，本站建議買進名單只保留排名最前面的 ${after} 檔（原本 ${before} 檔；回測：大盤跌破季線時多推的股票平均更差），站回均線後恢復`;
+  const head = `大盤轉弱：加權指數 ${r(trend.close)} 跌破 ${WEAK_MARKET_MA_DAYS} 日均線 ${r(trend.ma)}，`;
+  const tail = `（回測：大盤跌破季線時新買進的股票平均更差），站回均線後恢復`;
+  return after === 0
+    ? `${head}本站暫停新的建議買進（原本 ${before} 檔符合條件，個股評等照常顯示）${tail}`
+    : `${head}本站建議買進名單只保留排名最前面的 ${after} 檔（原本 ${before} 檔）${tail}`;
 }
 
 /** 依大盤趨勢縮短名單（純函式）；trend 抓不到（null）＝不縮（fail open）。 */

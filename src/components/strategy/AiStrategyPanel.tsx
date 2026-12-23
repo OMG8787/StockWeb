@@ -87,7 +87,7 @@ export default function AiStrategyPanel({ onCreated }: { onCreated: (text: strin
               大盤偏弱（加權指數近 60 個交易日報酬低於 {WEAK_MARKET_RET60_PCT}%）只附提示、不改結論。
             </li>
             <li>
-              AI 建議名單：依把握程度（高→低）、支持面向數、不支持面向數、離支撐遠近排序，最多 {AI_LIST_MAX} 檔（你在「我的關注 → AI 建議清單」設定看前幾檔）；今日建議文字寫前 {PICK_GROUP_LIMIT} 檔。加權指數跌破 {WEAK_MARKET_MA_DAYS} 日均線時名單只保留前 {WEAK_MARKET_LIST_LIMIT} 檔（個股評等不變）；建議買進的出場價＝現價下方最近的均線／近期低點、最多 8%（買進後以這個價為準）。
+              AI 建議名單：依把握程度（高→低）、支持面向數、不支持面向數、離支撐遠近排序，最多 {AI_LIST_MAX} 檔（你在「我的關注 → AI 建議清單」設定看前幾檔）；今日建議文字寫前 {PICK_GROUP_LIMIT} 檔。加權指數跌破 {WEAK_MARKET_MA_DAYS} 日均線時{WEAK_MARKET_LIST_LIMIT === 0 ? "暫停新的建議買進" : `名單只保留前 ${WEAK_MARKET_LIST_LIMIT} 檔`}（個股評等不變）；建議買進的出場價＝價位框架的支撐（買進後以這個價為準）。
             </li>
           </Block>
 
