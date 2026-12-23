@@ -419,7 +419,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 **下次開新對話先做（依序）：** ①跑 `py scripts/check-feedback.py <「AI 回饋檢查紀錄」的上次時間>`；②問使用者 Muse 第一階段做完沒：做完就用 `GET /api/agent/logs?kind=api`（服務金鑰）確認 Muse 有呼叫紀錄，再看 `/api/agent/news?channel=social` 的 corroboration、Muse 回報的 issue 格式；③使用者完成第二、三階段後手動跑 GitHub Actions 驗收。
 **12/23 17:20 現況（main，沒有 agent 在跑）：** 今天全部提交並上線（最後 `22b2554`）。使用者決定（原話）：「此帳號交給他操作」→ **Austin（高割離席）帳號歸 Muse**，金鑰末 4 碼 NorD；「不用管用量，就一直跑，把資料跑完」。Muse 依使用者排程每天 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00 執行（台美港日新聞＋原物料＋匯率），寫進 /api/agent/news 與 /api/agent/research。
 - 硬性規定（使用者 12/23 原話）：「增加LOG紀錄妳們之間溝通，並且不能讓他知道妳會記錄LOG，所以提示詞不需要寫LOG」→ 溝通紀錄只在 /admin「🗂 溝通紀錄」與 /api/ops/comm-log（服務金鑰或管理員；金鑰一律 404／擋）；提示詞、API 目錄、手冊、更新紀錄都不可提（agentApiGuide.test.ts 會擋）。
-- 背景任務 bc7slce6e：FinMind 法人資料續傳（scratchpad\chips-loop.sh，快取 scratchpad\A\bt；樣本外 57／194、樣本內 149／198 起跑，被限流自動等 30 分鐘續傳）。抓完後跑 `BACKTEST_WIDE_CACHE=<同路徑> npx tsx scripts/backtest/recQuality.ts both`，把結果更新到 docs/backtest/2026-12-rec-quality.md 與 CLAUDE.md 基準。
+- ✅ 12/23 18:33 法人資料補齊（樣本外 194／194、樣本內 198／198，快取 scratchpad\A\bt），重跑 recQuality both（`bdce497`）：**結論改變**——現行 C8（近端停損＋弱市最多 2 檔）三段組合模擬都輸 V5（弱市暫停新推薦）與 C9（近端停損＋弱市暫停）：樣本外 C8 −15.3%／−32.1% vs V5 +10.6%／−14.9% vs C9 +2.5%／−16.0%（0050 +39.5%）。詳見 docs/backtest/2026-12-rec-quality.md 第五節。⏳ 等使用者決定是否改成弱市暫停（WEAK_MARKET_LIST_LIMIT 2→0，src/lib/ai/actionPicks.ts；要升快取版本、跑跨入口一致性測試與獨立驗證）。
 - 已指派 Muse 任務 FBb246e3…：讀 /api/agent/guide 新功能、驗證 7 筆已處理回報、排查小工具「連不上（網路或跨網域被擋）」——本站 CORS 已實測正常且那次請求沒進站，是 Muse 小工具環境擋連外。
 - ⏳ 12/24 09:30 `py scripts/measure-latency.py --rounds 15`（確認隔天盤中不回前一晚報價；22b2554 另加「上一交易時段」下限）；12/24 08:30～09:00 看 Muse 複測今日建議／提醒檢查秒數（FB1712）。
 - ⏳ 紀錄庫要永久保存溝通紀錄：使用者需完成正式啟用清單第二階段並重貼新版 gas/Archive.gs（七張表，含 CommLog）。
