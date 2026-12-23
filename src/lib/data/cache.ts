@@ -45,14 +45,29 @@ function readMemory(key: string): { hit: boolean; value: unknown } {
 type MemoryLookup = { state: "fresh" | "stale"; value: unknown } | { state: "miss" };
 
 /** SWR 專用的記憶體讀取：分得出「新鮮」「過期但還在寬限期內」「沒有」三種。 */
-function readMemoryWithStaleness(key: string): MemoryLookup {
+function readMemoryWithStaleness(key: string, swrMs: number): MemoryLookup {
   const entry = memoryStore.get(key);
   if (!entry) return { state: "miss" };
   const now = Date.now();
   if (entry.expiresAt > now) return { state: "fresh", value: entry.value };
-  if (retainUntil(entry) > now) return { state: "stale", value: entry.value };
+  const until = retainUntil(entry);
+  if (until > now) {
+    // 寬限期以「現在」的規則為準（見 effectiveStaleUntil）：超過就當 miss，但條目先留著
+    // （寬限期內的其他讀法仍可能用到），等寫入新值時自然覆蓋。
+    return effectiveStaleUntil(until, entry.expiresAt, swrMs) > now ? { state: "stale", value: entry.value } : { state: "miss" };
+  }
   memoryStore.delete(key);
   return { state: "miss" };
+}
+
+/**
+ * 寬限期在「讀取當下」重新套用目前的規則：min(寫入時記下的寬限期, 過期時間＋現在的寬限期)。
+ * 2026-12-23 盤中量測抓到：即時報價收盤後寫入時寬限期是 3 天（OFF_HOURS_SWR_MS），隔天
+ * 盤中（寬限期應只有 5 分鐘）照樣被當「可回的舊值」，11:10 還回前一天晚上的報價約 2.5 分鐘。
+ * 寬限期固定的快取（AI、全市場掃描）兩者相等，行為不變。
+ */
+function effectiveStaleUntil(storedStaleUntil: number, expiresAt: number, swrMs: number): number {
+  return Math.min(storedStaleUntil, expiresAt + swrMs);
 }
 
 /** 以絕對時間寫入 SWR 條目（從 Redis 回填時，保留共用快取上真正剩下的新鮮期／寬限期）。 */
@@ -333,7 +348,7 @@ export async function readThroughSwr<S>(
 ): Promise<S> {
   if (policy.forceRefresh) return loadAndStoreSwr(key, swrMs, load, policy);
 
-  const local = readMemoryWithStaleness(key);
+  const local = readMemoryWithStaleness(key, swrMs);
   if (local.state === "fresh") return local.value as S;
   // 記憶體裡的舊值可能別的 instance 早已在 Redis 更新過 → 背景重算前先看一眼 Redis。
   if (local.state === "stale") return serveStale(key, swrMs, load, policy, local.value as S, true);
@@ -343,7 +358,7 @@ export async function readThroughSwr<S>(
       const hit = await redis.get<CacheEnvelope>(key);
       if (isEnvelope(hit)) {
         const now = Date.now();
-        const staleUntil = hit.s ?? hit.e;
+        const staleUntil = effectiveStaleUntil(hit.s ?? hit.e, hit.e, swrMs);
         if (hit.e > now) {
           writeMemoryEntry(key, hit.v, hit.e, staleUntil);
           return hit.v as S;
@@ -443,6 +458,8 @@ async function runBackgroundRefresh<S>(
 ): Promise<{ value: S } | undefined> {
   const lockKey = `swr-lock:${key}`;
   let locked = false;
+  // 記下這個 instance 手上舊值的過期時間：重算失敗時拿來判斷共用快取裡的值是不是比較新。
+  const mineExpiresAt = memoryStore.get(key)?.expiresAt ?? 0;
   if (kvEnabled && redis) {
     try {
       // 別的 instance 可能剛更新好（這邊只是記憶體裡還留著舊值）：直接沿用，不重算。
@@ -470,7 +487,7 @@ async function runBackgroundRefresh<S>(
     if (policy.isDegraded?.(value) && !policy.isDegraded(staleValue)) {
       // 降級結果不蓋掉還能用的舊好值；等降級 TTL 過了再試（跟傳統路徑的重試節奏一樣）。
       refreshBackoffUntil.set(key, Date.now() + policy.ttlFor(value));
-      return undefined;
+      return adoptNewerShared(key, swrMs, policy, mineExpiresAt);
     }
     await storeSwr(key, value, swrMs, policy);
     refreshBackoffUntil.delete(key);
@@ -482,6 +499,32 @@ async function runBackgroundRefresh<S>(
     console.error(`[cache] background refresh failed for "${key}" (still serving the stale value):`, err);
     // 失敗才釋放鎖，讓其他 instance 不用等鎖過期就能重試。
     if (locked && redis) await redis.del(lockKey).catch(() => undefined);
+    return adoptNewerShared(key, swrMs, policy, mineExpiresAt);
+  }
+}
+
+/**
+ * 這個 instance 重算失敗（拋錯或拿到降級值）時，改用共用快取裡**比手上更新**的好值。
+ * 2026-12-23 盤中量測抓到：Vercel 多台 instance 中只要有一台抓證交所失敗（MIS 會暫時
+ * 封鎖來源 IP，見 twse.ts MIS_BATCH_CONCURRENCY 說明），那台就一直回自己記憶體裡的舊值
+ * （2330 連續 200 秒沒更新），即使別台早就把新值寫進 Redis。只在失敗時多讀 1 次 Redis。
+ */
+async function adoptNewerShared<S>(
+  key: string,
+  swrMs: number,
+  policy: SwrPolicy<S>,
+  mineExpiresAt: number
+): Promise<{ value: S } | undefined> {
+  if (!(kvEnabled && redis)) return undefined;
+  try {
+    const current = await redis.get<CacheEnvelope>(key);
+    if (!isEnvelope(current) || current.e <= mineExpiresAt) return undefined;
+    if (policy.isDegraded?.(current.v as S)) return undefined;
+    const staleUntil = effectiveStaleUntil(current.s ?? current.e, current.e, swrMs);
+    if (staleUntil <= Date.now()) return undefined;
+    writeMemoryEntry(key, current.v, current.e, staleUntil);
+    return { value: current.v as S };
+  } catch {
     return undefined;
   }
 }
