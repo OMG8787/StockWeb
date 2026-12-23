@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MIN_PASSWORD_LENGTH_CLIENT } from "@/lib/auth/clientConstants";
 import { btnPrimary, inputCls, sendJson } from "@/components/auth/ui";
+import PasswordInput from "@/components/auth/PasswordInput";
 
 type SetupState = { needsSetup: boolean; codeRequired: boolean } | null;
 type Mode = "login" | "register" | "forgot";
@@ -163,8 +164,7 @@ export default function LoginForm() {
             {needPassword && (
               <label className="block space-y-1 text-sm">
                 <span>密碼{needConfirm && `（至少 ${MIN_PASSWORD_LENGTH_CLIENT} 字元）`}</span>
-                <input
-                  type="password"
+                <PasswordInput
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete={needConfirm ? "new-password" : "current-password"}
@@ -175,7 +175,7 @@ export default function LoginForm() {
             {needConfirm && (
               <label className="block space-y-1 text-sm">
                 <span>再輸入一次密碼</span>
-                <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" className={inputCls} />
+                <PasswordInput value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" className={inputCls} />
               </label>
             )}
             {isSetup && setup?.codeRequired && (

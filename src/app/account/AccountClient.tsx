@@ -6,6 +6,7 @@ import { PERM, PERMISSION_LIST, hasPerm, isAdmin, routeAccess, strategyLabel } f
 import { MIN_PASSWORD_LENGTH_CLIENT } from "@/lib/auth/clientConstants";
 import { useProfile } from "@/lib/auth/useProfile";
 import { btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
+import PasswordInput from "@/components/auth/PasswordInput";
 import ApiKeysPanel from "./ApiKeysPanel";
 import SystemSettingsPanel from "./SystemSettingsPanel";
 import DbStatusPanel from "./DbStatusPanel";
@@ -121,9 +122,9 @@ export default function AccountClient() {
 
       <form onSubmit={handleSubmit} className={`${cardCls} space-y-3`}>
         <h2 className="font-semibold">變更密碼</h2>
-        <input type="password" placeholder={force ? "臨時密碼" : "目前的密碼"} value={oldPw} onChange={(e) => setOldPw(e.target.value)} autoComplete="current-password" className={inputCls} />
-        <input type="password" placeholder={`新密碼（至少 ${MIN_PASSWORD_LENGTH_CLIENT} 字元）`} value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" className={inputCls} />
-        <input type="password" placeholder="再輸入一次新密碼" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} autoComplete="new-password" className={inputCls} />
+        <PasswordInput placeholder={force ? "臨時密碼" : "目前的密碼"} value={oldPw} onChange={(e) => setOldPw(e.target.value)} autoComplete="current-password" className={inputCls} />
+        <PasswordInput placeholder={`新密碼（至少 ${MIN_PASSWORD_LENGTH_CLIENT} 字元）`} value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" className={inputCls} />
+        <PasswordInput placeholder="再輸入一次新密碼" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} autoComplete="new-password" className={inputCls} />
         {msg && <p className={`text-sm ${msg.ok ? "text-(--price-down)" : "text-(--price-up)"}`}>{msg.text}</p>}
         <button type="submit" disabled={loading || !oldPw || !newPw || !newPw2} className={btnPrimary}>
           {loading ? "儲存中…" : "更新密碼"}
