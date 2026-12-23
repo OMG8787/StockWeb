@@ -249,7 +249,9 @@ export interface RenderInput {
 export function groupedPickLines(
   picks: ActionBriefPick[],
   stance: Pick<TradingStance, "briefMode" | "nextOpenLabel">,
-  ai: ActionBriefAiJson | null = null
+  ai: ActionBriefAiJson | null = null,
+  /** 大盤轉弱暫停新推薦的說明（capListForWeakMarket 的 note）；名單空的原因要寫這個，不能寫成「沒有通過體質門檻」 */
+  listCapNote: string | null = null
 ): string[] {
   const nextOpen = stance.briefMode === "next-open";
   // 順序由程式決定（把握程度高→低，selectPickGroups）；AI 的 order 不再採用（2026-10-06：把握程度高的一律優先顯示）。
@@ -269,7 +271,9 @@ export function groupedPickLines(
   if (buy.length === 0) {
     return [
       buyTitle,
-      `- ${nextOpen ? `${stance.nextOpenLabel} 先不買` : "今天先不買"}：沒有個股同時通過${SCORED_FACET_LABEL}的體質門檻（至少 ${QUALIFY_MIN_SUPPORT} 項支持、不支持最多 ${QUALIFY_MAX_AGAINST} 項、技術面不能是不支持）。`,
+      listCapNote
+        ? `- ${nextOpen ? `${stance.nextOpenLabel} 先不買` : "今天先不買"}：大盤跌破 ${WEAK_MARKET_MA_DAYS} 日均線，本站暫停新的建議買進（個股評等照常，站回均線後恢復）。`
+        : `- ${nextOpen ? `${stance.nextOpenLabel} 先不買` : "今天先不買"}：沒有個股同時通過${SCORED_FACET_LABEL}的體質門檻（至少 ${QUALIFY_MIN_SUPPORT} 項支持、不支持最多 ${QUALIFY_MAX_AGAINST} 項、技術面不能是不支持）。`,
     ];
   }
   return [buyTitle, ...buy.flatMap(pickLine)];
@@ -283,8 +287,8 @@ export function renderActionBrief(input: RenderInput): string {
   const picks = input.buy;
   const out: string[] = [`**大盤**：${sentence(str(ai?.market, 80) || input.marketLine)}。`];
   if (input.marketNote && picks.length > 0) out.push(`**${sentence(input.marketNote).replace(/^大盤偏弱提示：/, "大盤偏弱提示**：")}。`);
-  if (input.listCapNote) out.push(`**${sentence(input.listCapNote).replace(/^大盤轉弱縮量：/, "大盤轉弱縮量**：")}。`);
-  out.push(...groupedPickLines(picks, stance, ai));
+  if (input.listCapNote) out.push(`**${sentence(input.listCapNote).replace(/^(大盤轉弱(?:縮量)?)：/, "$1**：")}。`);
+  out.push(...groupedPickLines(picks, stance, ai, input.listCapNote ?? null));
   const view = str(ai?.view, 220);
   if (view && picks.length > 0) {
     // 把握程度改由程式判定、逐檔顯示（siteRating.ratingConfidence），AI 的 confidence 不再顯示（各入口才會一致）。

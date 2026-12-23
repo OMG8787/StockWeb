@@ -124,3 +124,13 @@ describe("AI 模擬組合：持有中出場價買進後固定", () => {
     expect(keepEntryStop(undefined, null)).toBeNull();
   });
 });
+
+describe("弱市暫停時今日建議的文字", async () => {
+  const { groupedPickLines } = await import("@/lib/ai/actionPicks");
+  it("名單空的原因寫大盤暫停，不寫「沒有通過體質門檻」", () => {
+    const stance = { briefMode: "next-open" as const, nextOpenLabel: "12/24（週四）" };
+    const line = groupedPickLines([], stance, null, "大盤轉弱：加權指數 1 跌破 60 日均線 2，本站暫停新的建議買進")[1];
+    expect(line).toContain("暫停新的建議買進");
+    expect(line).not.toContain("體質門檻");
+  });
+});
