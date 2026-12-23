@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { body, handle } from "@/lib/strategy/http";
 import { detectMarket, normalizeSymbol } from "@/lib/data";
 import { listIndicators, listStrategies, prefetchStrategyTables, StrategyError } from "@/lib/strategy/store";
-import { runBacktest } from "@/lib/strategy/backtest";
+import { backtestWarning, runBacktest } from "@/lib/strategy/backtest";
 import { BACKTEST_MAX_SYMBOLS, getBacktestCandles, loadBacktestSeries } from "@/lib/strategy/backtestData";
 import { warmUniverseBriefly } from "@/lib/strategy/runner";
 
@@ -32,5 +32,6 @@ export const POST = (req: NextRequest) =>
     const start = new Date(`${latest}T00:00:00Z`);
     start.setUTCFullYear(start.getUTCFullYear() - years);
     const result = runBacktest({ cfg: strategy.config, indicators, series, bench, startDay: start.toISOString().slice(0, 10), initialCash });
-    return { strategy: { id: strategy.id, name: strategy.name }, years, symbols, result: { ...result, trades: result.trades.slice(-300) } };
+    const check = backtestWarning(result, symbols.length);
+    return { strategy: { id: strategy.id, name: strategy.name }, years, symbols, ...check, result: { ...result, trades: result.trades.slice(-300) } };
   });

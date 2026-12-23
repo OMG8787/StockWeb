@@ -99,3 +99,19 @@ describe("股票來源格式說明", () => {
     expect(normalizeSources([{ source: "ai", mode: "action_picks", count: 10 }])).toHaveLength(1);
   });
 });
+
+describe("回測可信度警告", async () => {
+  const { backtestWarning } = await import("@/lib/strategy/backtest");
+  const stats = (buys: number) => ({ buys, sells: 0, wins: 0, winRate: null, avgHoldDays: null, fees: 0, realized: 0 });
+  it("用到本站評等且零交易：不可信並說明原因", () => {
+    const r = backtestWarning({ unsupported: ["本站綜合評等"], stats: stats(0), skipped: [] }, 5);
+    expect(r.reliable).toBe(false);
+    expect(r.warning).toContain("0% 不代表策略表現");
+  });
+  it("一般日K策略有交易：可信、沒有警告", () => {
+    expect(backtestWarning({ unsupported: [], stats: stats(3), skipped: [] }, 5)).toEqual({ reliable: true, warning: null });
+  });
+  it("零交易但沒用到無歷史指標：提醒條件可能太嚴", () => {
+    expect(backtestWarning({ unsupported: [], stats: stats(0), skipped: [] }, 5).warning).toContain("條件可能太嚴");
+  });
+});

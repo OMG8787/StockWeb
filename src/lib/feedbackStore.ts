@@ -46,6 +46,10 @@ export interface FeedbackEntry {
   category?: string;
   /** rating＝agent：指派給哪個帳號處理／驗證（開發者指派任務給 AI 代理時用；空白＝給開發者） */
   assignTo?: string;
+  /** rating＝agent：工作分類（見 AGENT_LOG_CATEGORIES；給小工具分類檢視用） */
+  logCategory?: string;
+  /** rating＝agent：誰提出的（見 AGENT_PROPOSERS） */
+  proposedBy?: string;
   /** 回報的帳號（服務金鑰呼叫時沒有） */
   account?: string;
   name?: string;
@@ -99,6 +103,8 @@ export async function appendFeedback(entry: FeedbackEntry, userId = ""): Promise
         Model: entry.model ?? "",
         Category: entry.category ?? "",
         AssignTo: entry.assignTo ?? "",
+        LogCategory: entry.logCategory ?? "",
+        ProposedBy: entry.proposedBy ?? "",
         UserId: userId,
         AtUtc: entry.at,
       },
@@ -129,6 +135,8 @@ function toView(r: Row): FeedbackView | null {
     ...opt("page", r.Page),
     ...opt("category", r.Category),
     ...opt("assignTo", r.AssignTo),
+    ...opt("logCategory", r.LogCategory),
+    ...opt("proposedBy", r.ProposedBy),
     ...opt("account", r.Account),
     ...opt("name", r.Name),
     at: r.AtUtc ?? "",
@@ -228,6 +236,17 @@ export async function updateFeedback(id: string, input: FeedbackUpdate, actor: {
 // ───────── AI 代理問題回報看板（/api/agent/issues；2026-12-22 使用者要求 Muse 回報、開發者修正、雙方互相確認） ─────────
 
 export const AGENT_ISSUE_CATEGORIES = ["資料錯誤", "功能異常", "AI 回答錯誤", "推薦／策略表現", "建議優化", "新聞事件", "驗證任務", "其他"] as const;
+
+/**
+ * 工作分類與提出者（選填；2026-12-23 Muse 回報 FBda46e3…：使用者要在小工具依「程式碼優化／資料查詢優化／網站優化」
+ * 分類檢視並看誰提出的，原本只能用關鍵字推測）。category＝問題性質；logCategory＝要動哪一塊。
+ */
+export const AGENT_LOG_CATEGORIES = ["code", "data-query", "website", "news", "strategy", "data", "other"] as const;
+export const AGENT_LOG_CATEGORY_LABEL: Record<(typeof AGENT_LOG_CATEGORIES)[number], string> = {
+  code: "程式碼優化", "data-query": "資料查詢優化", website: "網站優化", news: "新聞", strategy: "策略與模擬倉", data: "資料正確性", other: "其他",
+};
+export const AGENT_PROPOSERS = ["user", "agent", "developer"] as const;
+export const AGENT_PROPOSER_LABEL: Record<(typeof AGENT_PROPOSERS)[number], string> = { user: "使用者本人", agent: "AI 代理", developer: "開發端" };
 
 /**
  * 回報者（或被指派的帳號）對一筆 agent 項目的動作：

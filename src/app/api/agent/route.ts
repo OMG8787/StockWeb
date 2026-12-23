@@ -4,7 +4,7 @@ import { NEWS_MAX_PER_POST } from "@/lib/agentApi/newsCheck";
 import { API_KEY_SCOPE_LABEL, type ApiKeyScope } from "@/lib/auth/apiKeys";
 import { PERMISSION_LIST } from "@/lib/auth/permissions";
 import { sessionFrom } from "@/lib/auth/server";
-import { AGENT_ISSUE_ACTIONS, AGENT_ISSUE_CATEGORIES } from "@/lib/feedbackStore";
+import { AGENT_ISSUE_ACTIONS, AGENT_ISSUE_CATEGORIES, AGENT_LOG_CATEGORY_LABEL, AGENT_PROPOSER_LABEL } from "@/lib/feedbackStore";
 import { SITE_URL } from "@/lib/site";
 import { getSystemSettings } from "@/lib/systemSettings";
 
@@ -33,6 +33,8 @@ export async function GET(req: NextRequest) {
     guide: `${SITE_URL}/api/agent/guide`,
     rules: AGENT_RULES,
     issueCategories: AGENT_ISSUE_CATEGORIES,
+    issueLogCategories: AGENT_LOG_CATEGORY_LABEL,
+    issueProposers: AGENT_PROPOSER_LABEL,
     issueActions: AGENT_ISSUE_ACTIONS,
     newsMaxPerPost: NEWS_MAX_PER_POST,
     groups: API_GROUPS,

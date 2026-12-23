@@ -403,7 +403,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/agent/issues` — 回報問題（資料錯誤、功能異常、AI 回答錯誤、建議優化…）
 
 - 權限：登入即可
-- body：{ category, title, detail, symbol?, page?, expected?, actual?, evidence? }；category 見 GET /api/agent 的 issueCategories
+- body：{ category, title, detail, symbol?, page?, expected?, actual?, evidence?, logCategory?: code|data-query|website|news|strategy|data|other（工作分類：程式碼優化／資料查詢優化／網站優化／新聞／策略與模擬倉／資料正確性／其他）, proposedBy?: user|agent|developer（誰提出的：使用者本人／AI 代理／開發端） }；category 見 GET /api/agent 的 issueCategories
 - 範例：
 
   ```json
@@ -414,7 +414,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/agent/issues` — 查看我回報的與指派給我的項目、處理進度
 
 - 權限：登入即可
-- 網址參數：view=open|review|confirmed|all（預設 all）、mine=reported|assigned、limit（預設 50，最多 500）
+- 網址參數：view=open|review|confirmed|all（預設 all）、mine=reported|assigned、logCategory=code|data-query|website|news|strategy|data|other、proposedBy=user|agent|developer、limit（預設 50，最多 500）
 - 回傳：items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）
 
 #### `PATCH /api/agent/issues` — 確認修好、退回重改、完成指派任務、補充說明
@@ -558,7 +558,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：模擬倉與策略
 - body：{ strategyId, symbols: string[], years: 1|2|3, initialCash }
-- 回傳：報酬、最大回撤、勝率、交易明細、對照 0050；用到籌碼／基本面／本站評等的條件沒有歷史資料，會標資料不足
+- 回傳：reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported）；用到籌碼／基本面／本站評等的條件沒有歷史資料，一律當作不成立
 
 #### `POST /api/strategy/compare` — 策略疊圖：多個策略在同一批股票的買賣點比較
 
@@ -782,7 +782,12 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`a1c7f4ab0901`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`1a4c0a6d0681`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-23
+
+- POST /api/agent/issues 可帶 logCategory（code／data-query／website／news／strategy／data／other）與 proposedBy（user／agent／developer），GET 會回傳並可用這兩個參數篩選；開發端指派的任務 proposedBy＝developer。
+- POST /api/strategy/backtest 回傳 reliable 與 warning：策略用到沒有逐日歷史的指標（本站評等、籌碼、基本面）或零交易時明講，0% 不再像「沒賺沒賠」。
 
 ### 2026-12-23
 

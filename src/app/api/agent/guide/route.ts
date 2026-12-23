@@ -3,7 +3,7 @@ import { API_GUIDE } from "@/lib/agentApi/apiGuide";
 import { API_CHANGELOG, API_GROUPS, AGENT_RULES, catalogVersion, changesSince, endpointsFor } from "@/lib/agentApi/catalog";
 import { type ApiKeyScope } from "@/lib/auth/apiKeys";
 import { sessionFrom } from "@/lib/auth/server";
-import { AGENT_ISSUE_ACTIONS, AGENT_ISSUE_CATEGORIES } from "@/lib/feedbackStore";
+import { AGENT_ISSUE_ACTIONS, AGENT_ISSUE_CATEGORIES, AGENT_LOG_CATEGORY_LABEL, AGENT_PROPOSER_LABEL } from "@/lib/feedbackStore";
 import { SITE_URL } from "@/lib/site";
 
 /**
@@ -29,6 +29,8 @@ export async function GET(req: NextRequest) {
     guide: API_GUIDE,
     rules: AGENT_RULES,
     issueCategories: AGENT_ISSUE_CATEGORIES,
+    issueLogCategories: AGENT_LOG_CATEGORY_LABEL,
+    issueProposers: AGENT_PROPOSER_LABEL,
     issueActions: AGENT_ISSUE_ACTIONS,
     groups: API_GROUPS,
     endpoints: p.get("allowedOnly") === "1" ? all.filter((e) => e.allowed) : all,

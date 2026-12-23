@@ -49,6 +49,24 @@ export interface BacktestResult {
   skipped: string[];
 }
 
+/**
+ * 回測結果可不可以當成策略表現看（2026-12-23 Muse 回報 FB8bc532…：AI 策略・完整版回測回 0%、沒有警告，
+ * 看起來像三年沒賺沒賠，其實是評等條件在歷史上永遠不成立、零交易）。
+ */
+export function backtestWarning(r: Pick<BacktestResult, "unsupported" | "stats" | "skipped">, symbolCount: number): { reliable: boolean; warning: string | null } {
+  const notes: string[] = [];
+  if (r.unsupported.length) {
+    notes.push(
+      r.stats.buys === 0
+        ? `這個策略用到沒有逐日歷史的指標（${r.unsupported.join("、")}），回測期間這些條件一律不成立，所以一筆都沒買；0% 不代表策略表現，請改用模擬倉從今天往後跑`
+        : `這個策略用到沒有逐日歷史的指標（${r.unsupported.join("、")}），回測時這些條件一律當作不成立，結果跟實際操作會有落差`,
+    );
+  } else if (r.stats.buys === 0) notes.push("回測期間一筆都沒有觸發買進：條件可能太嚴，0% 不代表策略表現");
+  if (r.skipped.length && r.skipped.length >= symbolCount) notes.push("所有股票都抓不到歷史日K，結果無效");
+  else if (r.skipped.length) notes.push(`略過 ${r.skipped.length} 檔抓不到歷史日K的股票：${r.skipped.join("、")}`);
+  return { reliable: r.unsupported.length === 0 && r.stats.buys > 0 && r.skipped.length < symbolCount, warning: notes.length ? notes.join("；") : null };
+}
+
 /** 這個策略用到、但沒有逐日歷史的參考指標（籌碼、基本面、月營收、本站評等、即時五檔） */
 export function unsupportedIndicators(cfg: StrategyConfig, indicators: UserIndicator[]): string[] {
   const ids = new Set(cfg.mode === "score" ? Object.keys(cfg.weights) : [...cfg.buy.ids, ...cfg.sell.ids]);

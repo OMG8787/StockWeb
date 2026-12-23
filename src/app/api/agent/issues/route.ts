@@ -7,6 +7,8 @@ import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
 import {
   AGENT_ISSUE_ACTIONS,
   AGENT_ISSUE_CATEGORIES,
+  AGENT_LOG_CATEGORIES,
+  AGENT_PROPOSERS,
   FEEDBACK_VIEWS,
   FeedbackError,
   agentIssueAction,
@@ -43,6 +45,14 @@ async function handlePOST(req: NextRequest) {
     ["證據", clip(b.evidence, 800)],
   ].filter(([, v]) => v).map(([k, v]) => `【${k}】${v}`).join("\n");
   const assignTo = !s ? clip(b.assignTo, 60) : "";
+  const logCategory = clip(b.logCategory, 20);
+  if (logCategory && !(AGENT_LOG_CATEGORIES as readonly string[]).includes(logCategory)) {
+    return NextResponse.json({ error: `logCategory 必須是：${AGENT_LOG_CATEGORIES.join("、")}` }, { status: 400 });
+  }
+  const proposedBy = clip(b.proposedBy, 20) || (s ? "" : "developer");
+  if (proposedBy && !(AGENT_PROPOSERS as readonly string[]).includes(proposedBy)) {
+    return NextResponse.json({ error: `proposedBy 必須是：${AGENT_PROPOSERS.join("、")}` }, { status: 400 });
+  }
   try {
     const id = await appendFeedback(
       {
@@ -54,6 +64,8 @@ async function handlePOST(req: NextRequest) {
         ...(clip(b.symbol, 20) ? { symbol: clip(b.symbol, 20) } : {}),
         ...(clip(b.page, 200) ? { page: clip(b.page, 200) } : {}),
         ...(assignTo ? { assignTo } : {}),
+        ...(logCategory ? { logCategory } : {}),
+        ...(proposedBy ? { proposedBy } : {}),
         ...(s ? { account: s.acc, name: s.name } : { account: "claude", name: "Claude（開發者）" }),
         at: new Date().toISOString(),
       },
@@ -83,7 +95,11 @@ async function handleGET(req: NextRequest) {
   const limit = Math.min(Math.max(Math.floor(Number(p.get("limit") ?? "50")) || 50, 1), 500);
   try {
     const who = !s || (isAdmin(s.perms) && !mine) ? "all" : { uid: s.uid, account: s.acc };
-    const items = await listAgentIssues(who, { view: view as FeedbackViewFilter, limit, mine });
+    const logCat = p.get("logCategory");
+    const proposer = p.get("proposedBy");
+    const items = (await listAgentIssues(who, { view: view as FeedbackViewFilter, limit: logCat || proposer ? 500 : limit, mine }))
+      .filter((x) => (!logCat || x.logCategory === logCat) && (!proposer || x.proposedBy === proposer))
+      .slice(0, limit);
     return NextResponse.json({ count: items.length, items: items.map(({ userId: _u, ...rest }) => (void _u, rest)) });
   } catch (err) {
     return authErrorResponse(err);

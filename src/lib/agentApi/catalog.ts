@@ -60,13 +60,13 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   // ───────── 問題回報看板 ─────────
   {
     group: G[1], method: "POST", path: "/api/agent/issues", title: "回報問題（資料錯誤、功能異常、AI 回答錯誤、建議優化…）",
-    body: "{ category, title, detail, symbol?, page?, expected?, actual?, evidence? }；category 見 GET /api/agent 的 issueCategories",
+    body: "{ category, title, detail, symbol?, page?, expected?, actual?, evidence?, logCategory?: code|data-query|website|news|strategy|data|other（工作分類：程式碼優化／資料查詢優化／網站優化／新聞／策略與模擬倉／資料正確性／其他）, proposedBy?: user|agent|developer（誰提出的：使用者本人／AI 代理／開發端） }；category 見 GET /api/agent 的 issueCategories",
     example: '{"category":"資料錯誤","title":"2330 今日收盤價不對","detail":"個股頁顯示 1,050，證交所公告 1,045","symbol":"2330","page":"/stock/2330","expected":"1045","actual":"1050","evidence":"https://www.twse.com.tw/…"}',
     returns: "{ id }；開發者（Claude）每次對話都會檢查並修正，修好後狀態變「已完成」並附處理說明",
   },
   {
     group: G[1], method: "GET", path: "/api/agent/issues", title: "查看我回報的與指派給我的項目、處理進度",
-    query: "view=open|review|confirmed|all（預設 all）、mine=reported|assigned、limit（預設 50，最多 500）",
+    query: "view=open|review|confirmed|all（預設 all）、mine=reported|assigned、logCategory=code|data-query|website|news|strategy|data|other、proposedBy=user|agent|developer、limit（預設 50，最多 500）",
     returns: "items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）",
   },
   {
@@ -140,7 +140,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[3], method: "POST", path: "/api/strategy/backtest", title: "策略回測 1～3 年（隔日開盤成交，對照 0050）",
     body: "{ strategyId, symbols: string[], years: 1|2|3, initialCash }",
-    returns: "報酬、最大回撤、勝率、交易明細、對照 0050；用到籌碼／基本面／本站評等的條件沒有歷史資料，會標資料不足",
+    returns: "reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported）；用到籌碼／基本面／本站評等的條件沒有歷史資料，一律當作不成立",
   },
   { group: G[3], method: "POST", path: "/api/strategy/compare", title: "策略疊圖：多個策略在同一批股票的買賣點比較", body: '{ symbols: string[], strategyIds: string[]（可含 "ai"） }' },
   { group: G[3], method: "GET", path: "/api/strategy/screen", title: "股票來源／篩選的選項", returns: "metrics、positions、counts、aiModes、sourcesHelp（sources 每種格式的完整說明）" },
@@ -239,6 +239,14 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-23",
+    catalogVersion: "1a4c0a6d0681",
+    items: [
+      "POST /api/agent/issues 可帶 logCategory（code／data-query／website／news／strategy／data／other）與 proposedBy（user／agent／developer），GET 會回傳並可用這兩個參數篩選；開發端指派的任務 proposedBy＝developer。",
+      "POST /api/strategy/backtest 回傳 reliable 與 warning：策略用到沒有逐日歷史的指標（本站評等、籌碼、基本面）或零交易時明講，0% 不再像「沒賺沒賠」。",
+    ],
+  },
   {
     date: "2026-12-23",
     catalogVersion: "a1c7f4ab0901",
