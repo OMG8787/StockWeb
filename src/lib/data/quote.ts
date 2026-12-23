@@ -102,13 +102,29 @@ export async function getQuote(symbolInput: string, marketHint?: Market): Promis
     degradedTtl,
     async () => {
       try {
-        return market === "TW" ? await fetchTwQuote(symbol) : await fetchUsQuote(symbol);
+        return await withinQuoteBudget(market === "TW" ? fetchTwQuote(symbol) : fetchUsQuote(symbol));
       } catch {
         return null;
       }
     },
     liveSwrOptions(market)
   );
+}
+
+/**
+ * 單檔報價抓取的總時限。fetchWithTimeout 的逾時只算到「收到標頭」，之後讀內容（res.json()）
+ * 卡住沒有上限，會一路等到 Vercel 強制結束（504）。2026-12-23 快取修正後，盤中超過寬限期的
+ * 舊值改為當場重抓（cache.ts effectiveStaleUntil），卡住就變成使用者在等，所以補這道總時限：
+ * 超過就當抓不到（null＝資料暫缺，降級 TTL 1 秒後重試）。9 秒涵蓋 MIS 單次 4 秒＋舊快照重試。
+ */
+export const QUOTE_LOAD_BUDGET_MS = 9_000;
+async function withinQuoteBudget(p: Promise<Quote>): Promise<Quote | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([p, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), QUOTE_LOAD_BUDGET_MS)))]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** 單檔報價抓失敗時 null 的快取時間：要短於關注清單前端的重試間隔（1.2 秒，見

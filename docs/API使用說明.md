@@ -234,6 +234,37 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 完成後逐一按每個按鈕測試（下單用 1 張測試即可），回報：小工具在哪裡點開、哪些按鈕成功、哪些失敗（附狀態碼與 error）。
 ```
 
+### 全功能測試：逐一測試每個 API 與網站功能，問題直接回報
+
+用途：第一次串接完成後，讓 Muse 把所有功能測一遍（含回報問題、模擬倉、策略、新聞寫入）
+
+```text
+你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+- 網站：{{網址}}
+- API 金鑰：{{金鑰}}
+呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
+回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
+完整說明：{{網址}}/help/api
+
+你的任務：把網站所有功能測一遍，找出壞掉、資料錯誤或不好用的地方並回報。
+
+步驟：
+1. GET /api/agent：拿到 endpoints 清單，只測 allowed 為 true 的；把清單依分組列出來當測試表。
+2. 讀取類（GET）逐一呼叫：記錄 HTTP 狀態碼、花費秒數、回傳重點；同時檢查內容合不合理（例如 /api/quote/2330 的價格和時間是不是今天的、漲跌和昨收算得對不對、名單是否空白）。
+3. 寫入類照這個順序測，每一步改完都再讀一次確認：
+   a. 回報：POST /api/agent/issues 送一筆 category「其他」、title「全功能測試：回報功能測試」的測試回報 → GET /api/agent/issues?mine=reported 確認看得到；再用 PATCH {id, action:"comment", note:"測試補充說明"} 測補充。
+   b. 「🛠 回報網站」：POST /api/ask-feedback {"rating":"site","reason":"全功能測試：回報網站功能測試","page":"/"}。
+   c. 新聞：POST /api/agent/news 寫 1 筆真實新聞＋1 筆社群貼文（channel:"social"），看回應的 check 與 corroboration；GET /api/agent/news?channel=social 確認。
+   d. 策略與模擬倉：GET /api/strategy/templates → POST /api/strategy/templates 建一個策略 → POST /api/strategy/sims 建測試倉（name 寫「全功能測試」、initialCash 1000000、autoTrade false）→ POST /api/strategy/sims/{id}/trade 買 1000 股 0050（約 9 萬元，台積電 1000 股會超過 100 萬現金）→ GET /api/strategy/sims/{id} 確認持股與現金扣款（含手續費）→ 賣出 → POST /api/strategy/backtest 回測這個策略 1 年。
+   e. 問 AI：POST /api/ask 問 2 題（例如「2330 現在適合買嗎？」「今天大盤怎麼樣？」），每題間隔至少 10 秒，檢查回答裡的價格和日期是不是今天的。
+   f. 關注清單：GET /api/watchlist → 原樣 PUT 回去（不要改內容）→ 再 GET 確認沒變。
+4. 每發現一個問題就 POST /api/agent/issues 回報（資料錯誤／功能異常／AI 回答錯誤／建議優化），附請求內容、回應、預期與實際；測試用的回報標題都以「全功能測試：」開頭。
+5. 不要刪除任何不是你這次建立的東西；測完把你建立的測試倉與測試策略刪掉（DELETE /api/strategy/sims?id=…、DELETE /api/strategy/strategies?id=…）。
+6. 每分鐘最多 120 次；呼叫之間間隔 1 秒以上。收到「🔐」開頭的錯誤就記下來、跳過那一項，不要換方法繞過。
+
+最後給我一張表：分組｜API｜狀態碼｜秒數｜結果（✅ 正常／⚠️ 可疑／❌ 失敗）｜說明，加上你回報了哪幾筆問題（id 與標題）。
+```
+
 ### 工作規則（GET /api/agent 的 rules）
 
 1. 第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。
