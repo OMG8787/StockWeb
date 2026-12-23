@@ -318,7 +318,17 @@ ${list.grounding}` }], {
         ...(ai ? { model: modelInfo(result.model), fellBackToLite: premiumFellBack(result.model) } : {}),
       };
     },
-    { forceRefresh }
+    {
+      forceRefresh,
+      // 這個時段還沒有任何 AI 版本：先回程式版（名單、價位本來就是程式算的），AI 解說背景寫好後下一次就會帶上；訪客不現場等 AI。
+      placeholder: () => ({
+        ai: null,
+        labels: Object.fromEntries(list.picks.map((p) => [p.symbol.toUpperCase(), p.label])),
+        notChaseSymbol: list.notChase?.symbol ?? null,
+        usedAi: false,
+        generatedAt: new Date().toISOString(),
+      }),
+    }
   ).catch(() => null);
 
   // 每檔即時現價（2026-10-07 使用者：四入口出現的每一檔都要顯示當前現價）：不進快取層、每次回應用 getQuote 重算

@@ -64,7 +64,7 @@ export interface DailyBrief {
 // v8：2026-10-05 快報改成「今日重點＋現象→原因→後續＋明天要留意」600~900字（使用者嫌太簡短、沒因果）
 // v9：2026-10-05 改成依時點重寫（slotCache.ts）
 // v10：2026-10-06 參考資料新增「融資融券組合判讀」區塊（marginSignal.ts，只有非中性才附）
-const BRIEF_CACHE_KEY = "daily-brief:v10";
+const BRIEF_CACHE_KEY = "daily-brief:v11"; // v11：2026-12-23 大盤行附程式算好的漲跌點數（formatIndexLine），作廢寫錯點數的快報
 
 function listStocks(items: Array<{ name: string; symbol: string; changePercent: number }>): string {
   return items.map((i) => `${i.name}(${i.symbol})：${i.changePercent >= 0 ? "+" : ""}${i.changePercent}%`).join("、");

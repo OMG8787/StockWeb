@@ -93,13 +93,26 @@ function pickDailyBar(quote: Quote, bar: TwDailyBar | undefined, now: Date): TwD
   return bar;
 }
 
+/**
+ * 今天已收盤（settled-today）時，成交量改用官方個股日成交（跟個股頁日 K 同一份快取）。
+ * 2026-12-23 Muse 全功能測試：收盤後 MIS 的量只算盤中整股（2330：23,877 張＝23,877,000 股），
+ * 證交所 STOCK_DAY 含盤後定價與零股（25,865,548 股），報價跟日 K 同一天差了約 199 萬股。
+ * 官方日資料還沒出來（日 K 沒有今天那根）就維持 MIS；只在官方量 ≥ MIS 量時才換（官方只會多不會少）。
+ * 只用在單檔報價，全市場報價表不套（會變成對上千檔各抓一次日 K）。
+ */
+async function withOfficialSettledVolume(quote: Quote, now: Date): Promise<Quote> {
+  if (classifyTwQuoteTradeDate(quote.tradeDate, "TW", now) !== "settled-today") return quote;
+  const candle = (await getChart(quote.symbol, "5d", "TW").catch(() => null))?.candles.find((c) => c.time === quote.tradeDate);
+  return candle && candle.volume >= (quote.volume ?? 0) ? { ...quote, volume: candle.volume } : quote;
+}
+
 /** 單檔：盤中原樣回傳；非交易時段且 MIS 不可信時改用盤後日行情（查不到就維持原值）。 */
 export async function reconcileTwListedQuote(
   quote: Quote,
   exchange: TwListedExchange,
   now: Date = new Date()
 ): Promise<Quote> {
-  if (!needsDailyBar(quote, now)) return quote;
+  if (!needsDailyBar(quote, now)) return withOfficialSettledVolume(quote, now);
   const bar = pickDailyBar(quote, (await getTwDailyBarMap(exchange)).get(quote.symbol), now);
   if (!bar) return quote;
   const rebuilt = quoteFromDailyBar(quote, bar);

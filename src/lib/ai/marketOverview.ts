@@ -22,6 +22,17 @@ import { describeMarketHistory } from "./marketHistoryText";
  * 有內容時，最後再接一段【市場歷史與情緒走勢】（見 marketHistoryText.ts）；這個函式
  * 維持同步、簽名不變，三個呼叫端不用改。
  */
+/**
+ * 一行指數：點位＋程式算好的漲跌點數＋百分比。2026-12-23 Muse 全功能測試抓到：原本只給百分比，
+ * 規則又要 AI 寫「跌X點（-Y%）」，AI 只好自己算，把加權跌 1,396.36 點寫成 1,344.45 點（拿收盤價×跌幅）。
+ * 點數由程式給，AI 只照抄（快報、AI 問答、今日建議共用這一行）。
+ */
+export function formatIndexLine(i: Pick<IndexQuote, "name" | "price" | "change" | "changePercent">): string {
+  const sign = i.change >= 0 ? "+" : "";
+  const points = Number.isFinite(i.change) ? `${sign}${Math.round(i.change * 100) / 100}點，` : "";
+  return `${i.name}：${i.price}（${points}${sign}${i.changePercent}%）`;
+}
+
 export function buildMarketOverviewText(
   indices: IndexQuote[],
   taifexFutures: TaifexFuturesQuote | null,
@@ -30,7 +41,7 @@ export function buildMarketOverviewText(
   const indexLines =
     indices.length === 0
       ? "（大盤指數目前無法取得）"
-      : indices.map((i) => `${i.name}：${i.price}（${i.change >= 0 ? "+" : ""}${i.changePercent}%）`).join("\n");
+      : indices.map(formatIndexLine).join("\n");
   // 台指期夜盤跟前面的加權指數/道瓊等現貨指數不同，是「盤後衍生性商品」，
   // 一定要附帶交易中/已收盤狀態跟資料時間，不能讓 AI 誤把它講成即時現貨指數。
   const macroText = describeMacroSnapshot(macro);
