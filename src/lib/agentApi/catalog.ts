@@ -244,6 +244,7 @@ export const API_CHANGELOG: ApiChange[] = [
     catalogVersion: "1a4c0a6d0681",
     items: [
       "POST /api/agent/issues 可帶 logCategory（code／data-query／website／news／strategy／data／other）與 proposedBy（user／agent／developer），GET 會回傳並可用這兩個參數篩選；開發端指派的任務 proposedBy＝developer。",
+      "新聞 check：消息在該股最近一次成交之後才發布（例如收盤後的消息）改判「無法比對」並寫「待下一個交易時段驗證」，不再拿公布前的收盤價判背離。",
       "POST /api/strategy/backtest 回傳 reliable 與 warning：策略用到沒有逐日歷史的指標（本站評等、籌碼、基本面）或零交易時明講，0% 不再像「沒賺沒賠」。",
     ],
   },

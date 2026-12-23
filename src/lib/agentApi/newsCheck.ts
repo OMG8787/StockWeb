@@ -24,6 +24,23 @@ export interface NewsQuoteSnap {
   name: string;
   price: number;
   changePercent: number;
+  /** 這個價格的成交時間（ISO；上游沒給就沒有） */
+  tradeTime?: string;
+}
+
+/**
+ * 消息在報價成交時間之後超過這麼久才發布＝今天的漲跌是消息公布「前」的反應，不能拿來判背離。
+ * 2026-12-23 Muse 回報（FB178ddb…）：21:00 批次國安基金（19:39 公布）、川普晶片法案（18:02）、SpaceX 採購輝達（20:11）
+ * 都比對到收盤價，被誤判背離。
+ */
+export const NEWS_AFTER_QUOTE_GRACE_MIN = 10;
+
+/** 消息是不是在這筆報價之後才發布（是＝這次漲跌無法驗證這則消息）。 */
+export function publishedAfterQuote(publishedAt: string, q: NewsQuoteSnap | null): boolean {
+  if (!q?.tradeTime) return false;
+  const pub = Date.parse(publishedAt);
+  const tt = Date.parse(q.tradeTime);
+  return Number.isFinite(pub) && Number.isFinite(tt) && pub > tt + NEWS_AFTER_QUOTE_GRACE_MIN * 60_000;
 }
 
 export type NewsVerdict = "一致" | "背離" | "無法比對" | "中性";
@@ -68,8 +85,10 @@ export function checkNews(
     const q = quotes.get(sym) ?? null;
     // 2026-12-23 Muse 回報（FB592d7903…）：同一則新聞對不同股票可能一利多一利空（Intel 拿單＝NVDA 失單），可逐檔指定
     const sentiment = item.symbolSentiments?.[sym] ?? item.sentiment;
-    const verdict = symbolVerdict(sentiment, q);
+    const after = publishedAfterQuote(item.publishedAt, q);
+    const verdict = after ? "無法比對" : symbolVerdict(sentiment, q);
     if (!q) flags.push(`查無代號或暫時抓不到報價：${sym}`);
+    else if (after) flags.push(`${q.name}(${sym}) 消息在最近一次成交之後才發布，今天的 ${fmtPct(q.changePercent)} 是消息公布前的走勢，待下一個交易時段驗證`);
     else if (verdict === "背離") {
       flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但今天股價 ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }

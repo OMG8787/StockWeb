@@ -153,7 +153,7 @@ async function quoteSnaps(symbols: string[]): Promise<Map<string, NewsQuoteSnap 
   const res = await getQuotesBatch(uniq.map((symbol) => ({ symbol, market: detectMarket(symbol) }))).catch(() => uniq.map(() => null));
   uniq.forEach((sym, i) => {
     const q = res[i];
-    out.set(sym, q && Number.isFinite(q.price) && q.price > 0 ? { symbol: sym, name: q.name, price: q.price, changePercent: q.changePercent } : null);
+    out.set(sym, q && Number.isFinite(q.price) && q.price > 0 ? { symbol: sym, name: q.name, price: q.price, changePercent: q.changePercent, ...(q.tradeTime ? { tradeTime: q.tradeTime } : {}) } : null);
   });
   return out;
 }

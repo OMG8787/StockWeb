@@ -115,3 +115,17 @@ describe("回測可信度警告", async () => {
     expect(backtestWarning({ unsupported: [], stats: stats(0), skipped: [] }, 5).warning).toContain("條件可能太嚴");
   });
 });
+
+describe("收盤後發布的新聞不判背離", async () => {
+  const { checkNews } = await import("@/lib/agentApi/newsCheck");
+  const q = new Map([["2330", { symbol: "2330", name: "台積電", price: 2065, changePercent: -3.73, tradeTime: "2026-12-23T05:30:00Z" }]]);
+  it("19:39 公布的利多比對 13:30 收盤：無法比對＋說明，不是背離", () => {
+    const r = checkNews({ sentiment: "positive", publishedAt: "2026-12-23T19:39:00+08:00", symbols: ["2330"] }, q, new Date("2026-12-23T13:00:00Z"));
+    expect(r.symbols[0].verdict).toBe("無法比對");
+    expect(r.flags.join()).toContain("待下一個交易時段驗證");
+  });
+  it("盤中公布的利多遇大跌：照樣判背離", () => {
+    const r = checkNews({ sentiment: "positive", publishedAt: "2026-12-23T10:00:00+08:00", symbols: ["2330"] }, q, new Date("2026-12-23T06:00:00Z"));
+    expect(r.symbols[0].verdict).toBe("背離");
+  });
+});
