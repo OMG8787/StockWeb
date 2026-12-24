@@ -1,5 +1,6 @@
 import { cached } from "@/lib/data/cache";
 import { getChart } from "@/lib/data/chart";
+import { getQuotesBatch } from "@/lib/data/quoteBatch";
 import { listAgentIssues } from "@/lib/feedbackStore";
 import { linkedAccounts } from "@/lib/auth/accountLinks";
 import { getStockRatings } from "@/lib/ai/stockRating";
@@ -11,6 +12,7 @@ import { attachBench0050, BENCH_SYMBOL, benchRangeFor } from "./benchNav";
 import { compareStrategies, MAX_COMPARE_STRATEGIES } from "./compare";
 import { AI_STRATEGY_ID, AI_STRATEGY_NAME, type Signal } from "./history";
 import { withHistory } from "./historyTest";
+import { valueSim } from "./simValue";
 import { listIndicators, listSimHistories, listSims, listStrategies, type Owner, type SimHistory, type SimView, type StrategyView } from "./store";
 
 /**
@@ -23,8 +25,9 @@ export interface SimSummary {
   name: string;
   strategyName: string;
   autoTrade: boolean;
+  /** 即時總值（抓不到現價的以成本計），跟單一模擬倉頁同一個算法 */
   equity: number;
-  /** 建立至今報酬 % */
+  /** 建立至今報酬 %（即時） */
   returnPct: number;
   /** 有每日淨值的期間（跟 0050 比較用） */
   from: string | null;
@@ -53,11 +56,12 @@ export interface AccountSummary {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function summarizeSim(sim: SimView, h: SimHistory, bench: Parameters<typeof attachBench0050>[1], strategyName: string): SimSummary {
+export function summarizeSim(sim: SimView, h: SimHistory, bench: Parameters<typeof attachBench0050>[1], strategyName: string, prices: Map<string, number> = new Map()): SimSummary {
+  const live = valueSim(sim, (k) => prices.get(k));
   const { summary } = attachBench0050(h.nav, bench);
   const sells = h.trades.filter((t) => t.side === "sell" && t.pnl != null);
   return {
-    id: sim.id, name: sim.name, strategyName, autoTrade: sim.autoTrade, equity: sim.equity, returnPct: r2(sim.returnPct),
+    id: sim.id, name: sim.name, strategyName, autoTrade: sim.autoTrade, equity: Math.round(live.equity), returnPct: r2(live.returnPct),
     from: summary?.from ?? null, to: summary?.to ?? null,
     bench0050Pct: summary?.bench0050ReturnPct ?? null, excessVs0050Pct: summary?.excessVs0050Pct ?? null,
     maxDrawdownPct: h.nav.length > 1 ? r2(maxDrawdown([sim.initialCash, ...h.nav.map((n) => n.equity)])) : null,
@@ -90,7 +94,12 @@ async function loadAccounts(me: Owner & { name: string }): Promise<{ data: Accou
 export async function getAccountSummaries(me: Owner & { name: string }): Promise<{ generatedAt: string; accounts: AccountSummary[] }> {
   const { data, histories } = await loadAccounts(me);
   const first = data.flatMap((d) => d.sims).map((s) => histories.get(s.id)?.nav[0]?.day).filter((x): x is string => !!x).sort()[0];
-  const chart = first ? await getChart(BENCH_SYMBOL, benchRangeFor(first, taipeiDayKey())).catch(() => null) : null;
+  const held = [...new Map(data.flatMap((d) => d.sims).flatMap((s) => s.positions).map((p) => [`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol }])).entries()];
+  const [chart, quotes] = await Promise.all([
+    first ? getChart(BENCH_SYMBOL, benchRangeFor(first, taipeiDayKey())).catch(() => null) : null,
+    held.length ? getQuotesBatch(held.map(([, r]) => r)).catch(() => []) : [],
+  ]);
+  const prices = new Map(held.flatMap(([k], i): Array<[string, number]> => (quotes[i]?.price ? [[k, quotes[i].price]] : [])));
   const accounts = await Promise.all(
     data.map(async ({ who, sims, strategies }): Promise<AccountSummary> => {
       const [withH, issues] = await Promise.all([
@@ -99,7 +108,7 @@ export async function getAccountSummaries(me: Owner & { name: string }): Promise
       ]);
       return {
         account: who.account, name: who.name, self: who.self, canOperate: who.canOperate,
-        sims: sims.map((s) => summarizeSim(s, histories.get(s.id) ?? { trades: [], nav: [] }, chart?.candles ?? [], strategyNameOf(s, strategies))),
+        sims: sims.map((s) => summarizeSim(s, histories.get(s.id) ?? { trades: [], nav: [] }, chart?.candles ?? [], strategyNameOf(s, strategies), prices)),
         strategies: withH.map((s) => ({ id: s.id, name: s.name, summary: s.summary, status: s.history.status, history: s.history.text })),
         issues: { open: issues.filter((i) => i.status === "待處理").length, latest: issues.slice(0, 5).map((i) => ({ id: i.id, at: i.at, title: i.question, status: i.status })) },
       };

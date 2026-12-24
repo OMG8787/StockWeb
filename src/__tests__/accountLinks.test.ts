@@ -7,6 +7,7 @@ import { PERM } from "@/lib/auth/permissions";
 import { encodeSession, SESSION_COOKIE, type SessionPayload } from "@/lib/auth/sessionCookie";
 import { getStore, MemoryStore, setStoreForTests, type Row } from "@/lib/auth/store";
 import { handle } from "@/lib/strategy/http";
+import { POST as postSim } from "@/app/api/strategy/sims/route";
 import { judgeConclusion, summarizeSim, whyNotHeld } from "@/lib/strategy/accountCompare";
 import type { SimView, StrategyView } from "@/lib/strategy/store";
 
@@ -105,6 +106,19 @@ describe("?account= 參數", () => {
   });
 });
 
+describe("代操作不能新建模擬倉", () => {
+  it("沒帶 id（新建）擋下；自己新建不受影響", async () => {
+    const id = await link();
+    await setAllowOperate(bob, id, true);
+    const post = (q: string) =>
+      postSim(new NextRequest(`http://x/api/strategy/sims${q}`, { method: "POST", body: JSON.stringify({ name: "倉", autoTrade: false, sources: [], initialCash: 1_000_000 }), headers: { cookie: `${SESSION_COOKIE}=${encodeSession(amy)}` } }));
+    const res = await post("?account=bob");
+    expect([res.status, (await res.json()).error]).toEqual([403, expect.stringContaining("不能替對方新建")]);
+    const own = await post("");
+    expect([own.status, (await own.json()).error]).toEqual([200, undefined]);
+  });
+});
+
 describe("合併判斷", () => {
   const sim = (o: Partial<SimView> = {}) => ({ id: "S", name: "倉A", strategyId: "ST", initialCash: 100, cash: 100, equity: 110, returnPct: 10, autoTrade: true, positions: [], lastRunNote: "", ...o }) as unknown as SimView;
   const st = { id: "ST", config: { maxPositions: 1, positionPct: 20 } } as unknown as StrategyView;
@@ -130,6 +144,9 @@ describe("合併判斷", () => {
     const nav = [90, 120, 110].map((equity, i) => ({ day: `2026-12-2${i + 1}`, equity, cash: 0, indexClose: null }));
     const bench = [100, 101, 102].map((c, i) => ({ time: `2026-12-2${i + 1}`, open: c, high: c, low: c, close: c, volume: 0 }));
     expect(summarizeSim(sim(), { trades: [trade("sell", 5), trade("sell", -1), trade("buy", null)], nav }, bench, "策略")).toMatchObject({ maxDrawdownPct: -10, sells: 2, winRate: 50, bench0050Pct: 2, excessVs0050Pct: 20.22 });
+    // 總值用即時價；抓不到的以成本計
+    const held = sim({ positions: [{ market: "TW", symbol: "2330", shares: 1, avgCost: 10 }, { market: "TW", symbol: "2317", shares: 1, avgCost: 5 }] as never });
+    expect(summarizeSim(held, { trades: [], nav: [] }, bench, "策略", new Map([["TW:2330", 25]]))).toMatchObject({ equity: 130, returnPct: 30 });
     expect(summarizeSim(sim(), { trades: [], nav: [] }, bench, "策略")).toMatchObject({ maxDrawdownPct: null, winRate: null, excessVs0050Pct: null });
   });
 });

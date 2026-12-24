@@ -134,7 +134,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[3], method: "GET", path: "/api/strategy/accounts", title: "合併比較：自己與已連結帳號的模擬倉績效、策略、回報",
     returns: "accounts[{account、name、self、canOperate（對方是否開放你代操作）、sims[{id、name、strategyName、equity、returnPct、from、to、bench0050Pct、excessVs0050Pct、maxDrawdownPct、sells、winRate、positions、lastRunNote}]、strategies[{id、name、summary、status、history}]、issues{open、latest}}]",
-    note: "連結要本人在網頁帳號設定「連結帳號」申請、由對方同意（或管理員綁定），不能用 API 金鑰建立、同意或開放代操作。連結後，/api/strategy/sims（含明細）、/api/strategy/strategies、/api/strategy/indicators 的 GET 可加 ?account=對方帳號 讀對方的資料；對方開放代操作時，模擬倉的 POST（設定、run、trade）也可加 account，但不能刪除、不能改策略。不帶 account 一律是自己的。",
+    note: "連結要本人在網頁帳號設定「連結帳號」申請、由對方同意（或管理員綁定），不能用 API 金鑰建立、同意或開放代操作。連結後，/api/strategy/sims（含明細）、/api/strategy/strategies、/api/strategy/indicators 的 GET 可加 ?account=對方帳號 讀對方的資料；對方開放代操作時，模擬倉的 POST（設定、run、trade）也可加 account，但不能新建或刪除模擬倉、不能改策略。不帶 account 一律是自己的。",
   },
   {
     group: G[3], method: "GET", path: "/api/strategy/accounts/judgement", title: "合併判斷：各帳號持股的差異、原因與本站評等結論",
@@ -416,6 +416,15 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "a576e093cf15",
+    items: [
+      "GET /api/strategy/accounts 的 equity、returnPct 改用即時報價計算，跟單一模擬倉頁一致。",
+      "代操作不能替對方新建模擬倉（POST /api/strategy/sims?account= 沒帶 id 會回 403）。",
+      "策略歷年回測的說明文字寫明固定 20 檔大型股與起訖日期。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "f8797b6b7436",

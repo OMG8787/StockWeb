@@ -90,7 +90,7 @@ export function describeHistory(stored: Stored | undefined, unsupported: string[
   return {
     status: "verified",
     beatsBoth,
-    text: `${HISTORY_YEARS} 年回測 ${signed(r.totalReturnPct)}，${r.excessReturnPct == null ? "沒有 0050 對照" : `比 0050 ${r.excessReturnPct >= 0 ? "多" : "少"} ${Math.abs(r.excessReturnPct)} 個百分點`}；最大回撤 ${signed(r.maxDrawdownPct)}；${seg}`,
+    text: `${HISTORY_YEARS} 年回測（固定 ${r.symbols} 檔大型股，${r.start}～${r.end}）${signed(r.totalReturnPct)}，${r.excessReturnPct == null ? "沒有 0050 對照" : `比 0050 ${r.excessReturnPct >= 0 ? "多" : "少"} ${Math.abs(r.excessReturnPct)} 個百分點`}；最大回撤 ${signed(r.maxDrawdownPct)}；${seg}`,
     result: r,
   };
 }

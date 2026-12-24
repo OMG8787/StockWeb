@@ -97,11 +97,11 @@ export default function AccountLinksPanel({ myAccount, admin }: { myAccount: str
                       checked={l.iAllow}
                       disabled={busy}
                       onChange={(e) =>
-                        (!e.target.checked || confirm(`允許 ${l.other.account} 操作你的模擬倉？對方可以下單、執行策略、修改模擬倉設定，但不能刪除。`)) &&
+                        (!e.target.checked || confirm(`允許 ${l.other.account} 操作你的模擬倉？對方可以下單、執行策略、修改模擬倉設定，但不能新建或刪除。`)) &&
                         act({ action: "allow", id: l.id, allow: e.target.checked }, e.target.checked ? "已開放代操作" : "已關閉代操作")
                       }
                     />
-                    <span>允許 {l.other.account} 操作我的模擬倉（下單、執行、改設定；不能刪除）</span>
+                    <span>允許 {l.other.account} 操作我的模擬倉（下單、執行、改設定；不能新建或刪除）</span>
                   </label>
                   <p className="text-xs text-(--text-muted)">{l.theyAllow ? `${l.other.account} 已開放你操作對方的模擬倉` : `${l.other.account} 只開放你查看`}</p>
                 </>

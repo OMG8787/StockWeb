@@ -50,11 +50,11 @@ function Performance({ accounts }: { accounts: AccountSummary[] }) {
         <p className="mt-2 text-sm text-(--text-muted)">還沒有模擬倉。</p>
       ) : (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-sm tabular-nums">
+          <table className="w-full min-w-[36rem] text-sm tabular-nums">
             <thead className="border-b border-(--gridline) text-xs text-(--text-muted)">
               <tr>
                 <th className="py-2 text-left font-normal">帳號與模擬倉</th>
-                {["總報酬", "同期 0050", "贏 0050", "最大回撤", "勝率", "期間"].map((c) => (
+                {["總報酬", "贏 0050", "同期 0050", "最大回撤", "勝率", "期間"].map((c) => (
                   <th key={c} className="px-2 text-right font-normal">
                     {c}
                   </th>
@@ -64,13 +64,13 @@ function Performance({ accounts }: { accounts: AccountSummary[] }) {
             <tbody>
               {rows.map(({ a, s }) => (
                 <tr key={s.id} className="border-b border-(--gridline) align-top">
-                  <th scope="row" className="max-w-56 py-2 text-left font-normal">
+                  <th scope="row" className="min-w-24 max-w-32 py-2 text-left font-normal [overflow-wrap:anywhere] sm:max-w-56">
                     {s.name}
                     <span className="block text-xs text-(--text-muted)">{a.self ? `${a.account}（自己）` : a.account}</span>
                   </th>
                   <td className={`px-2 py-2 text-right ${upDownCls(s.returnPct)}`}>{pct(s.returnPct)}</td>
-                  <td className="px-2 py-2 text-right">{pct(s.bench0050Pct)}</td>
                   <td className={`px-2 py-2 text-right ${upDownCls(s.excessVs0050Pct ?? 0)}`}>{s.excessVs0050Pct == null ? "—" : `${s.excessVs0050Pct > 0 ? "+" : ""}${s.excessVs0050Pct.toFixed(2)}`}</td>
+                  <td className="px-2 py-2 text-right">{pct(s.bench0050Pct)}</td>
                   <td className="px-2 py-2 text-right">{pct(s.maxDrawdownPct)}</td>
                   <td className="px-2 py-2 text-right">{s.winRate == null ? "—" : `${s.winRate}%（${s.sells} 筆）`}</td>
                   <td className="whitespace-nowrap px-2 py-2 text-right text-xs text-(--text-muted)">{s.from ? `${s.from} 起` : "還沒有淨值紀錄"}</td>
@@ -80,7 +80,7 @@ function Performance({ accounts }: { accounts: AccountSummary[] }) {
           </table>
         </div>
       )}
-      <p className="mt-2 text-xs text-(--text-muted)">「贏 0050」是百分點，從模擬倉有第一筆每日淨值那天算起，所以可能跟總報酬的起點差一天。期間不同的模擬倉，請看「贏 0050」比較，不要直接比總報酬。</p>
+      <p className="mt-2 text-xs text-(--text-muted)">「總報酬」用即時報價算。「贏 0050」是百分點，從模擬倉有第一筆每日淨值那天算起，所以可能跟總報酬的起點差一天。期間不同的模擬倉，請看「贏 0050」比較，不要直接比總報酬。</p>
     </section>
   );
 }

@@ -9,6 +9,7 @@ import SimForm from "@/components/strategy/SimForm";
 import { api, runBusy, money, pct, universeLabel, upDownCls, useList, type Sim, type Strategy } from "@/components/strategy/api";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
 import StockRiskBadge from "@/components/StockRiskBadge";
+import { valueSim } from "@/lib/strategy/simValue";
 import { useStockRiskFlags } from "@/lib/useStockRiskFlags";
 
 interface Trade {
@@ -130,14 +131,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
   }, [positions]);
 
   const live = useMemo(() => {
-    if (!data) return null;
-    const rows = data.sim.positions.map((p) => {
-      const price = quotes[`${p.market}:${p.symbol}`]?.price ?? null;
-      const value = (price ?? p.avgCost) * p.shares;
-      return { ...p, price, value, pnlPct: price ? (price / p.avgCost - 1) * 100 : null };
-    });
-    const equity = data.sim.cash + rows.reduce((a, r) => a + r.value, 0);
-    return { rows, equity, missingQuotes: rows.filter((r) => r.price == null).length };
+    return data && valueSim(data.sim, (k) => quotes[k]?.price);
   }, [data, quotes]);
   // 處置／注意股警示（只標示，不影響模擬倉的買賣規則）
   const risk = useStockRiskFlags((data?.sim.positions ?? []).filter((p) => p.market === "TW").map((p) => p.symbol));
@@ -163,7 +157,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
   if (!data || !live) return <p className="text-sm text-(--text-muted)">載入中…</p>;
   const { sim, trades, nav } = data;
   const strategy = strategies.items?.find((s) => s.id === sim.strategyId);
-  const totalReturn = (live.equity / sim.initialCash - 1) * 100;
+  const totalReturn = live.returnPct;
   const sells = trades.filter((t) => t.side === "sell" && t.pnl != null);
   const wins = sells.filter((t) => (t.pnl ?? 0) > 0).length;
 

@@ -26,11 +26,13 @@ async function actingOwner(req: NextRequest, me: Owner): Promise<Owner> {
   return resolveLinkedOwner(me.userId, account, write);
 }
 
-export async function handle(req: NextRequest, fn: (owner: Owner) => Promise<unknown>): Promise<NextResponse> {
+/** fn 的 linked＝這次是在操作已連結的對方帳號 */
+export async function handle(req: NextRequest, fn: (owner: Owner, linked: boolean) => Promise<unknown>): Promise<NextResponse> {
   const owner = ownerOf(req);
   if (!owner) return NextResponse.json({ error: "未登入" }, { status: 401 });
   try {
-    return NextResponse.json(await fn(await actingOwner(req, owner)));
+    const acting = await actingOwner(req, owner);
+    return NextResponse.json(await fn(acting, acting.userId !== owner.userId));
   } catch (err) {
     if (err instanceof StrategyError) return NextResponse.json({ error: err.message }, { status: err.status });
     return authErrorResponse(err);
