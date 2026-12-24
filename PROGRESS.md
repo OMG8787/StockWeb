@@ -415,7 +415,18 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - **服務金鑰（SERVICE_API_KEY，標頭 `Authorization: Bearer`）只能讀**，寫入型 API 要 swk_ 金鑰或登入身分；驗證寫入要先準備測試用 swk_ 金鑰。2026-12-22。
 - **寫入型 cron 路由必須自己檢查 CRON_SECRET**；**GITHUB_TOKEN 推送不會觸發其他 workflow**（版本紀錄要由 auto-fix.yml 自己寫）；**RuntimeKv 會在測試之間殘留**（測試要清）；**PowerShell 跑 npx 要用 npx.cmd**。2026-12-22 工作日誌「紀錄庫」。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 10:45 台北；10/7～10/16、12/22 已完成的舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 11:45 台北；10/7～10/16、12/22 已完成的舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
+
+**12/24 11:45 交接（使用者：「先把紀錄寫交接」；用量 96%，13:20 台北重置；沒有 agent 在跑；工作區只剩 recLedgerMath.ts 換行差異，不要提交）——下一個對話依序做：**
+1. 跑 `py scripts/check-feedback.py 2026-12-24T03:43:57Z`（上次 11:43 檢查：新回饋 0、待處理 7＝FB7b7d、FB0266、5 筆新功能建議）。
+2. **整合三個 agent 的成果**（規格全文在 `docs/handoff/2026-12-24-integration.md`，含端點欄位、changelog 句子、手冊草稿、預熱函式、導覽名稱）：①`src/lib/agentApi/catalog.ts` 加 8 支端點（events×3、market×3、backtest 新參數／欄位、策略指標 market_gauge／stock_gauge）＋ API_CHANGELOG 12/24 一筆（catalogVersion 照測試失敗訊息填）；②`src/lib/help/manual.ts` 加「市場熱度」「事件行事曆」章節、策略／回測段落補新功能；③`npx tsx scripts/gen-docs.ts`；④warm-cache 加 getEventCalendar(14)、getStockEvents("2330")、getSectorRrg()、getInstitutionalRank("total","buy",1,"all")（後兩個 15:30 後）；⑤SiteHeader 導覽加「市場熱度」/market、「事件行事曆」/calendar；⑥全套測試＋build；⑦派獨立驗證 agent（Sonnet、限時 30 分）驗正式站三組 API 與畫面（/market、/calendar、個股「事件與風險」、回測新欄位、375 寬）。
+3. 修 `chipsHistory.ts` `DATED_TABLE_TTL_MS`：資料日是今天的法人表改短快取（比照 marketHistory `dayDataTtl`）＋測試＋key 升版。
+4. 驗證通過後把 Muse 回報標完成：FBae83709e（事件／處置）、FBb765c66f（熱力圖＋RRG）、FBd39e6308（法人雙榜；選股器 preset 未做＝策略庫已有法人連買／PE／殖利率／月營收條件）、FB6ca6454c（回測真實性＋當沖比／借券）——說明寫明未做部分（RRG 只上市、借券只比前一日、ETF 含海外成分無漲跌幅未區分）。
+5. 12/25 09:00～09:05 觀察：/api/indices 開盤不停昨收（FB145b）、首頁焦點排行與 AI 模擬組合不空白（FB0266，模擬組合 API 冷啟動曾 8.3 秒）；11:30／13:00 盤中檢查後 Muse 看 checkLog 掃描檔數（FBf74d 驗收）。
+6. 之後：FB7b7d 策略準確度（買進評等 20 日勝率 35%、均報酬 −7.75%，但同期加權 60 日 −21%；先重跑 `py scripts/check-rating-log.py` 看對同市值超額與 t 值，再決定訊號頁標示歷史勝率／弱策略降權——動評分規則前要先回測）；FB1c68f117 警示推播＋本益比河流圖＋ETF 溢價警示（未開工）。
+7. 使用者要自己做：紀錄庫第二階段（貼 gas/Archive.gs、執行 setup、部署、Vercel 加 ARCHIVE_GAS_URL／ARCHIVE_GAS_SECRET）；第三階段（CLAUDE_CODE_OAUTH_TOKEN、Claude GitHub App、GITHUB_DISPATCH_TOKEN／GITHUB_REPO、打開系統開關）；登入看首頁儀表板、台指期兩列、AI 建議清單、個股出場價、/market、/calendar。
+8. 舊待辦仍有效：跨模型評測（大盤行加點數、試撮措辭、新指標接 AI）、管理頁直接輸入 LLM 金鑰、「為何輸 0050」分析、CLAUDE.md 瘦身（27KB）、cds-project-audit、cds-verify-app、Muse 歷史事件接回測、每週自動回測、新聞隔日補驗、revalidateWaitMs 評估。
+9. 本機注意：同一工作目錄同時只能開一個 next dev（Next 16 目錄鎖）；不可用跨磁碟目錄連結（12/24 MKT 因此搬空 node_modules）；本機假帳號要在 Git Bash 用 `AUTH_GAS_URL= AUTH_STORE= npx next dev`；本機 .env.local 連正式 Redis。
 
 **下次開新對話先做（依序）：** ①跑 `py scripts/check-feedback.py <「AI 回饋檢查紀錄」的上次時間>`；②問使用者 Muse 第一階段做完沒：做完就用 `GET /api/agent/logs?kind=api`（服務金鑰）確認 Muse 有呼叫紀錄，再看 `/api/agent/news?channel=social` 的 corroboration、Muse 回報的 issue 格式；③使用者完成第二、三階段後手動跑 GitHub Actions 驗收。
 **12/23 17:20 現況（main，沒有 agent 在跑）：** 今天全部提交並上線（最後 `22b2554`）。使用者決定（原話）：「此帳號交給他操作」→ **Austin（高割離席）帳號歸 Muse**，金鑰末 4 碼 NorD；「不用管用量，就一直跑，把資料跑完」。Muse 依使用者排程每天 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00 執行（台美港日新聞＋原物料＋匯率），寫進 /api/agent/news 與 /api/agent/research。
