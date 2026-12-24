@@ -138,6 +138,8 @@ const TW_LIVE_MARKET_MAP_TTL_MS = LIVE_CACHE_TTL_MS;
 // 3 秒跟 marketIndices.ts 的 INDEX_DEGRADED_TTL_MS 同一個量級：短到能自我
 // 修復，又不至於在上游真的降級時讓每個請求都各自重打一次全市場批次抓取。
 const MARKET_MAP_DEGRADED_TTL_MS = 3_000;
+/** 拿到殘缺報價表後要等多久再重抓：要超過殘缺表的快取時間，否則重抓還是讀到同一份 */
+export const MARKET_MAP_RETRY_WAIT_MS = MARKET_MAP_DEGRADED_TTL_MS + 500;
 // 回傳筆數低於「這個市場預期規模」的這個比例，就視為降級。50% 是刻意寬鬆的
 // 門檻——真正的批次抓取部分失敗，觀察到的是暴跌到個位數/低兩位數百分比
 // （例如實測過 0筆／50筆，對 universe 規模約 2000 筆），不是「差一點點」；
@@ -155,6 +157,22 @@ const MARKET_MAP_DEGRADED_RATIO = 0.5;
  * 規模時，只快取 `MARKET_MAP_DEGRADED_TTL_MS`（3秒），讓系統能盡快自我修復，
  * 不用乾等一整個正常TTL；筆數正常時維持原本的TTL不變。
  */
+/** 報價表筆數是否明顯不足（低於股票清單的一半＝這次批次抓取部分或整批失敗） */
+export async function isQuoteMapDegraded(market: Market, map: Map<string, Quote>): Promise<boolean> {
+  return map.size < (await universeFor(market)).length * MARKET_MAP_DEGRADED_RATIO;
+}
+
+/**
+ * 同 getMarketQuoteMap，但拿到殘缺表時等殘缺快取過期再重抓一次（冷啟動沒有舊表可回時，第一次可能是空表）。
+ * 給「一次性、少了資料就會給出錯誤結論」的呼叫端用（類股熱力圖）；首頁等輪詢畫面照用 getMarketQuoteMap。
+ */
+export async function getMarketQuoteMapRetryOnce(market: Market): Promise<Map<string, Quote>> {
+  const first = await getMarketQuoteMap(market);
+  if (!(await isQuoteMapDegraded(market, first))) return first;
+  await new Promise((r) => setTimeout(r, MARKET_MAP_RETRY_WAIT_MS));
+  return getMarketQuoteMap(market);
+}
+
 export async function getMarketQuoteMap(market: Market): Promise<Map<string, Quote>> {
   const ttl = market === "TW" && isTwQuoteWindow() ? TW_LIVE_MARKET_MAP_TTL_MS : MARKET_MAP_TTL_MS;
   const pool = await universeFor(market);

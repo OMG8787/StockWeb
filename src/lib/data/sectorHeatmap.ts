@@ -1,4 +1,4 @@
-import { getMarketQuoteMap } from "./marketQuoteMap";
+import { getMarketQuoteMapRetryOnce } from "./marketQuoteMap";
 import { getTwUniverse } from "./universe";
 import { getTwCompanyProfileMap, type TwCompanyProfile } from "./twCompanyProfile";
 import { isTwQuoteWindow } from "@/lib/pollingSchedule";
@@ -23,8 +23,13 @@ export interface SectorHeatmap {
   /** 符合條件的股票中，有取得報價（算進熱力圖）的比例(%)；全市場報價表部分失敗時會偏低 */
   quoteCoverage: number;
   sectors: HeatmapSector[];
+  /** 報價覆蓋率不到一半時的說明（報價表暫時抓不到，數字不完整、請稍後再看）；正常時不出現 */
+  note?: string;
   generatedAt: string;
 }
+
+/** 覆蓋率低於這個百分比就附 note（跟模擬倉「掃描覆蓋率不到一半不可靠」同一個門檻） */
+const LOW_COVERAGE_PCT = 50;
 
 /** 不放進熱力圖的產業別（不是一般產業） */
 const SKIP_SECTORS = new Set(["未分類", "存託憑證", "ETF"]);
@@ -32,7 +37,7 @@ const SKIP_SECTORS = new Set(["未分類", "存託憑證", "ETF"]);
 export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promise<SectorHeatmap> {
   const [universe, quotes, profiles] = await Promise.all([
     getTwUniverse(),
-    getMarketQuoteMap("TW"),
+    getMarketQuoteMapRetryOnce("TW"),
     getTwCompanyProfileMap().catch(() => new Map<string, TwCompanyProfile>()),
   ]);
   const inputs: HeatmapStockInput[] = [];
@@ -60,14 +65,18 @@ export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promi
   }
   const { sizeBy, sectors } = buildSectorHeatmap(inputs);
   const tradeDate = [...dateCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const quoteCoverage = eligible > 0 ? Math.round((inputs.length / eligible) * 100) : 0;
   return {
     exchange,
     sizeBy,
     live: isTwQuoteWindow(),
     tradeDate,
     stockCount: sectors.reduce((s, x) => s + x.count, 0),
-    quoteCoverage: eligible > 0 ? Math.round((inputs.length / eligible) * 100) : 0,
+    quoteCoverage,
     sectors,
+    ...(quoteCoverage < LOW_COVERAGE_PCT
+      ? { note: `全市場報價暫時只抓到 ${quoteCoverage}%（證交所報價表抓取失敗），類股數字不完整，請稍後再看` }
+      : {}),
     generatedAt: new Date().toISOString(),
   };
 }

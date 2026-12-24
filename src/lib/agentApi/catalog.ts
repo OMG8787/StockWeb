@@ -177,7 +177,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[4], method: "GET", path: "/api/market/sector-heatmap", title: "類股熱力圖：每個類股的市值加權漲跌、市值、漲跌家數與成分股",
     query: "exchange=TWSE|TPEX|all（預設 all）", example: "/api/market/sector-heatmap?exchange=TWSE",
-    returns: "exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率，偏低時數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt",
+    returns: "exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率%）、note（覆蓋率不到 50% 時才有：報價表暫時抓不到、數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt",
   },
   {
     group: G[4], method: "GET", path: "/api/market/sector-rrg", title: "類股輪動 RRG：上市各類股相對加權指數的強弱四象限",
@@ -291,6 +291,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-24",
+    catalogVersion: "f809ca48b17e",
+    items: [
+      "GET /api/market/sector-heatmap 新增 note：全市場報價覆蓋率不到 50% 時說明數字不完整（以前報價表暫時抓不到時只回空 sectors）；報價表殘缺時會等一下重抓一次。",
+    ],
+  },
   {
     date: "2026-12-24",
     catalogVersion: "ac08a7e5eed3",

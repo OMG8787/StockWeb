@@ -14,6 +14,7 @@ vi.mock("@/lib/data/companyData", () => ({ getTwFundamentalsMap: async () => new
 vi.mock("@/lib/data/volumeHistory", () => ({ getVolumeHistory: async () => null }));
 vi.mock("@/lib/watchlistStore", () => ({ getServerWatchlist: async () => [] }));
 vi.mock("@/lib/strategy/smartList", () => ({ getSmartList: async () => ({ entries: [] }) }));
+vi.mock("@/lib/data/marketQuoteMap", () => ({ MARKET_MAP_RETRY_WAIT_MS: 5 }));
 vi.mock("@/lib/data/universe", () => ({ ensureTwUniverseWarm: async () => {}, findInUniverse: () => null }));
 
 import { runSources } from "@/lib/strategy/screen";

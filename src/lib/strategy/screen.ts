@@ -8,6 +8,7 @@ import type { SearchItem } from "@/lib/data/types";
 import { combineSources, describeSource, slicePosition, periodDays, type ScreenConfig, type ScreenMetric, type ScreenedStock, type SourceMode, type StockSource } from "./screenConfig";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { StrategyError, getAlertConfig } from "./store";
+import { MARKET_MAP_RETRY_WAIT_MS } from "@/lib/data/marketQuoteMap";
 
 export * from "./screenConfig";
 
@@ -57,12 +58,11 @@ async function metricValues(metric: ScreenMetric, items: SearchItem[]): Promise<
  * 現在少於 MIN_TRADED_FOR_RANKING 檔就等一下重抓一次，仍不足就丟錯，讓呼叫端在 errors／執行說明寫出原因。
  */
 const MIN_TRADED_FOR_RANKING = 300;
-const RANKING_RETRY_WAIT_MS = 2_000;
 async function tradedTwUniverse(): Promise<SearchItem[]> {
   const load = async () => (await searchStocks({ market: "TW", sortBy: "volume", sortDir: "desc" })).filter((i) => i.volume > 0);
   let items = await load();
   if (items.length >= MIN_TRADED_FOR_RANKING) return items;
-  await new Promise((r) => setTimeout(r, RANKING_RETRY_WAIT_MS));
+  await new Promise((r) => setTimeout(r, MARKET_MAP_RETRY_WAIT_MS));
   items = await load();
   if (items.length >= MIN_TRADED_FOR_RANKING) return items;
   throw new StrategyError(`全市場即時報價暫時只抓到 ${items.length} 檔（證交所報價表抓取失敗），這次無法依指標排名，下一輪再試`);

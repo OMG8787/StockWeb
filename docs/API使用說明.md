@@ -666,7 +666,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/market/sector-heatmap?exchange=TWSE
   ```
-- 回傳：exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率，偏低時數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt
+- 回傳：exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率%）、note（覆蓋率不到 50% 時才有：報價表暫時抓不到、數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt
 
 #### `GET /api/market/sector-rrg` — 類股輪動 RRG：上市各類股相對加權指數的強弱四象限
 
@@ -867,7 +867,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`ac08a7e5eed3`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`f809ca48b17e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-24
+
+- GET /api/market/sector-heatmap 新增 note：全市場報價覆蓋率不到 50% 時說明數字不完整（以前報價表暫時抓不到時只回空 sectors）；報價表殘缺時會等一下重抓一次。
 
 ### 2026-12-24
 
