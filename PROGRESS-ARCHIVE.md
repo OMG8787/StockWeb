@@ -23,6 +23,36 @@
 
 ---
 
+## 接手狀態舊內容（12/22；2026-12-24 從 PROGRESS.md「接手狀態」原文搬來，已完成項目）
+
+**12/22 17:30 現況：四個 agent（A～D）與追加需求 8、10 全部完成並上線，沒有 agent 在跑。** main 在乾淨 HEAD（`9eabcf5`）跑全套 vitest 104 檔 874 個通過；正式站確認今日建議縮量說明（38,667 跌破 60 日線 42,993，16→2 檔）與近端出場價（新潤 30.7／出場 29.75）已生效。
+**還沒做／排定（逐條）：**
+- ✅ 12/22 21:15 獨立驗證 agent 完成（正式站只讀，證據在 scratchpad\verify）：今日建議縮量 2 檔、出場差 3.1%／8.0%（8% 是上限、含等號，非 bug）、新聞牆與 2330／6488／AAPL 相關新聞、data-check、/help/api 都通過。發現 AAPL 相關新聞混入報價頁／債券頁／ETF 績效頁 → 已修（`88d8b38` `71b34f7` 加 TradingView 那筆一起提交；newsExtras.isNonNewsTitle 只過濾頁面，AI 新聞池未動）。「原本 13／14 檔」是 agent 在不同時間看畫面與打 API（名單重算），同一回應內同源，非 bug。/help/changelog 空白＝等使用者設好 GitHub Actions（正式啟用清單第三階段）。⏳ 未驗：首頁「AI 建議清單」分頁 ⚠️ 縮量說明、帳號設定三個面板、/admin「🤖 AI 排序」（需一般／管理員登入，請使用者登入時看一眼）。⏳ AI 參考資料的 Google 新聞池也有同類報價頁，要過濾需先跑跨模型評測。
+- ✅ 12/23 11:10～11:30 盤中即時性量測（scratchpad\B\lat-1223.json）：根因是快取寬限期與多 instance，不是 TTL，所以 **TTL 不調**（調成 10 秒只會多打證交所、增加被封 IP 風險）；已修快取核心（見工作日誌 12/23）。上游 MIS 本身落後（upstreamLag 6～86 秒交替）已有 retryStale 防護，不動。部署後補量 10 輪（lat-1223-after.json）：報價 cacheAgeSec 中位數 39.2→約 0 秒、p90 158.7→40.4 秒、最大 14 小時→80 秒（樣本 30 筆；剛部署的 instance 記憶體是空的，可能讓結果偏好）。⏳ 12/24 09:30 再跑一次 `py scripts/measure-latency.py --rounds 15` 確認「隔天盤中回前一晚報價」真的消失（這個只有過夜才測得到）。
+
+**12/22 使用者新需求（逐條，原話節錄；全部是累加）：**
+1. ✅（`afef20a`；正式站煙霧測試 12/22 16:25 通過：壞金鑰 401、範本 10 個、新聞與回報看板 API 正常、說明頁未登入會轉登入頁）「加入 muse 建立帳號操作，一邊操作一邊回報問題……將功能都開放成 API，muse 要串接，他直接將問題寫回系統，然後他會排程查詢新聞資料寫入資料庫，然後資料庫也要比對資料，做出判斷……現在先把 API 完成，我先複製給 MUSE 讓他自動登入」＋「需要有操作手冊跟 API 使用，請參考 FonegleWeb」＋「API 要可以操作網頁，尤其是模擬策略那邊」。**待使用者做**：右上角「👥 帳號與權限」建 Muse 帳號（勾「API 串接」＋行情、AI 問答、今日建議、AI 模擬組合、評等看板、模擬倉與策略）→「⚙️ 帳號設定 → 🔌 API 與 AI 串接」選 Muse 產生金鑰 → 複製提示詞給 Muse。Muse 第一次呼叫成功後＝正式站金鑰流程驗證完成（本機已全流程實測）。
+2. ✅（D，見 7 下方）「回去跑 20-30 年前數據一路跑來，然後看新聞、市場型態、市場心情等各種指數、黃金、債券、各國國債、加密貨幣、石油、原物料、那斯達克等各種指數，需要做出數據跟比對，然後依照這些去判斷推測風波」。零花費限制：資料源只能用免費的（FRED 已有免費金鑰、Yahoo 歷史日 K、Stooq 等，開工前查證）。
+3. ✅（C `5c6d2c8`）「參考 FonegleWeb 建立一個試算表程式碼，存進歷史數據跟回饋資料，API 進入後可以抓這些資料，系統本身也可以因為這樣觸發 Claude 重新修改專案後發布 git……每版優化都需要有紀錄 LOG，然後 API 使用等紀錄也需要，API 沒有刪除功能所以不能刪除紀錄，另外資料庫也要參考 FonegleWeb 要有紀錄資料庫用量、備份等能力」。規劃：Redis 仍是主資料庫（10/08 使用者嫌試算表太慢才換掉），試算表當「只增不刪」的紀錄庫（歷史數據、回饋、API 呼叫紀錄、版本紀錄）＋用量統計＋定期備份到雲端硬碟（照 FonegleWeb 的 dbStatus_／dbBackup_）。自動修改發布：GitHub Actions＋claude-code-action 用訂閱的 CLAUDE_CODE_OAUTH_TOKEN（已查證可行，不需付費 API 金鑰，但會用到使用者的訂閱額度）。**使用者 12/22 決定：「回報觸發＋每日巡檢」**（Muse 回報→網站通知 GitHub 啟動 Claude 修，多筆合併一次；另每天固定巡一次補漏；測試沒過不推送）。需要使用者執行 `claude setup-token` 並把憑證存進 GitHub Secrets（做好 workflow 時再請他做）。下一步就做這項＋試算表紀錄庫。
+使用者 12/22 總結方向（原話）：「結論就是要做一份自我優化雙 AGENT 互相監督 muse 操作，Claude 修改 git 的橋樑製成的網站」——第 1 項是橋的第一段，第 3 項是自動觸發 Claude 修改發布的那段。
+5. ✅（`880be17`）「此功能我希望可以在設定頁面中開關（唯獨系統管理員可以）」→ 帳號設定頁「🛠 系統開關」：暫停整個 AI 代理 API、自動修改發布（預設關）。
+6. ✅（B `9de52d5` `fb88998` `e09e65b` `bc20469`；A `9eabcf5`）「請開始大改操作流程，目前是因為我數據常常不穩定，AI 抓的資料也是會錯誤，所以我需要多方比對，自我訓練，另外參考 FonegleWeb 專案中的 AI 排序」＋「預測資料非常不準確，即時資料超級不及時並且推薦清單感覺是推薦超多，成功率不高，就 1-2 個成功暴漲，但是其他賠很慘，導致總數依然非常不准」＋「請統整我今天需求一次做優化修改」。
+   - **診斷（12/22 16:15，rec-ledger 648 筆，10/15～12/22）**：20 日勝率 AI 22.7%（平均 −9.57%）、共振 30.4%（−8.67%）；同期 0050 約 −15%，相對 0050 超額僅 +0.9～+1.2%；最差單筆 −45～−52%（停損沒落實，只有 57% 紀錄有停損價）；去掉最好 5% 後平均 −12%；AI 名單每天新增平均 7.7 檔、最多 38 檔；大盤下跌時仍推買進。
+   - **12/22 16:20 派工（四個平行，每個只動自己的檔案，都不改 PROGRESS.md，由 main 彙整）**：
+     - A（Opus high）推薦品質：少而精、停損落實、大盤轉弱降檔、自我訓練；先回測（樣本內＋2022～2024 樣本外＋rec-ledger）證明比現行好才上線，改提示詞要跑跨模型評測。
+     - B（Opus medium）資料多方比對＋即時性量測＋AI 排序（照 FonegleWeb：多組／多金鑰／多模型排序、當日額度用完自動跳過到重置、每把測試、依實測表現自動排序；管理頁新分頁）；AI 流程改動要跑跨模型評測。
+     - C（Sonnet medium）紀錄庫（新的試算表 Apps Script，只增不刪：API 呼叫紀錄、版本紀錄、歷史數據與回饋備份；API 只能讀不能刪）＋資料庫用量與備份（照 FonegleWeb dbStatus_／dbBackup_）＋自動修改發布 workflow（回報觸發＋每日巡檢、依系統開關、測試沒過不推送）。需要使用者：建新試算表並部署 Apps Script、`claude setup-token` 存 GitHub Secrets、Vercel 加 GitHub dispatch token。
+     - D（Sonnet medium）20～30 年總經／跨資產歷史資料（只用免費來源）＋對台股的比對與風險預測回測報告。
+     - 四個都在 16:25 前派出，時限 150 分（約 18:55 前回報）；main 用 Monitor 每 5 分心跳。agent 沒回報時先 SendMessage 詢問，10 分鐘沒回應就停掉、只重派未完成項目。各自未完成的 patch 在 scratchpad\A～D\。
+     - B 16:22 回報：這台裝置的 .env.local 沒有 GEMINI／NVIDIA／GROQ 金鑰，跨模型評測本機跑不了 → 排序設計成「沒有自訂、沒有統計時順序與現在逐項相同」，評測延後。**待使用者**：提供 AI 金鑰到這台的 .env.local（或用 vercel env pull），才能補跑評測（A 若改提示詞也需要）。
+7. ✅（`2b2ad68` docs/正式啟用清單.md）使用者 12/22 16:27：「完成之後要告訴我該如何處理我該入哪些，要串接哪些才能正式開始」→ 四個 agent 全部完成、驗證後，main 要寫一份 docs/正式啟用清單.md（照順序、每一步在哪個畫面、要填什麼、做完怎麼確認），並在回覆裡給精簡版。已知項目：Muse 帳號與金鑰、AI 金鑰補到這台 .env.local（評測用）、claude setup-token→GitHub Secrets（CLAUDE_CODE_OAUTH_TOKEN、SERVICE_API_KEY、CRON_SECRET）、GitHub fine-grained token→Vercel（GITHUB_DISPATCH_TOKEN、GITHUB_REPO）、新試算表＋Archive.gs 部署→Vercel（ARCHIVE_GAS_URL、ARCHIVE_GAS_SECRET）、帳號設定頁打開「自動修改發布」；C 的報告會補齊。
+   - D ✅ 已完成（`11e3212`、`39f943e`）：1997 起 27 序列免費資料；跨資產預測力小（27 特徵 logistic 測試 AUC 0.536 過擬合）；有效的是加權跌破 200 日線降級（2016～2026 減碼 50%：回撤 −33.8%→−25.3%、夏普 1.06→1.15）與 20 日波動 ≥ 訓練期 80 分位（約 29%）減量；12/22 濾網全亮。已轉給 A 驗證。
+8. ✅ B 完成（`8271418`；全套 vitest 876 個、build 通過；main 抽查正式站 /api/news-feed 第一頁已有鉅亨網、Yahoo股市來源；寫入社群貼文的正式站驗證待使用者建 Muse 的 swk_ 金鑰後，用 GET /api/agent/news?channel=social 確認 corroboration 欄位；AI 問答大盤段尚未接 Muse 項目；mops t05sr01_1 回 302 不接）：使用者 12/22 17:00「然後網路資料不只有現有的，應該多去開發搜尋，另外要能夠讓muse寫入，因為她可以更快看到meta資料，寫入後就可以一起參考新聞」（main 解讀「meta資料」＝Meta 平台社群貼文）。內容：①多來源新聞轉接層（觀測站重大訊息、鉅亨、Yahoo RSS、Finnhub；只用免費免金鑰）；②AgentNews 加 channel／platform／author，社群去重，程式判斷是否有佐證；③新聞頁標示 Muse 寫入；AI grounding 接 AgentNews 用系統開關 museNewsInAi 預設關（本機無 AI 金鑰，跑完跨模型評測才開）；新聞不進評等分數。
+   - 進度：A 2/5（停損改近端移動：AI 名單平均 −7.17%→−3.38%；只取前 5 名 20 日 −8.5%→−3.0%）；B 已推 `fb88998`（AI 排序回歸修正：以 isConfigured 為準）、`e09e65b`（多方比對、/api/agent/data-check）；main 推 `2b2ad68`（docs/正式啟用清單.md，PAT 只需 Contents 讀寫已查證）。
+   - 17:20 B 第一輪完成（`9de52d5` `fb88998` `e09e65b` `bc20469`；main 抽查正式站 data-check 2330 一致）；17:22 喚醒 B 開工需求 8（時限 120 分）。**排定：12/23 09:30～10:00 main 跑** `py scripts/measure-latency.py --symbols 2330,2317,6488 --rounds 30 --interval 40`，cacheAgeSec 中位數＞10 秒就把台股盤中單檔報價 TTL 25→10 秒（quote.ts）；upstreamLagSec 大則不調。待補跑：跨模型評測（docs/eval/2026-12-ai-order-plan.md，等使用者補 AI 金鑰）。B 建議雷區（MIS 收盤後 tlong=14:30、tpex 首抓 20 秒、isConfigured 為準）收尾時補進索引。
+9. 使用者 12/22 17:40 決定（原話）：「API就先留空，讓系統管理員建立，現在應該只有右下角機器人會使用LLM，之後再新增跟順序等」「目前應該有填一把放在伺服器上了」→ 本機 .env.local 不補 AI 金鑰、不用 vercel env pull；跨模型評測延後到管理員補齊金鑰（正式站目前一把 Gemini）；museNewsInAi 維持關閉。main 已告知：LLM 實際用在 AI 問答（ask.ts）、今日建議／明日操作說明（actionBrief）、每日快報（brief）、新聞摘要（newsfeed）、教學助手（helpAnswer）、AI 模擬組合檢討（simPortfolio/review）。⏳ 之後再做（使用者說之後再新增）：管理頁讓系統管理員直接輸入／新增 LLM 金鑰並排序（參考 FonegleWeb 瘋菓管理系統/js/pages/api-keys.js；目前「🤖 AI 排序」只能排序與測試環境變數裡的金鑰，不能在頁面輸入金鑰）。
+10. ✅（`b5987de`）使用者 12/22：「個股頁也加新聞區塊」→ 個股頁「相關新聞」（newsExtras.getStockNewsItems：多來源＋Muse 寫入該檔，5 分鐘快取，Suspense 串流；來源標示抽成 NewsOriginBadges 與新聞牆共用）。驗證：tsc、eslint、newsSources＋crossEntry 測試 32 個通過；正式站 /stock/2330 出現鉅亨網、Yahoo股市、官方重大訊息，/stock/AAPL 有新聞。
+
 ## 接手狀態舊內容（2026-10-07～10-16；2026-12-23 從 PROGRESS.md「接手狀態」原文搬來）
 
 **10/16 17:00：使用者需求全部完成（含策略搜尋第一版策略、教學助手、Austin「策略無法刪除」修正 `821f622`）。排定觀察已確認（17:05 查 Redis）：14:40 推薦紀錄每日排程有跑（`done:2026-10-16`、當日新增 19 筆、持有中 共振 14／AI 48）；Austin 智能清單 10:00、12:30 兩輪都有自動跑（掃 299／311 檔、清單 196 檔）。剩下：第一版策略範本（`c1fd65c`）正式站外觀尚未另行驗證。**
