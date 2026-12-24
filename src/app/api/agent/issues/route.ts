@@ -9,6 +9,7 @@ import {
   AGENT_ISSUE_CATEGORIES,
   AGENT_LOG_CATEGORIES,
   AGENT_PROPOSERS,
+  FEEDBACK_KEEP,
   FEEDBACK_VIEWS,
   FeedbackError,
   agentIssueAction,
@@ -25,7 +26,8 @@ import {
  *
  * - POST：回報；本機腳本（服務金鑰、沒有登入身分）可帶 assignTo 指派任務給某個帳號（例如請 Muse 驗證）。
  * - GET：登入者看自己回報的＋指派給自己的；管理員與本機腳本看全部。
- * - PATCH：{ id, action, note }，見 feedbackStore.agentIssueAction。
+ * - PATCH：{ id, action, note }，見 feedbackStore.agentIssueAction。開發端用 scripts/resolve-feedback.py（標狀態或 --comment 只留言）。
+ * - 每筆的 thread＝完整往來時間軸，lastAt／lastRole＝最後一次有動作的時間與是誰。
  */
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -97,8 +99,9 @@ async function handleGET(req: NextRequest) {
     const who = !s || (isAdmin(s.perms) && !mine) ? "all" : { uid: s.uid, account: s.acc };
     const logCat = p.get("logCategory");
     const proposer = p.get("proposedBy");
-    const items = (await listAgentIssues(who, { view: view as FeedbackViewFilter, limit: logCat || proposer ? 500 : limit, mine }))
-      .filter((x) => (!logCat || x.logCategory === logCat) && (!proposer || x.proposedBy === proposer))
+    const since = p.get("since");
+    const items = (await listAgentIssues(who, { view: view as FeedbackViewFilter, limit: logCat || proposer || since ? FEEDBACK_KEEP : limit, mine }))
+      .filter((x) => (!logCat || x.logCategory === logCat) && (!proposer || x.proposedBy === proposer) && (!since || (x.lastAt || x.at) > since))
       .slice(0, limit);
     return NextResponse.json({ count: items.length, items: items.map(({ userId: _u, ...rest }) => (void _u, rest)) });
   } catch (err) {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getStore, type Row } from "@/lib/auth/store";
 import { taipeiNow } from "@/lib/auth/accounts";
+import { TW_ETF_CODE } from "@/lib/data/twse";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import {
   ALERT_KINDS,
@@ -137,6 +138,7 @@ export async function saveServerAlertRule(
   if (paramError) throw new StrategyError(paramError);
   if (symbol === ALL_HOLDINGS ? kind !== "stop_loss" : !/^[0-9][0-9A-Z]{3,5}$/.test(symbol))
     throw new StrategyError(symbol === ALL_HOLDINGS ? "「所有持股（*）」只能用在停損規則" : "請填台股代號（4～6 碼，例如 2330、00878）");
+  if (kind === "etf_premium" && !TW_ETF_CODE.test(symbol)) throw new StrategyError(`${symbol} 不是 ETF，沒有淨值可以算折溢價（ETF 代號是 00 開頭，例如 0050）`);
   const now = taipeiNow();
   if (!old && cur.rules.length >= SERVER_ALERT_LIMITS.maxRules) throw new StrategyError(`伺服器警示每個帳號最多 ${SERVER_ALERT_LIMITS.maxRules} 條`);
   const name = old && old.symbol === symbol && old.name ? old.name : await resolveName(symbol);

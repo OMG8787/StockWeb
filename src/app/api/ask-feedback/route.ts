@@ -24,7 +24,7 @@ import {
  * - POST：有「AI 問答」權限的帳號（proxy 擋）；寫入失敗回 503，前端會提示並保留內容。
  * - GET：`/api/ask-feedback?limit=50&rating=down&view=open`，新到舊（view：open 待處理、
  *   review 已完成待確認、confirmed 已確認、all）。只給管理員與本機腳本（服務金鑰）。
- * - PATCH：`{ id, status?, resolveNote?, confirm?, adminNote? }` 更新處理狀態。管理員全部可改；
+ * - PATCH：`{ id, status?, resolveNote?, confirm?, adminNote?, comment? }` 更新處理狀態（comment＝只留言、不改狀態）。管理員全部可改；
  *   本機腳本（scripts/resolve-feedback.py）只能標處理狀態與說明，確認一定要管理員。
  */
 const MAX_LIMIT = FEEDBACK_KEEP;

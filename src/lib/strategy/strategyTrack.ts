@@ -84,7 +84,7 @@ export function signalVerdict(lines: AlertLine[]): string | null {
   if (new Set(lines.map((l) => l.current)).size < 2) return null;
   const others = (want: (l: AlertLine) => boolean) => lines.filter((l) => l.id !== AI_LINE_ID && want(l));
   const weak = others((l) => l.track?.level === "weak");
-  const weakNote = weak.length ? `${weak.map(lineLabel).join("、")}歷史表現輸給買進持有，僅供參考。` : "";
+  const weakNote = weak.length ? `${weak.map(lineLabel).join("、")}的回測沒有每段期間都贏過買進持有，僅供參考。` : "";
   const ai = lines.find((l) => l.id === AI_LINE_ID);
   if (ai?.current) {
     const agree = others((l) => l.current === ai.current).length;

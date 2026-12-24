@@ -57,6 +57,20 @@ export interface FeedbackEntry {
   at: string;
 }
 
+/** 一筆回饋的往來時間軸（舊到新）。action：resolved 已修好、wontfix 不處理、reopen 改回待處理、confirm、rework、done、comment */
+export interface FeedbackEvent {
+  /** 台北時間 YYYY-MM-DD HH:mm:ss */
+  at: string;
+  role: FeedbackRole;
+  by: string;
+  action: "resolved" | "wontfix" | "reopen" | "confirm" | "rework" | "reset" | "done" | "comment";
+  note: string;
+}
+export const FEEDBACK_ROLES = ["developer", "agent", "admin"] as const;
+export type FeedbackRole = (typeof FEEDBACK_ROLES)[number];
+/** 時間軸最多留幾則（超過丟最舊的） */
+const THREAD_MAX = 40;
+
 export interface FeedbackView extends FeedbackEntry {
   id: string;
   /** 回報者的 UserId（判斷是不是自己回報的；不對外顯示也沒關係） */
@@ -72,6 +86,35 @@ export interface FeedbackView extends FeedbackEntry {
   confirmedBy: string;
   confirmedAt: string;
   adminNote: string;
+  /** 完整往來（處理說明、留言、驗證結果；退回重改後舊的說明也留著） */
+  thread: FeedbackEvent[];
+  /** 最後一次有動作的時間（ISO UTC）與是誰；2026-12-24 以前的舊資料是空字串 */
+  lastAt: string;
+  lastRole: FeedbackRole | "";
+}
+
+/** 讀時間軸；還沒有時間軸的舊資料用處理說明、管理員備註還原，第一次有新動作時才不會被蓋掉 */
+function threadOf(r: Row): FeedbackEvent[] {
+  if (r.Thread) {
+    try {
+      const t = JSON.parse(r.Thread) as unknown;
+      if (Array.isArray(t)) return t as FeedbackEvent[];
+    } catch {
+      // 壞掉就用下面的還原
+    }
+  }
+  const out: FeedbackEvent[] = [];
+  if (r.ResolveNote) out.push({ at: r.ResolvedAt ?? "", role: "developer", by: "開發端", action: r.Status === "不處理" ? "wontfix" : "resolved", note: r.ResolveNote });
+  if (r.AdminNote) out.push({ at: r.ConfirmedAt ?? "", role: "admin", by: r.ConfirmedBy || "管理員", action: "comment", note: r.AdminNote });
+  return out;
+}
+
+/** 把新動作接到時間軸，並記下最後是誰動的（檢查腳本靠這個找「對方有新動作」的項目） */
+function threadPatch(row: Row, events: Array<Omit<FeedbackEvent, "at">>, now: Date): Row {
+  if (events.length === 0) return {};
+  const at = taipeiNow(now);
+  const thread = [...threadOf(row), ...events.map((e) => ({ at, ...e }))].slice(-THREAD_MAX);
+  return { Thread: JSON.stringify(thread), LastAtUtc: now.toISOString(), LastRole: events[events.length - 1].role };
 }
 
 export async function appendFeedback(entry: FeedbackEntry, userId = ""): Promise<string> {
@@ -107,6 +150,9 @@ export async function appendFeedback(entry: FeedbackEntry, userId = ""): Promise
         ProposedBy: entry.proposedBy ?? "",
         UserId: userId,
         AtUtc: entry.at,
+        Thread: "",
+        LastAtUtc: "",
+        LastRole: "",
       },
     },
     { op: "trim", table: "Feedback", keep: FEEDBACK_KEEP },
@@ -149,6 +195,9 @@ function toView(r: Row): FeedbackView | null {
     confirmedBy: r.ConfirmedBy ?? "",
     confirmedAt: r.ConfirmedAt ?? "",
     adminNote: r.AdminNote ?? "",
+    thread: threadOf(r),
+    lastAt: r.LastAtUtc ?? "",
+    lastRole: r.LastRole ? pick(FEEDBACK_ROLES, r.LastRole, "agent") : "",
   };
 }
 
@@ -188,6 +237,8 @@ export interface FeedbackUpdate {
   /** 只有管理員能用：confirmed＝確認完成、rework＝退回重改、reset＝改回未確認 */
   confirm?: string;
   adminNote?: string;
+  /** 只回一句話、不改狀態（開發端或管理員） */
+  comment?: string;
 }
 
 const clip = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -200,8 +251,11 @@ export async function updateFeedback(id: string, input: FeedbackUpdate, actor: {
   const [rows] = (await getStore().batch([{ op: "read", table: "Feedback" }])) as Row[][];
   const row = rows.find((r) => r.ID === id);
   if (!row) throw new FeedbackError("查無這筆回饋", 404);
-  const now = taipeiNow();
+  const nowDate = new Date();
+  const now = taipeiNow(nowDate);
   const patch: Row = {};
+  const who = actor ? { role: "admin" as const, by: actor.name } : { role: "developer" as const, by: "開發端" };
+  const events: Array<Omit<FeedbackEvent, "at">> = [];
 
   if (input.status !== undefined) {
     if (!(FEEDBACK_STATUSES as readonly string[]).includes(input.status)) throw new FeedbackError("未知的處理狀態");
@@ -228,7 +282,25 @@ export async function updateFeedback(id: string, input: FeedbackUpdate, actor: {
       throw new FeedbackError("未知的確認動作");
     }
   }
+  if (input.status !== undefined || (input.resolveNote !== undefined && patch.ResolveNote !== (row.ResolveNote ?? ""))) {
+    const status = patch.Status ?? row.Status;
+    events.push({ ...who, action: status === "已完成" ? "resolved" : status === "不處理" ? "wontfix" : input.status !== undefined ? "reopen" : "comment", note: patch.ResolveNote ?? "" });
+  }
+  if (input.confirm !== undefined) {
+    const action = input.confirm === "confirmed" ? "confirm" : input.confirm === "rework" ? "rework" : "reset";
+    events.push({ ...who, action, note: patch.AdminNote ?? "" });
+  } else if (patch.AdminNote && patch.AdminNote !== (row.AdminNote ?? "")) {
+    events.push({ ...who, action: "comment", note: patch.AdminNote });
+  }
+  if (input.comment !== undefined) {
+    const text = clip(input.comment, 1000);
+    if (!text) throw new FeedbackError("留言不可空白");
+    events.push({ ...who, action: "comment", note: text });
+    // adminNote 是舊欄位（只讀 adminNote 的小工具也看得到留言）
+    patch.AdminNote = clip([patch.AdminNote ?? row.AdminNote ?? "", `［${now} ${who.by}］${text}`].filter(Boolean).join("\n"), 4000);
+  }
   if (Object.keys(patch).length === 0) throw new FeedbackError("沒有要更新的內容");
+  Object.assign(patch, threadPatch(row, events, nowDate));
   await getStore().batch([{ op: "update", table: "Feedback", key: id, patch }]);
   return toView({ ...row, ...patch })!;
 }
@@ -274,7 +346,8 @@ export async function agentIssueAction(
   const peerAgent = Boolean(actor.isAgent) && action !== "done";
   if (!mine && !assigned && !peerAgent) throw new FeedbackError("只能處理自己回報、或指派給自己的項目", 403);
   const note = clip(noteRaw, 1000);
-  const now = taipeiNow();
+  const nowDate = new Date();
+  const now = taipeiNow(nowDate);
   const stamp = `［${now} ${actor.name}］`;
   const appendTo = (old: string | undefined) => clip([old ?? "", note ? stamp + note : ""].filter(Boolean).join("\n"), 4000);
   const patch: Row = {};
@@ -299,6 +372,7 @@ export async function agentIssueAction(
     default:
       throw new FeedbackError("未知的動作");
   }
+  Object.assign(patch, threadPatch(row, [{ role: actor.isAgent === false ? "admin" : "agent", by: actor.name, action, note }], nowDate));
   await getStore().batch([{ op: "update", table: "Feedback", key: id, patch }]);
   return toView({ ...row, ...patch })!;
 }

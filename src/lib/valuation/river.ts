@@ -162,12 +162,24 @@ const LEVEL_HINT: Record<ValuationLevel, string> = {
   昂貴: "相對自己的歷史偏貴",
 };
 
-/** 一句話結論（單一來源）。per／yield 任一缺資料就只講有的那個。 */
+/**
+ * 本益比與殖利率的看法差兩級以上時的說明。殖利率÷(1÷本益比)＝配息率，
+ * 所以「殖利率看起來比本益比貴」必然是配息占獲利的比例比過去低，反之比過去高——是算術關係，不是猜原因。
+ */
+function mismatchNote(per: ValuationLevel, yld: ValuationLevel): string | null {
+  const gap = VALUATION_LEVELS.indexOf(yld) - VALUATION_LEVELS.indexOf(per);
+  if (Math.abs(gap) < 2) return null;
+  return `兩個指標看法不同（本益比${per}、殖利率${yld}），因為現在配息占獲利的比例比過去${gap > 0 ? "低" : "高"}；看獲利以本益比為準，領股息的人要看殖利率`;
+}
+
+/** 一句話結論（單一來源）。per／yield 任一缺資料就只講有的那個；兩者矛盾時說明原因。 */
 export function valuationConclusion(per: River["current"], yld: River["current"]): string {
   const parts: string[] = [];
   if (per) parts.push(`目前本益比 ${per.value.toFixed(1)} 倍，在近 5 年第 ${per.percentile} 百分位（${per.level}）`);
   if (yld) parts.push(`殖利率 ${yld.value.toFixed(1)}%，在第 ${yld.percentile} 百分位（${yld.level}）`);
   if (parts.length === 0) return "估值資料不足，無法判斷目前位置。";
+  const mismatch = per && yld ? mismatchNote(per.level, yld.level) : null;
+  if (mismatch) return `${parts.join("；")}。${mismatch}。僅供參考，不是買賣建議。`;
   const main = per ?? yld!;
   return `${parts.join("；")}。${LEVEL_HINT[main.level]}，僅供參考，不是買賣建議。`;
 }

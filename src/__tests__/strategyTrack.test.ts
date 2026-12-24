@@ -44,7 +44,7 @@ describe("策略歷史成績", () => {
 describe("訊號矛盾的綜合判斷", () => {
   it("盟立案例：AI 買進、KD 與 MACD 觀察 → 以本站評等為準", () => {
     const v = signalVerdict([line("ai", "buy", "strong", "建議買進"), line("KD", null, "weak"), line("MACD", null, "weak")]);
-    expect(v).toBe("綜合：以本站評等為準，買進（建議買進）；其他 2 個策略沒有同時出現這個訊號。KD、MACD歷史表現輸給買進持有，僅供參考。");
+    expect(v).toBe("綜合：以本站評等為準，買進（建議買進）；其他 2 個策略沒有同時出現這個訊號。KD、MACD的回測沒有每段期間都贏過買進持有，僅供參考。");
   });
   it("一致時不多話；沒選 AI 時只採計表現較好的策略", () => {
     expect(signalVerdict([line("ai", "buy", "strong"), line("KD", "buy", "weak")])).toBeNull();

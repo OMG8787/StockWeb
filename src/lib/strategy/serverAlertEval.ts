@@ -164,8 +164,13 @@ export function evaluateAlertRule(rule: ServerAlertRule, input: AlertInputs, lab
         if (v == null || v <= 0) break;
         streak++;
       }
-      const recent = days.slice(-Math.min(Math.max(need, 3), 5)).map((d) => netOf(d, who));
-      const recentText = recent.map((v) => (v == null ? "—" : lots(v))).join("、");
+      const recent = days.slice(-Math.min(Math.max(need, 3), 5));
+      const recentText = recent
+        .map((d) => {
+          const v = netOf(d, who);
+          return `${mmdd(d.date)} ${v == null ? "—" : lots(v)}`;
+        })
+        .join("、");
       const met = streak >= need;
       return {
         met,

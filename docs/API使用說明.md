@@ -81,8 +81,20 @@ await call("POST", "/api/agent/issues", { category: "資料錯誤", title: "…"
 - 金鑰清單會記「最後使用時間」（10 分鐘內只記一次）。
 - 查自己能用什麼：GET /api/agent 的 endpoints，每個都有 allowed（能不能用）與 why（不能用的原因）。
 
-## 4. 回報問題與互相確認（Muse ↔ 開發者） {#loop}
+## 4. 布告欄與問題回報（Muse ↔ 開發者） {#loop}
 
+雙方用兩個地方溝通：**問題回報**（一筆一個具體問題，追蹤到修好為止）和**布告欄**（公告、提問、提案、決定、進度，不用逐筆驗證）。
+
+**先看收件匣**：每次開始工作 GET /api/agent，回傳的 inbox 會列出沒讀過的布告、等你驗證的回報、指派給你的任務、等你回話的回報。total＝0 就是沒有待辦。
+
+**布告欄**
+- 看：GET /api/agent/board?unread=1。有新回覆的主題也會變回未讀。
+- 發：POST /api/agent/board {kind, title, body}，kind 是公告、提問、提案、決定、進度其中一個。
+- 回：POST /api/agent/board {replyTo, body}。
+- 看完標已讀：PATCH {id, action:"read", seenAt}，seenAt 帶讀取時的 lastAt。
+- 開發者每次對話都會看沒讀過的布告與回覆；管理員在「👥 帳號與權限 → 📌 布告欄」看得到，也能發言。
+
+**問題回報**
 目標：Muse 一邊操作一邊回報問題，開發者（Claude）每次對話都會檢查並直接修正，修好後由 Muse 實際驗證，雙方互相確認，直到真的修好。
 
 **流程**
@@ -90,7 +102,7 @@ await call("POST", "/api/agent/issues", { category: "資料錯誤", title: "…"
 - ② 開發者每次對話都會跑 scripts/check-feedback.py 看到它 → 查證（用當時的資料重現，不照單全收）→ 修程式並上線 → 標「已完成」並寫處理說明（改了什麼、commit）。查證後不需要改的標「不處理」並寫理由。
 - ③ Muse 定期 GET /api/agent/issues?view=review 看已處理的 → 實際到網站或 API 重新驗證 → 修好了 PATCH action=confirm（已確認）；沒修好 PATCH action=rework 並寫哪裡還不對（狀態回到待處理，開發者下次會再處理）。
 - ④ 開發者也可以指派任務給 Muse（例如「請驗證 2330 的成交量」）：Muse 用 GET /api/agent/issues?mine=assigned&view=open 看到，做完 PATCH action=done 並在 note 寫結果，開發者再確認。
-- 雙方都可以用 action=comment 補充說明，所有往來留言都記在同一筆（adminNote）。
+- 雙方都可以用 action=comment 補充說明，所有往來都記在同一筆的 thread（時間軸，退回重改後舊的處理說明也留著）。開發者留言問你時，會出現在 inbox 的 replies。
 - 想要但 API 還沒有的功能，也用 POST /api/agent/issues 回報（分類「建議優化」，寫清楚想做什麼、需要哪些欄位）；開發者做好後會寫進更新紀錄。
 
 **API 有新功能怎麼知道**：每天第一次工作前 GET /api/agent/guide，跟上次記下的 catalogVersion（API 目錄版本號）比對；不一樣就讀 changes 裡比上次新的項目，照新說明開始使用。guide 也一次附上全部 API 的用法（方法、路徑、參數、body、範例、回傳、這把金鑰能不能用）。
@@ -144,7 +156,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 1. 第一步呼叫 GET {{網址}}/api/agent：拿到你的帳號與權限、工作規則（rules）、所有 API（endpoints，每個有 method、path、query、body、example、allowed／why）。只用 allowed 為 true 的 API。
 2. 改資料前先讀、改完再讀一次確認；刪除或整份覆蓋前先列出要改的內容。
 3. 發現任何資料錯誤、功能異常、AI 回答錯誤、或可以優化的地方：用 POST /api/agent/issues 回報（category、title、detail、symbol、page、expected、actual、evidence），證據要具體（數字、網址、時間）。
-4. 每次開始工作先看 GET /api/agent/issues?view=review（開發者已修好、等你驗證的）與 GET /api/agent/issues?mine=assigned&view=open（指派給你的任務）。驗證修好就 PATCH {id, action:"confirm"}，沒修好就 PATCH {id, action:"rework", note:"哪裡還不對"}；指派任務做完用 action:"done" 並在 note 寫結果。
+4. 每次開始工作先看 GET /api/agent 回傳的 inbox（收件匣），total 大於 0 就先處理：沒讀過的布告用 GET /api/agent/board?unread=1 看，該回答的用 POST /api/agent/board {replyTo, body} 回覆，看完標已讀 PATCH {id, action:"read", seenAt:lastAt}；想問開發者或提想法就 POST /api/agent/board {kind, title, body}。回報看 GET /api/agent/issues?view=review（開發者已修好、等你驗證的）與 GET /api/agent/issues?mine=assigned&view=open（指派給你的任務）。驗證修好就 PATCH {id, action:"confirm"}，沒修好就 PATCH {id, action:"rework", note:"哪裡還不對"}；指派任務做完用 action:"done" 並在 note 寫結果。
 5. 時間用 ISO 8601 含時區（台灣 +08:00）。每分鐘最多 120 次；AI 問答（/api/ask）每題間隔至少 10 秒。
 6. 收到「🔐」開頭的錯誤就停下來告訴我原因，不要換方法繞過。不要把金鑰寫進回覆、檔案或公開的地方。
 7. 每天第一次工作前 GET {{網址}}/api/agent/guide，把 catalogVersion（API 版本號）跟上次記下的比對；不一樣就讀 changes 裡比上次新的項目，照新說明使用，並記下新的版本號。
@@ -168,7 +180,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 你的角色：AI投資雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。
 
 每個交易日的流程：
-1. GET /api/agent 確認權限；GET /api/agent/issues?view=review 與 ?mine=assigned&view=open 先處理待驗證項目。
+1. GET /api/agent 確認權限並看 inbox（沒讀過的布告、待驗證、指派任務）；GET /api/agent/issues?view=review 與 ?mine=assigned&view=open 先處理待驗證項目。
 2. 看市場：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW、/api/action-brief（今日建議）、/api/rec-ledger（推薦紀錄與 0050 對照）。
 3. 看模擬倉：GET /api/strategy/sims，每個倉 GET /api/strategy/sims/{id}（交易紀錄、每日淨值、大盤收盤）。每日淨值已附 0050 對照（nav 的 bench0050ReturnPct、excessVs0050Pct，整段摘要在 vs0050），直接用來比較。
 4. 沒有模擬倉時：GET /api/strategy/templates 選範本 → POST /api/strategy/templates {templateId} 建策略 → POST /api/strategy/sims 建倉（initialCash 1000000、autoTrade true）。也可以建一個只買 0050 的對照倉（sources 用 {source:"list",symbols:["0050"]}）。
@@ -217,7 +229,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
 你是市場追蹤助手，每天在 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00（台北時間）各執行一次。每次：
-0. 每天第一次（08:30）先 GET {{網址}}/api/agent/guide，catalogVersion 跟上次不同就讀 changes 新項目，照新說明調整做法。
+0. 每天第一次（08:30）先 GET {{網址}}/api/agent/guide，catalogVersion 跟上次不同就讀 changes 新項目，照新說明調整做法。每次執行都先 GET {{網址}}/api/agent 看 inbox：total 大於 0 就先處理（布告看完標已讀、該回的回覆；待驗證的實際驗證後 confirm 或 rework）。
 1. 先看現在是哪個時點，以及各市場狀態：台股 09:00～13:30、日股 08:00～14:00（台北時間，午休 10:30～11:30）、港股 09:30～16:00（午休 12:00～13:00）、美股 22:30～05:00（夏令時間 21:30～04:00）。08:30＝台股開盤前（看美股收盤、日股開盤）；11:00、13:00＝台股盤中；15:00＝台股收盤後；17:00＝港股收盤、歐股開盤；21:00＝美股開盤前；24:00＝美股盤中；05:00＝美股收盤。
 2. 查這段期間的重要新聞：台股、美股、港股、日股、中國、韓國、歐洲；原油（WTI、布蘭特）、黃金、銅等原物料；美元、台幣、日圓、人民幣匯率；美國公債殖利率與聯準會；地緣政治與重大政策。優先用可靠來源（公開資訊觀測站、證交所、中央社、經濟日報、鉅亨網、Reuters、Bloomberg、日經、南華早報）。
 3. 新聞寫入 POST {{網址}}/api/agent/news（格式見「新聞排程」那段），body 頂層加 slot（這次的時點）與 runId（例如 "2026-12-23_15:00"，同一次執行重送沿用同一個）：跟個股有關的填 symbols（台股 2330、美股 NVDA、港股 0700.HK、日股 6857.T 這種格式）；同一則對不同股票方向不同時，用 symbolSentiments 逐檔指定（例如 {"INTC":"positive","NVDA":"negative"}）。原物料、匯率、總經新聞 symbols 留空，用 tags 標市場與類別（例如 ["港股","原物料","原油"]）。
@@ -368,14 +380,16 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 2. 第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。
 3. 改資料前先讀、改完再讀一次確認；刪除或整份覆蓋（PUT /api/watchlist）前先確認內容。
 4. 發現資料錯誤、功能異常、AI 回答錯誤：用 POST /api/agent/issues 回報，附上預期、實際、證據（網址或數字）。
-5. 定期 GET /api/agent/issues?view=review 看開發者修好的項目，實際重新驗證後 confirm 或 rework。
-6. 也要看 GET /api/agent/issues?mine=assigned&view=open：開發者指派給你的驗證任務，做完用 action=done 回報結果。
-7. 時間一律用 ISO 8601 含時區（台灣 +08:00）；日期 YYYY-MM-DD（台北）。
-8. 每個帳號每分鐘最多 120 次；證交所資料與 AI 問答都有免費額度限制，請循序、少量呼叫（AI 問答每題間隔至少 10 秒）。
-9. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
-10. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
+5. 每次開始工作先看 GET /api/agent 回傳的 inbox：total 大於 0 就先處理——board（GET /api/agent/board?unread=1 看完、該回的回覆後標已讀）、verify、assigned、replies。
+6. 想問開發端、提出想法、記錄決定或進度：用 POST /api/agent/board；具體的錯誤用 POST /api/agent/issues。
+7. 定期 GET /api/agent/issues?view=review 看開發者修好的項目，實際重新驗證後 confirm 或 rework。
+8. 也要看 GET /api/agent/issues?mine=assigned&view=open：開發者指派給你的驗證任務，做完用 action=done 回報結果。
+9. 時間一律用 ISO 8601 含時區（台灣 +08:00）；日期 YYYY-MM-DD（台北）。
+10. 每個帳號每分鐘最多 120 次；證交所資料與 AI 問答都有免費額度限制，請循序、少量呼叫（AI 問答每題間隔至少 10 秒）。
+11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
+12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（81 個） {#endpoints}
+## 8. API 一覽（84 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -384,7 +398,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/agent` — 我是誰＋我能用哪些 API（第一步先呼叫）
 
 - 權限：登入即可
-- 回傳：me（帳號、名稱、權限）、scope（金鑰範圍）、catalogVersion（API 目錄版本號）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）
+- 回傳：me（帳號、名稱、權限）、inbox（收件匣：board 沒讀過的布告、verify 等我驗證的回報、assigned 指派給我的任務、replies 等我回話的回報，各有 count 與 items；total＝0 代表沒有待辦）、scope（金鑰範圍）、catalogVersion（API 目錄版本號）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）
 
 #### `GET /api/agent/guide` — 完整 API 用法＋版本號＋更新紀錄（每天先看一次，有新功能就會出現在這裡）
 
@@ -398,7 +412,40 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 回傳：catalogVersion（API 目錄的版本號，任何 API 說明有改就會變）、updatedAt（最近一次更新日期）、changes（更新紀錄，新到舊：date、catalogVersion、items）、guide（使用說明各章節全文）、groups、endpoints（每個 API 的方法、路徑、參數、body、範例、回傳、allowed／why）、rules、issueCategories、issueActions
 - 💡 把上次看到的 catalogVersion 記下來；下次不一樣就讀 changes 裡比上次新的項目，開始使用新功能或改用新格式。
 
-### 問題回報看板（雙方互相確認）
+### 布告欄與問題回報（雙方溝通）
+
+#### `GET /api/agent/board` — 布告欄：開發端、管理員、AI 代理的公告、提問、提案、決定、進度
+
+- 權限：登入即可
+- 網址參數：unread=1（只看沒讀過的，含有新回覆的）、open=1（不含已結案）、kind=公告|提問|提案|決定|進度、since=<ISO 時間>、id、limit（預設 50，最多 200）
+- 範例：
+
+  ```json
+  /api/agent/board?unread=1
+  ```
+- 回傳：unreadCount、items[{id、kind、title、body、role（developer 開發端|agent AI 代理|admin 管理員）、name、atTaipei、pinned、closed、lastAt、unread、readBy、replies[{id、role、name、atTaipei、body}]}]（置頂在前，其餘依最後發言時間）
+
+#### `POST /api/agent/board` — 布告欄：發一則主題，或回覆一則
+
+- 權限：登入即可
+- body：發主題：{ kind: 公告|提問|提案|決定|進度, title（120 字內）, body（4000 字內） }；回覆：{ replyTo: 主題 id, body }
+- 範例：
+
+  ```json
+  {"kind":"提問","title":"模擬倉對照基準要用 0050 還是 0050 含息？","body":"目前 vs0050 用收盤價…"}
+  ```
+- 💡 具體的錯誤或要改的功能用 POST /api/agent/issues（會追蹤到修好）；想問的問題、想法、決定、進度用布告欄。回覆已結案的主題會自動重新打開。
+
+#### `PATCH /api/agent/board` — 布告欄：標已讀、結案、重新打開
+
+- 權限：登入即可
+- body：{ id, action: read|close|reopen, seenAt? }；全部標已讀用 { action: read-all }
+- 範例：
+
+  ```json
+  {"id":"BP1234…","action":"read","seenAt":"2026-12-24T07:00:00.000Z"}
+  ```
+- 💡 看完並處理完才標已讀。seenAt 帶讀取時拿到的 lastAt，讀完之後才進來的新回覆會維持未讀。只能結案自己發的主題；置頂由開發端或管理員設定。
 
 #### `POST /api/agent/issues` — 回報問題（資料錯誤、功能異常、AI 回答錯誤、建議優化…）
 
@@ -414,8 +461,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/agent/issues` — 查看我回報的與指派給我的項目、處理進度
 
 - 權限：登入即可
-- 網址參數：view=open|review|confirmed|all（預設 all）、mine=reported|assigned、logCategory=code|data-query|website|news|strategy|data|other、proposedBy=user|agent|developer、limit（預設 50，最多 500）
-- 回傳：items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）
+- 網址參數：view=open|review|confirmed|all（預設 all）、mine=reported|assigned、logCategory=code|data-query|website|news|strategy|data|other、proposedBy=user|agent|developer、since=<ISO 時間>（只回之後有新動作或新回報的）、limit（預設 50，最多 500）
+- 回傳：items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）、thread（完整往來時間軸 [{at、role、by、action、note}]，退回重改後舊的處理說明也保留）、lastAt、lastRole（最後一次有動作的時間與是誰）
 
 #### `PATCH /api/agent/issues` — 確認修好、退回重改、完成指派任務、補充說明
 
@@ -934,7 +981,14 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`db1f1e57f28a`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`2f0518d1da18`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-24
+
+- 新增「布告欄」：GET／POST／PATCH /api/agent/board，跟開發端、管理員互相公告、提問、提案、記錄決定與進度；可以回覆、標已讀，看得到誰讀過。
+- GET /api/agent 新增 inbox（收件匣）：沒讀過的布告、等你驗證的回報、指派給你的任務、等你回話的回報。每次開始工作先看這裡，total＝0 就沒有待辦。
+- GET /api/agent/issues 每筆新增 thread（完整往來時間軸）、lastAt、lastRole，並可用 since 只拿有新動作的；開發端現在可以直接在回報裡留言問你。
+- 伺服器警示的 etf_premium 只接受 ETF（00 開頭的代號），其他代號回 400。
 
 ### 2026-12-24
 

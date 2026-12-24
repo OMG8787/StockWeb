@@ -31,7 +31,7 @@ export interface ApiEndpointDoc {
 
 export const API_GROUPS = [
   "開始與身分",
-  "問題回報看板（雙方互相確認）",
+  "布告欄與問題回報（雙方溝通）",
   "新聞與研究資料寫入",
   "模擬倉與策略（網頁「模擬倉」選單的所有操作）",
   "行情與個股",
@@ -47,7 +47,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   // ───────── 開始與身分 ─────────
   {
     group: G[0], method: "GET", path: "/api/agent", title: "我是誰＋我能用哪些 API（第一步先呼叫）",
-    returns: "me（帳號、名稱、權限）、scope（金鑰範圍）、catalogVersion（API 目錄版本號）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）",
+    returns: "me（帳號、名稱、權限）、inbox（收件匣：board 沒讀過的布告、verify 等我驗證的回報、assigned 指派給我的任務、replies 等我回話的回報，各有 count 與 items；total＝0 代表沒有待辦）、scope（金鑰範圍）、catalogVersion（API 目錄版本號）、endpoints（每個 API 的說明與 allowed／why）、rules（工作規則）",
   },
   {
     group: G[0], method: "GET", path: "/api/agent/guide", title: "完整 API 用法＋版本號＋更新紀錄（每天先看一次，有新功能就會出現在這裡）",
@@ -55,6 +55,26 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: "/api/agent/guide?since=2026-12-22",
     returns: "catalogVersion（API 目錄的版本號，任何 API 說明有改就會變）、updatedAt（最近一次更新日期）、changes（更新紀錄，新到舊：date、catalogVersion、items）、guide（使用說明各章節全文）、groups、endpoints（每個 API 的方法、路徑、參數、body、範例、回傳、allowed／why）、rules、issueCategories、issueActions",
     note: "把上次看到的 catalogVersion 記下來；下次不一樣就讀 changes 裡比上次新的項目，開始使用新功能或改用新格式。",
+  },
+
+  // ───────── 布告欄 ─────────
+  {
+    group: G[1], method: "GET", path: "/api/agent/board", title: "布告欄：開發端、管理員、AI 代理的公告、提問、提案、決定、進度",
+    query: "unread=1（只看沒讀過的，含有新回覆的）、open=1（不含已結案）、kind=公告|提問|提案|決定|進度、since=<ISO 時間>、id、limit（預設 50，最多 200）",
+    example: "/api/agent/board?unread=1",
+    returns: "unreadCount、items[{id、kind、title、body、role（developer 開發端|agent AI 代理|admin 管理員）、name、atTaipei、pinned、closed、lastAt、unread、readBy、replies[{id、role、name、atTaipei、body}]}]（置頂在前，其餘依最後發言時間）",
+  },
+  {
+    group: G[1], method: "POST", path: "/api/agent/board", title: "布告欄：發一則主題，或回覆一則",
+    body: "發主題：{ kind: 公告|提問|提案|決定|進度, title（120 字內）, body（4000 字內） }；回覆：{ replyTo: 主題 id, body }",
+    example: '{"kind":"提問","title":"模擬倉對照基準要用 0050 還是 0050 含息？","body":"目前 vs0050 用收盤價…"}',
+    note: "具體的錯誤或要改的功能用 POST /api/agent/issues（會追蹤到修好）；想問的問題、想法、決定、進度用布告欄。回覆已結案的主題會自動重新打開。",
+  },
+  {
+    group: G[1], method: "PATCH", path: "/api/agent/board", title: "布告欄：標已讀、結案、重新打開",
+    body: "{ id, action: read|close|reopen, seenAt? }；全部標已讀用 { action: read-all }",
+    example: '{"id":"BP1234…","action":"read","seenAt":"2026-12-24T07:00:00.000Z"}',
+    note: "看完並處理完才標已讀。seenAt 帶讀取時拿到的 lastAt，讀完之後才進來的新回覆會維持未讀。只能結案自己發的主題；置頂由開發端或管理員設定。",
   },
 
   // ───────── 問題回報看板 ─────────
@@ -66,8 +86,8 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[1], method: "GET", path: "/api/agent/issues", title: "查看我回報的與指派給我的項目、處理進度",
-    query: "view=open|review|confirmed|all（預設 all）、mine=reported|assigned、logCategory=code|data-query|website|news|strategy|data|other、proposedBy=user|agent|developer、limit（預設 50，最多 500）",
-    returns: "items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）",
+    query: "view=open|review|confirmed|all（預設 all）、mine=reported|assigned、logCategory=code|data-query|website|news|strategy|data|other、proposedBy=user|agent|developer、since=<ISO 時間>（只回之後有新動作或新回報的）、limit（預設 50，最多 500）",
+    returns: "items：status（待處理／已完成／不處理）、confirm（未確認／已確認／需重改）、resolveNote（開發者寫的處理說明）、adminNote（雙方往來留言）、thread（完整往來時間軸 [{at、role、by、action、note}]，退回重改後舊的處理說明也保留）、lastAt、lastRole（最後一次有動作的時間與是誰）",
   },
   {
     group: G[1], method: "PATCH", path: "/api/agent/issues", title: "確認修好、退回重改、完成指派任務、補充說明",
@@ -336,6 +356,16 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-24",
+    catalogVersion: "2f0518d1da18",
+    items: [
+      "新增「布告欄」：GET／POST／PATCH /api/agent/board，跟開發端、管理員互相公告、提問、提案、記錄決定與進度；可以回覆、標已讀，看得到誰讀過。",
+      "GET /api/agent 新增 inbox（收件匣）：沒讀過的布告、等你驗證的回報、指派給你的任務、等你回話的回報。每次開始工作先看這裡，total＝0 就沒有待辦。",
+      "GET /api/agent/issues 每筆新增 thread（完整往來時間軸）、lastAt、lastRole，並可用 since 只拿有新動作的；開發端現在可以直接在回報裡留言問你。",
+      "伺服器警示的 etf_premium 只接受 ETF（00 開頭的代號），其他代號回 400。",
+    ],
+  },
+  {
+    date: "2026-12-24",
     catalogVersion: "db1f1e57f28a",
     items: [
       "新增「伺服器警示」：GET／POST／DELETE /api/strategy/alerts/server（12 種規則：價格、漲跌幅、均線、RSI、法人連買、融資暴增、停損、ETF 折溢價）、POST …/server/run（立即檢查）、GET …/server/hits（觸發紀錄）、GET …/server/runs（檢查紀錄）。伺服器自動檢查，不用開著網頁；目前沒有手機推播。",
@@ -444,6 +474,8 @@ export const AGENT_RULES = [
   "第一步呼叫 GET /api/agent，只用 allowed＝true 的 API。",
   "改資料前先讀、改完再讀一次確認；刪除或整份覆蓋（PUT /api/watchlist）前先確認內容。",
   "發現資料錯誤、功能異常、AI 回答錯誤：用 POST /api/agent/issues 回報，附上預期、實際、證據（網址或數字）。",
+  "每次開始工作先看 GET /api/agent 回傳的 inbox：total 大於 0 就先處理——board（GET /api/agent/board?unread=1 看完、該回的回覆後標已讀）、verify、assigned、replies。",
+  "想問開發端、提出想法、記錄決定或進度：用 POST /api/agent/board；具體的錯誤用 POST /api/agent/issues。",
   "定期 GET /api/agent/issues?view=review 看開發者修好的項目，實際重新驗證後 confirm 或 rework。",
   "也要看 GET /api/agent/issues?mine=assigned&view=open：開發者指派給你的驗證任務，做完用 action=done 回報結果。",
   "時間一律用 ISO 8601 含時區（台灣 +08:00）；日期 YYYY-MM-DD（台北）。",

@@ -4,11 +4,14 @@
 - 第一段：比上次檢查更新的回饋（不給時間就列最近 50 筆）。
 - 第二段：所有「待處理」的回饋（含管理員退回重改的），不管多舊都會列出，直到處理完。
 時間另外換算成台北時間，方便對照當時的盤勢（回饋內容常跟盤中／收盤、當天報價有關）。
+- 第三段：上次檢查之後，AI 代理或管理員有新動作（留言、確認、退回）的舊回饋——已完成的也會列，留言才不會漏看。
+- 第四段：布告欄沒讀過的主題與回覆（細節 scripts/board.py；處理完用 board.py read 標已讀）。
 資料存在 Google 試算表 Feedback 分頁；處理完用 scripts/resolve-feedback.py 標「已完成」，再由管理員確認。
 CLAUDE.md「AI 回饋自動檢查」規則要求每次對話都跑一次。
 """
 import json, sys, urllib.request
 from _site_auth import auth_headers, site_url
+import board
 from datetime import datetime, timezone, timedelta
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -42,14 +45,26 @@ def show(i: dict) -> None:
 
 
 since = sys.argv[1] if len(sys.argv) > 1 else None
-recent = fetch("limit=3000&view=all")
-recent = [i for i in recent if i.get("at", "") > since] if since else recent[:50]
+everything = fetch("limit=3000&view=all")
+recent = [i for i in everything if i.get("at", "") > since] if since else everything[:50]
 print(f"=== 新回饋 {len(recent)} 筆（新到舊）===")
 for i in recent:
     show(i)
 
-pending = [i for i in fetch("limit=3000&view=open") if i.get("rating") != "up"]
+pending = [i for i in everything if i.get("status") == "待處理" and i.get("rating") != "up"]
 rework = [i for i in pending if i.get("confirm") == "需重改"]
 print(f"\n=== 待處理 {len(pending)} 筆（其中管理員退回重改 {len(rework)} 筆；👍 不列）===")
 for i in rework + [i for i in pending if i not in rework]:
     show(i)
+
+listed = {i["id"] for i in recent + pending}
+moved = [i for i in everything if since and i.get("lastAt", "") > since and i.get("lastRole") in ("agent", "admin") and i["id"] not in listed]
+print(f"\n=== 其他回饋的新往來 {len(moved)} 筆（對方留言、確認或退回）===")
+for i in moved:
+    last = i["thread"][-1]
+    print("-" * 60)
+    print(f"{i['id']} 狀態={i['status']}／{i['confirm']} {i.get('question', '')[:80]}")
+    print(f"{last['at']} {last['by']} {last['action']}：{last['note']}")
+
+print()
+board.main([])

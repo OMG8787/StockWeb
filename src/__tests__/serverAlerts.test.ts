@@ -208,6 +208,10 @@ describe("排程評估與紀錄", () => {
     expect(await runServerAlertsDue(new Date("2026-12-24T14:30:00+08:00"))).toContain("略過");
     expect(spy).not.toHaveBeenCalled();
   });
+  it("ETF 折溢價規則只收 ETF，其他代號當下擋下並說明", async () => {
+    await expect(saveServerAlertRule(A, { symbol: "2330", kind: "etf_premium", params: {} })).rejects.toThrow("不是 ETF");
+    expect((await saveServerAlertRule(A, { symbol: "0050", kind: "etf_premium", params: {} })).name).toBe("元大台灣50");
+  });
   it("所有帳號合併成一次批次報價；單檔失敗不連坐、原因只寫進自己的摘要；同日不重複", async () => {
     await saveServerAlertRule(A, { symbol: "2330", kind: "price_above", params: { price: 104 } });
     await saveServerAlertRule(B, { symbol: "2317", kind: "price_above", params: { price: 1 } });

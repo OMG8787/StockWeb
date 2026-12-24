@@ -26,6 +26,7 @@ interface FeedbackItem {
   confirmedBy: string;
   confirmedAt: string;
   adminNote: string;
+  thread: Array<{ at: string; role: "developer" | "agent" | "admin"; by: string; action: string; note: string }>;
 }
 
 type View = "open" | "review" | "confirmed" | "all";
@@ -43,6 +44,10 @@ const RATING_LABEL: Record<FeedbackItem["rating"], string> = {
   report: "📝 回報",
   site: "🛠 網站回報",
   agent: "🤖 AI 代理回報",
+};
+
+const ACTION_LABEL: Record<string, string> = {
+  resolved: "🔧 標為已完成", wontfix: "標為不處理", reopen: "改回待處理", confirm: "✅ 確認修好", rework: "↩️ 退回重改", reset: "取消確認", done: "✅ 完成任務", comment: "💬 留言",
 };
 
 const STATUSES: FeedbackItem["status"][] = ["待處理", "已完成", "不處理"];
@@ -117,6 +122,7 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
   const [status, setStatus] = useState(item.status);
   const [resolveNote, setResolveNote] = useState(item.resolveNote);
   const [adminNote, setAdminNote] = useState(item.adminNote);
+  const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const b = badge(item);
@@ -183,7 +189,34 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
           {item.confirmedAt && `　${item.confirm === "需重改" ? "退回" : "確認"}：${item.confirmedBy}（${item.confirmedAt}）`}
         </p>
       )}
+      {item.thread.length > 0 && (
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer text-(--accent)">往來紀錄（{item.thread.length}）</summary>
+          <ol className="mt-1 space-y-2 border-l-2 border-(--gridline) pl-3">
+            {item.thread.map((e, i) => (
+              <li key={i}>
+                <p className="text-(--text-muted)">
+                  {e.at.slice(0, 16)}　{e.by}　{ACTION_LABEL[e.action] ?? e.action}
+                </p>
+                {e.note && <p className="whitespace-pre-wrap break-words">{e.note}</p>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       {error && <p className="mt-1 text-xs text-(--price-up)">{error}</p>}
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (comment.trim()) void patch({ comment });
+        }}
+      >
+        <input aria-label="留言" placeholder="留言給回報者與開發端（不改狀態）" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} className={`${inputCls} min-w-0 flex-1`} />
+        <button type="submit" className={`${btnGhost} text-xs`} disabled={busy || !comment.trim()}>
+          留言
+        </button>
+      </form>
 
       <div className="mt-2 flex flex-wrap gap-2">
         <button

@@ -194,7 +194,10 @@ export default function ServerAlertsPanel() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={btnPrimary} disabled={busy || full} onClick={() => setDraft(draft && !draft.id ? null : newDraft())}>
+            <button type="button" className={btnPrimary} disabled={busy || full} onClick={() => {
+                setMsg(null);
+                setDraft(draft && !draft.id ? null : newDraft());
+              }}>
               ＋ 新增警示
             </button>
             <button type="button" className={btnGhost} disabled={busy || !data.rules.some((r) => r.enabled)} onClick={runNow}>
