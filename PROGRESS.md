@@ -415,7 +415,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - **服務金鑰（SERVICE_API_KEY，標頭 `Authorization: Bearer`）只能讀**，寫入型 API 要 swk_ 金鑰或登入身分；驗證寫入要先準備測試用 swk_ 金鑰。2026-12-22。
 - **寫入型 cron 路由必須自己檢查 CRON_SECRET**；**GITHUB_TOKEN 推送不會觸發其他 workflow**（版本紀錄要由 auto-fix.yml 自己寫）；**RuntimeKv 會在測試之間殘留**（測試要清）；**PowerShell 跑 npx 要用 npx.cmd**。2026-12-22 工作日誌「紀錄庫」。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 08:45 台北；10/7～10/16 舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 09:30 台北；10/7～10/16 舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
 
 **下次開新對話先做（依序）：** ①跑 `py scripts/check-feedback.py <「AI 回饋檢查紀錄」的上次時間>`；②問使用者 Muse 第一階段做完沒：做完就用 `GET /api/agent/logs?kind=api`（服務金鑰）確認 Muse 有呼叫紀錄，再看 `/api/agent/news?channel=social` 的 corroboration、Muse 回報的 issue 格式；③使用者完成第二、三階段後手動跑 GitHub Actions 驗收。
 **12/23 17:20 現況（main，沒有 agent 在跑）：** 今天全部提交並上線（最後 `22b2554`）。使用者決定（原話）：「此帳號交給他操作」→ **Austin（高割離席）帳號歸 Muse**，金鑰末 4 碼 NorD；「不用管用量，就一直跑，把資料跑完」。Muse 依使用者排程每天 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00 執行（台美港日新聞＋原物料＋匯率），寫進 /api/agent/news 與 /api/agent/research。
@@ -423,6 +423,12 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - ✅ 12/23 18:33 法人資料補齊（樣本外 194／194、樣本內 198／198，快取 scratchpad\A\bt），重跑 recQuality both（`bdce497`）：**結論改變**——現行 C8（近端停損＋弱市最多 2 檔）三段組合模擬都輸 V5（弱市暫停新推薦）與 C9（近端停損＋弱市暫停）：樣本外 C8 −15.3%／−32.1% vs V5 +10.6%／−14.9% vs C9 +2.5%／−16.0%（0050 +39.5%）。詳見 docs/backtest/2026-12-rec-quality.md 第五節。✅ 使用者 12/23 選「都嘗試看看，看哪種勝率最高」→ 照建議操作勝率 A（V5 弱市暫停＋遠端出場）樣本內 44.9%、樣本外 44.4% 最高，已上線（`6296545` `0a5edc0`：WEAK_MARKET_LIST_LIMIT 2→0、ratingPriceFramework 出場價改回遠端、stock-rating v10、action-list v10、暫停時名單空的原因改寫）。全套 921 過；正式站 21:40 今日建議 picks 0、寫「本站暫停新的建議買進（原本 9 檔符合條件）」。⏳ 未驗：需登入的畫面（首頁 AI 建議清單分頁、個股頁出場價），出場價由單元測試保證等於價位框架原值。✅ CLAUDE.md「評等表現」已補名單層級基準（12/24；評等分類未變，評等基準不變）。⏳ 跨模型評測待補。
 - 已指派 Muse 任務 FBb246e3…：讀 /api/agent/guide 新功能、驗證 7 筆已處理回報、排查小工具「連不上（網路或跨網域被擋）」——本站 CORS 已實測正常且那次請求沒進站，是 Muse 小工具環境擋連外。
 - ⏳ 12/24 09:30 `py scripts/measure-latency.py --rounds 15`（確認隔天盤中不回前一晚報價；22b2554 另加「上一交易時段」下限）；12/24 08:30～09:00 看 Muse 複測今日建議／提醒檢查秒數（FB1712）。
+**12/24 09:30 進行中（兩個 agent，背景）：** 使用者原話：「整體畫面需要優化，現在太制式化了我需要畫面多些動態可愛一些，還要增加主力動向功能，然後各種數據還有各數據的散戶指數、恐懼指數、大盤指數、比較指數、推薦度」「融資融卷使用率等」「功能也要新增操作讓API可以撈到新功能」「不要叫做股情雷達，重新命名AI投資雷達，然後需要生產操作說明」。使用者選：主力動向＝免費資料推估（法人＋集保大戶＋融資券；分點要付費不做）、風格＝糖果圓潤＋吉祥物、指標＝大盤總覽＋每檔個股。共用型別 `src/lib/indicators/types.ts`（`92c6e7e`）。
+  - 資料 agent（Opus high，時限 150 分，約 12:00）：src/lib/indicators/market.ts、stock.ts、/api/indicators/market、/api/indicators/stock/[symbol]、catalog＋changelog＋gen-docs、測試；patch 存 scratchpad\IND\。驗收：全套測試、本機實測 2330／6488／AAPL、正式站 API 200。
+  - 畫面 agent（Opus medium，時限 180 分，約 12:30）：globals.css 糖果風、RadarMascot 吉祥物、CountUpNumber／GaugeDial／GaugeCard、首頁市場儀表板、個股儀表列；本機假帳號（AUTH_GAS_URL 設空字串）截圖 scratchpad\UI\；build 通過。
+  - ✅ 改名 AI投資雷達（`a1a0235`；GAS 協定字串「StockRadar 帳號資料庫運作中」、User-Agent 刻意不改）。
+  - ⏳ main 待做：兩個 agent 完成後更新操作說明（src/lib/help/manual.ts → /help＋`npx tsx scripts/gen-docs.ts` 重產 docs/網站操作手冊.md），再派獨立驗證 agent（Sonnet）驗正式站 API 與本機畫面；AI 參考資料接新指標要先跨模型評測（暫不做）。
+  - ✅ 加權指數開盤頭幾秒停在昨收（Muse FB145b217c）→ `c3da7c0`；⏳ 12/25 09:00～09:05 打 /api/indices 實際驗證。
 - ⏳ 台指期日盤（`38cd3ca`）：首頁畫面待使用者登入確認；AI 參考資料（marketOverview.describeTaifexNightFutures）加日盤要等跨模型評測。
 - ✅ 12/23 22:07 使用者同意（「請完成」）→ main 用 gh 把 SERVICE_API_KEY（值取自 .env.local、未顯示）存進 GitHub OMG8787/StockWeb Secrets；手動觸發「每日歸檔」回 200 `configured:false`（紀錄庫還沒設，屬預期）、「版本紀錄」回 200 `added:true`。12/22 晚～12/23 21:40 的版本紀錄因當時沒有金鑰沒寫進去（只補了 ee69c56）。
 - ⏳ 紀錄庫要永久保存溝通紀錄：使用者需完成正式啟用清單第二階段並重貼新版 gas/Archive.gs（七張表，含 CommLog）。
@@ -519,6 +525,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-24 上午：加權指數開盤佔位值、改名 AI投資雷達（`c3da7c0` `a1a0235`）
+- Muse 09:03 回報加權指數仍是昨收：開盤頭幾秒 MIS 指數 z＝"-"、拿昨收頂上並寫進快取，SWR 最多回 5 分鐘 → 盤中遇到沒有成交價就當抓取失敗（Quote.noTradeYet），試撮照舊；新測試 taiexOpenPlaceholder、全套 930 過。
+- 使用者要求改名「AI投資雷達」：站名常數、頁首、登入、提示詞、文件、Archive.gs 備份檔名；GAS 協定字串與 User-Agent 不改（程式靠它判斷回應）。
 
 ### 2026-12-24 早上：台指期加日盤（`38cd3ca`）
 - 使用者：「需要加上夜盤」（附首頁截圖：台指期卡只有一列、08:5x 顯示前一晚夜盤收盤）→ 原本只抓交易所 MarketType 1（夜盤），開盤時看不到日盤。改成日盤（MarketType 0）／夜盤共用 fetchTaifexFutures＋getTaifexFutures（各自快取與 last-known），卡片兩列、台股盤中也輪詢；/api/taifex-futures 回 day／night（quote 保留＝夜盤），API 更新紀錄 catalogVersion 71607208782c。
