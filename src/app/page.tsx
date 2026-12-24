@@ -131,7 +131,7 @@ export default function HomePage() {
           <GlobalStripSection />
         </Suspense>
         {/* 總經卡片放在分頁外面（台股/美股分頁都看得到），用 Suspense 串流、不擋首屏；
-            沒設定 FRED_API_KEY 時整塊不渲染，首頁跟以前一樣。 */}
+            沒有 FRED 金鑰時改用公開 CSV（fred.ts），一樣會顯示。 */}
         {isMacroConfigured() && (
           <Suspense
             fallback={<div className="mt-3 h-40 animate-pulse rounded-lg border border-(--gridline) bg-(--surface-1)" aria-hidden />}

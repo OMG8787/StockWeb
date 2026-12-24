@@ -1,6 +1,6 @@
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import { fetchWithTimeout, mapWithConcurrency } from "@/lib/data/cache";
-import { fetchObservations, isMacroConfigured } from "@/lib/data/fred";
+import { fetchObservations } from "@/lib/data/fred";
 import { HEAVY_SWR_MS } from "@/lib/data/swrPolicy";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { GLOBAL_MACRO, MACRO_GROUPS, MACRO_UNAVAILABLE, TW_POLICY_RATE, type GlobalMacroDef, type MacroGroup } from "./macroDefs";
@@ -61,16 +61,18 @@ export function transformObs(obs: MacroPoint[], transform: GlobalMacroDef["trans
   return out;
 }
 
-function toItem(d: Pick<GlobalMacroDef, "key" | "name" | "group" | "frequency" | "upMeans" | "downMeans"> & { unit: string }, series: MacroPoint[], source: string): MacroItem | null {
+export function toItem(d: Pick<GlobalMacroDef, "key" | "name" | "group" | "frequency" | "upMeans" | "downMeans" | "negativeMeans"> & { unit: string }, series: MacroPoint[], source: string): MacroItem | null {
   const last = series.at(-1);
   if (!last) return null;
   // 每日的政策利率大多連續好幾個月一樣：前值取「上一個不同的數字」才有意義
   const prev = d.group === "rate" ? [...series].reverse().find((p) => p.value !== last.value) : series.at(-2);
   const change = prev ? r2(last.value - prev.value) : null;
+  // 物價與殖利率變動不到 0.05 個百分點：官方公布到小數一位，等於沒變，不解讀方向
+  const quiet = !change || ((d.group === "inflation" || d.group === "bond") && Math.abs(change) < 0.05);
   return {
     key: d.key, name: d.name, group: d.group, groupName: MACRO_GROUPS[d.group], unit: d.unit, frequency: d.frequency, source,
     value: last.value, date: last.date, prev: prev?.value ?? null, change,
-    meaning: !change ? "" : change > 0 ? d.upMeans : d.downMeans,
+    meaning: quiet ? "" : last.value < 0 && d.negativeMeans ? d.negativeMeans : change > 0 ? d.upMeans : d.downMeans,
     history: series.slice(-POINTS[d.frequency]),
   };
 }
@@ -150,7 +152,7 @@ async function load(): Promise<GlobalMacroResult> {
       console.warn(`[global] ${name} 抓取失敗：`, (err as Error).message);
       return empty;
     });
-  const fred = isMacroConfigured() ? mapWithConcurrency(GLOBAL_MACRO, 5, (d) => guard(d.name, fredItem(d), null)) : Promise.resolve(GLOBAL_MACRO.map(() => null));
+  const fred = mapWithConcurrency(GLOBAL_MACRO, 5, (d) => guard(d.name, fredItem(d), null));
   const [f, gdp, pmi] = await Promise.all([fred, guard("台灣 GDP", twGdp(), null), guard("台灣 PMI", twPmi(), [null, null])]);
   f.forEach((x, i) => !x && missing.push(GLOBAL_MACRO[i].name));
   if (!gdp) missing.push("台灣經濟成長率");
@@ -163,5 +165,5 @@ async function load(): Promise<GlobalMacroResult> {
 }
 
 export function getGlobalMacro(): Promise<GlobalMacroResult> {
-  return cachedWithDegradedPredicate("global:macro:v1", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
+  return cachedWithDegradedPredicate("global:macro:v3", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
 }

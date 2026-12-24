@@ -6,7 +6,7 @@ import { getMarketDashboard } from "@/lib/indicators/market";
 import { taipeiNow } from "@/lib/auth/accounts";
 import { ASSETS } from "./assets";
 import { typicalDailyMove } from "./calc";
-import { buildCalendar, getReleaseDays, type CalendarItem } from "./calendar";
+import { buildCalendar, type CalendarItem } from "./calendar";
 import { buildFundFlow, type FundFlow } from "./fundFlow";
 import { buildLinkage, type LinkageResult } from "./linkage";
 import { getGlobalMacro } from "./macro";
@@ -16,10 +16,10 @@ import { MACRO_UNAVAILABLE } from "./macroDefs";
 /** 全球市場的組合入口：行事曆、連動判斷、資金流向（頁面與 API 都走這裡）。 */
 
 export async function getGlobalCalendar(): Promise<{ today: string; items: CalendarItem[]; missing: string[]; unavailable: string[] }> {
-  const [rel, macro] = await Promise.all([getReleaseDays(), getGlobalMacro()]);
+  const macro = await getGlobalMacro();
   const now = taipeiNow();
   const today = now.slice(0, 10);
-  return { today, items: buildCalendar(rel.releases, macro.items, today, now.slice(11, 16)), missing: rel.missing, unavailable: MACRO_UNAVAILABLE };
+  return { today, items: buildCalendar(macro.items, today, now.slice(11, 16)), missing: macro.missing, unavailable: MACRO_UNAVAILABLE };
 }
 
 export async function getGlobalLinkage(): Promise<LinkageResult & { generatedAt: string }> {

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { parseFredCsv } from "@/lib/data/fred";
 import { ASSETS } from "@/lib/global/assets";
 import { alignSeries, changeOf, computeChanges, correlation, direction, indexPrevClose, twImpact } from "@/lib/global/calc";
-import { buildCalendar, CENTRAL_BANKS, toTaipei } from "@/lib/global/calendar";
+import { buildCalendar, CENTRAL_BANKS, RELEASES, toTaipei } from "@/lib/global/calendar";
 import { buildFundFlow, gaugeImpact } from "@/lib/global/fundFlow";
 import { buildLinkage } from "@/lib/global/linkage";
-import { parseDgbas, parsePmiCsv, transformObs, type MacroItem } from "@/lib/global/macro";
+import { parseDgbas, parsePmiCsv, toItem, transformObs, type MacroItem } from "@/lib/global/macro";
 import type { GlobalItem } from "@/lib/global/markets";
 import type { Gauge, MarketDashboard } from "@/lib/indicators/types";
 
@@ -59,6 +60,13 @@ describe("總經資料解析", () => {
   it("國發會 PMI 只收年月列", () => {
     expect(parsePmiCsv('\uFEFF"年月","PMI","NMI"\n"202611","58.6","55.3"\n')).toEqual([{ date: "2026-11-01", pmi: 58.6, nmi: 55.3 }]);
   });
+  it("物價變動不到 0.05 不解讀；就業人數減少不能寫成「增加較少」", () => {
+    const d = { key: "x", name: "x", group: "inflation" as const, frequency: "每月" as const, unit: "%", upMeans: "升溫", downMeans: "降溫" };
+    const two = (a: number, b: number) => [{ date: "2026-10-01", value: a }, { date: "2026-11-01", value: b }];
+    expect(toItem(d, two(3.72, 3.73), "FRED")!.meaning).toBe("");
+    expect(toItem(d, two(2.57, 2.93), "FRED")!.meaning).toBe("升溫");
+    expect(toItem({ ...d, group: "job", negativeMeans: "減少" }, two(14.4, -0.6), "FRED")!.meaning).toBe("減少");
+  });
   it("年增率跟 12 個月前比", () => {
     const obs = Array.from({ length: 13 }, (_, i) => ({ date: `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`, value: i === 12 ? 103 : 100 }));
     expect(transformObs(obs, "yoy").at(-1)!.value).toBe(3);
@@ -73,25 +81,29 @@ describe("總經行事曆", () => {
     expect(toTaipei("2026-07-10", "08:30", "America/New_York")).toEqual({ date: "2026-07-10", time: "20:30" });
     expect(toTaipei("2027-01-27", "14:00", "America/New_York")).toEqual({ date: "2027-01-28", time: "03:00" });
   });
-  const cal = (d: string, days: string[], m: MacroItem) => buildCalendar([{ id: 10, days }], [m], d, "12:00").filter((i) => i.title.includes("CPI"));
+  const cal = (d: string, m: MacroItem) => buildCalendar([m], d, "12:00").filter((i) => i.title.includes("CPI") && i.date === "2026-12-10");
   it("公布後附實際值與前值；公布前只列目前數字", () => {
-    const [i] = cal("2026-12-20", ["2026-12-10"], macro({}));
+    const [i] = cal("2026-12-20", macro({}));
     expect(i.status).toBe("已公布");
     expect(i.values[0]).toMatchObject({ actual: "3.00%", prev: "2.80%" });
-    const [f] = cal("2026-12-05", ["2026-12-10"], macro({}));
+    const [f] = cal("2026-12-05", macro({}));
     expect(f).toMatchObject({ status: "未公布", values: [{ actual: null, prev: "3.00%" }] });
   });
   it("剛公布、資料庫還是上一期時標等待更新，不拿舊數字當實際值", () => {
-    const [i] = cal("2026-12-11", ["2026-12-10"], macro({ date: "2026-10-01" }));
+    const [i] = cal("2026-12-11", macro({ date: "2026-10-01" }));
     expect(i.status).toBe("等待更新");
     expect(i.values[0].actual).toBeNull();
   });
   it("負的非農新增就業保留負號", () => {
-    const items = buildCalendar([{ id: 50, days: ["2026-12-04"] }], [macro({ key: "payrolls", name: "非農", unit: "萬人", value: -2.5, prev: 4, change: -6.5 })], "2026-12-10");
-    expect(items[0].values[0].actual).toBe("-2.5 萬人");
+    const items = buildCalendar([macro({ key: "payrolls", name: "非農", unit: "萬人", value: -2.5, prev: 4, change: -6.5 })], "2026-12-10");
+    expect(items.find((i) => i.title.includes("就業") && i.date === "2026-12-04")!.values[0].actual).toBe("-2.5 萬人");
+  });
+  it("GDP 第三次估計離該季開始約 175 天，仍算這次的值", () => {
+    const g = macro({ key: "usGdp", frequency: "每季", date: "2026-07-01" });
+    expect(buildCalendar([g], "2026-12-25").find((i) => i.title === "美國 GDP" && i.date === "2026-12-23")!.status).toBe("已公布");
   });
   it("央行日程還涵蓋未來；快用完時測試會先失敗提醒補資料", () => {
-    for (const b of CENTRAL_BANKS) {
+    for (const b of [...CENTRAL_BANKS, ...RELEASES.map((r) => ({ bank: r.title, days: r.days }))]) {
       expect([...b.days].sort()).toEqual(b.days);
       expect(b.days.at(-1)! >= new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10), `${b.bank} 要補新年度日程`).toBe(true);
     }
@@ -136,5 +148,13 @@ describe("儀表利多利空與資金流向", () => {
     expect(buildFundFlow({ dashboard: dash(75), pause: null, rrg: null, global: [] }).stance).toBe("偏積極");
     expect(buildFundFlow({ dashboard: dash(75, 80), pause: null, rrg: null, global: [] }).stance).toBe("中性");
     expect(buildFundFlow({ dashboard: dash(20, 80), pause: null, rrg: null, global: [] }).stance).toBe("保守");
+  });
+});
+
+describe("FRED 免金鑰 CSV", () => {
+  it("新到舊、假日空白保留給後面過濾", () => {
+    expect(parseFredCsv("observation_date,DGS10\n2026-12-22,5.01\n2026-12-23,\n2026-12-24,5.03\n")).toEqual([
+      { date: "2026-12-24", value: "5.03" }, { date: "2026-12-23", value: "" }, { date: "2026-12-22", value: "5.01" },
+    ]);
   });
 });

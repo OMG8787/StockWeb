@@ -16,7 +16,7 @@ export default function CalendarPanel() {
     <div className="space-y-4">
       <Panel title="接下來 5 週" note="時間是台北時間。重要數據公布前後價格波動常變大。">
         <List items={upcoming} today={data.today} empty="目前沒有排定的重要數據" />
-        {data.missing.length > 0 && <p className="mt-2 text-xs text-(--text-muted)">公布日暫時抓不到：{data.missing.join("、")}</p>}
+        {data.missing.length > 0 && <p className="mt-2 text-xs text-(--text-muted)">數字暫時抓不到：{data.missing.join("、")}</p>}
       </Panel>
       <Panel title="最近 2 週已公布" note="沒有免費的市場預期值，所以「結果」是跟前一期比，不是跟預期比。">
         <List items={past} today={data.today} empty="最近兩週沒有重要數據" />

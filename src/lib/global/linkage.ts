@@ -1,4 +1,5 @@
 import { direction } from "./calc";
+import { formatMacro } from "./calendar";
 import type { GlobalItem } from "./markets";
 import type { MacroItem } from "./macro";
 
@@ -140,7 +141,7 @@ export function macroNotes(macro: MacroItem[]): string[] {
   const out: string[] = [];
   const say = (key: string) => {
     const m = by.get(key);
-    if (m?.change && m.meaning) out.push(`${m.name} ${m.value}${m.unit}（前值 ${m.prev}${m.unit}）：${m.meaning}`);
+    if (m?.change && m.meaning) out.push(`${m.name} ${formatMacro(m.value, m.unit)}（前值 ${formatMacro(m.prev, m.unit)}）：${m.meaning}`);
   };
   ["corePce", "coreCpi", "unemployment", "payrolls"].forEach(say);
   const curve = by.get("curve");

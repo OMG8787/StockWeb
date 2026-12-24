@@ -19,6 +19,8 @@ export interface GlobalMacroDef {
   /** 上升時的一般解讀 */
   upMeans: string;
   downMeans: string;
+  /** 數值本身是負的時候的解讀（例如就業人數減少） */
+  negativeMeans?: string;
 }
 
 const INFLATION = { upMeans: "通膨升溫，降息空間變小，成長股評價受壓", downMeans: "通膨降溫，降息空間變大，有利股市與債市" };
@@ -35,7 +37,7 @@ export const GLOBAL_MACRO: GlobalMacroDef[] = [
   { key: "us10yFred", seriesId: "DGS10", name: "美國 10 年期公債殖利率", group: "bond", frequency: "每日", unit: "%", transform: "level", upMeans: "長期資金成本上升，成長股受壓", downMeans: "長期資金成本下降，成長股有支撐" },
   { key: "curve", seriesId: "T10Y2Y", name: "美債殖利率曲線（10 年減 2 年）", group: "bond", frequency: "每日", unit: "%", transform: "level", upMeans: "曲線變陡", downMeans: "曲線變平；低於 0 是倒掛，過去常出現在衰退之前" },
   { key: "unemployment", seriesId: "UNRATE", name: "美國失業率", group: "job", frequency: "每月", unit: "%", transform: "level", upMeans: "就業轉弱，降息機會增加，但景氣有疑慮", downMeans: "就業仍強，降息較不急" },
-  { key: "payrolls", seriesId: "PAYEMS", name: "美國非農新增就業", group: "job", frequency: "每月", unit: "萬人", transform: "diff", scale: 0.1, upMeans: "就業增加較多，景氣較強、降息較不急", downMeans: "就業增加較少，降息機會增加" },
+  { key: "payrolls", seriesId: "PAYEMS", name: "美國非農新增就業", group: "job", frequency: "每月", unit: "萬人", transform: "diff", scale: 0.1, upMeans: "就業增加較多，景氣較強、降息較不急", downMeans: "就業增加較少，降息機會增加", negativeMeans: "就業人數減少，就業轉弱，降息機會增加" },
   { key: "claims", seriesId: "ICSA", name: "美國初領失業金人數", group: "job", frequency: "每週", unit: "萬人", transform: "level", scale: 0.0001, upMeans: "裁員增加，就業轉弱", downMeans: "裁員減少，就業穩定" },
   { key: "usGdp", seriesId: "A191RL1Q225SBEA", name: "美國實質 GDP 成長（季增年率）", group: "growth", frequency: "每季", unit: "%", transform: "level", upMeans: "經濟成長加快", downMeans: "經濟成長放慢" },
   { key: "retail", seriesId: "RSAFS", name: "美國零售銷售月增率", group: "growth", frequency: "每月", unit: "%", transform: "mom", upMeans: "消費較強", downMeans: "消費轉弱" },
