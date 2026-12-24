@@ -46,7 +46,7 @@ export default function GaugeDial({
             stroke={GAUGE_SEGMENT_COLORS[i]}
             strokeWidth={i === seg ? 18 : 14}
             strokeLinecap={i === 0 || i === 4 ? "round" : "butt"}
-            opacity={missing ? 0.3 : i === seg ? 1 : 0.55}
+            opacity={missing ? 0.3 : i === seg ? 1 : 0.7}
           />
         ))}
         <text x="14" y="111" fontSize="11" fill="var(--text-muted)" textAnchor="middle">

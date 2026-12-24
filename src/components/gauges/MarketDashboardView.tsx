@@ -42,10 +42,10 @@ export default function MarketDashboardView({ data }: { data: MarketDashboard })
   );
 }
 
-export function GaugeGrid({ gauges }: { gauges: Gauge[] }) {
+export function GaugeGrid({ gauges, wide = false }: { gauges: Gauge[]; wide?: boolean }) {
   if (gauges.length === 0) return <p className="mt-3 text-sm text-(--text-muted)">指標資料暫缺，請稍後再試。</p>;
   return (
-    <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4">
+    <div className={`mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 ${wide ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
       {gauges.map((g) => (
         <GaugeCard key={g.key} gauge={g} />
       ))}

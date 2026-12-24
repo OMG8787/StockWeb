@@ -27,18 +27,15 @@ export default function GaugeCard({ gauge, compact = false }: { gauge: Gauge; co
       className="candy-lift flex h-full flex-col rounded-xl border border-(--gridline) bg-(--surface-1) p-3 sm:p-4"
       data-gauge-key={gauge.key}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-bold">
+      <div className="flex items-center gap-2">
+        <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-bold leading-tight">
           <span
             aria-hidden
             className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: seg >= 0 ? GAUGE_SEGMENT_COLORS[seg] : "var(--gridline)" }}
           />
-          <span className="truncate">{gauge.label}</span>
+          <span>{gauge.label}</span>
         </h3>
-        <span className="shrink-0 rounded-full bg-(--page-plane) px-2 py-0.5 text-[11px] text-(--text-muted)">
-          {gauge.frequency}
-        </span>
       </div>
 
       <div className="mt-1">
@@ -98,7 +95,7 @@ export default function GaugeCard({ gauge, compact = false }: { gauge: Gauge; co
       )}
 
       <p className="mt-auto pt-2 text-[11px] leading-snug text-(--text-muted)">
-        {gauge.asOf ? `資料 ${gauge.asOf}` : "資料時間未知"} · {gauge.source}
+        {gauge.asOf ? `資料 ${gauge.asOf}` : "資料時間未知"} · {gauge.frequency} · {gauge.source}
       </p>
     </div>
   );

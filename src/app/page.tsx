@@ -11,6 +11,8 @@ import LiveIndices from "@/components/LiveIndices";
 import LiveMoversBoard from "@/components/LiveMoversBoard";
 import TaifexFuturesCard from "@/components/TaifexFuturesCard";
 import RadarMascot from "@/components/mascot/RadarMascot";
+import MarketDashboardSection from "@/components/gauges/MarketDashboardSection";
+import { DashboardSkeleton } from "@/components/gauges/MarketDashboardView";
 import { getIndices, getTaifexDayFutures, getTaifexNightFutures, isMacroConfigured, searchStocks } from "@/lib/data";
 
 export const revalidate = 0;
@@ -68,7 +70,9 @@ export default function HomePage() {
         }}
       >
         {/* 雷達小精靈（裝飾；沒有市場資料，固定平靜表情、不說話）。手機隱藏，避免擠壓標題。 */}
-        <RadarMascot mood="calm" size="lg" className="absolute right-6 top-6 hidden sm:inline-flex sm:right-10 sm:top-8" />
+        <div className="absolute right-6 top-6 hidden sm:right-10 sm:top-8 sm:block">
+          <RadarMascot mood="calm" size="lg" />
+        </div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight sm:pr-32">
           用最快的方式看懂台股與美股
         </h1>
@@ -112,6 +116,13 @@ export default function HomePage() {
         <Suspense fallback={<BlockSkeleton height="h-44" />}>
           <HomeIndices />
         </Suspense>
+        {/* 2026-12-24 市場儀表板（恐懼、散戶、主力、融資券使用率、大盤指數）：獨立 Suspense，
+            資料慢時不拖住上方大盤指數與首屏。 */}
+        <div className="mt-4">
+          <Suspense fallback={<DashboardSkeleton />}>
+            <MarketDashboardSection />
+          </Suspense>
+        </div>
         {/* 總經卡片放在分頁外面（台股/美股分頁都看得到），用 Suspense 串流、不擋首屏；
             沒設定 FRED_API_KEY 時整塊不渲染，首頁跟以前一樣。 */}
         {isMacroConfigured() && (

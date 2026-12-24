@@ -15,6 +15,8 @@ import StockNewsCard, { StockNewsCardSkeleton } from "@/components/StockNewsCard
 import MarketDepthCard from "@/components/MarketDepthCard";
 import LiveQuoteHeader from "@/components/LiveQuoteHeader";
 import PriceAlertForm from "@/components/PriceAlertForm";
+import StockGaugesSection from "@/components/gauges/StockGaugesSection";
+import { DashboardSkeleton } from "@/components/gauges/MarketDashboardView";
 import { getQuote, getFundamentals, getEarnings, getChips, getMarketDepth, getMaterialAnnouncements, detectMarket, normalizeSymbol } from "@/lib/data";
 import type { Market } from "@/lib/data";
 import { formatPercent, formatPrice } from "@/lib/format";
@@ -89,7 +91,7 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-(--gridline) bg-(--surface-1) p-6">
+      <section className="rounded-2xl border border-(--gridline) bg-(--surface-1) p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -119,6 +121,11 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
           }
         />
       </section>
+
+      {/* 2026-12-24 個股儀表列（散戶、主力、融資券使用率、比較指數、推薦度＋大盤參考）：Suspense 串流不拖住報價。 */}
+      <Suspense fallback={<DashboardSkeleton label="個股儀表" />}>
+        <StockGaugesSection symbol={quote.symbol} market={quote.market} />
+      </Suspense>
 
       <FundamentalsCard fundamentals={fundamentals} currency={quote.currency} price={quote.price} />
 

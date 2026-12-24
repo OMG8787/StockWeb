@@ -32,7 +32,7 @@ export default function StockGaugesView({ data, marketReference = [] }: { data: 
         {time && <span className="text-xs text-(--text-muted)">更新於 {time}</span>}
       </div>
       <LiveMascot mood={data.mascot.mood} line={data.mascot.line} market={data.market} size="sm" className="mt-2" />
-      <GaugeGrid gauges={data.gauges} />
+      <GaugeGrid gauges={data.gauges} wide={data.gauges.length === 5} />
       {marketReference.length > 0 && (
         <div className="mt-4">
           <h3 className="text-sm font-bold text-(--text-secondary)">大盤參考</h3>
