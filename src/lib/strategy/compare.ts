@@ -9,6 +9,8 @@ import { INDICATOR_TYPE_MAP, type IndicatorNeed } from "./indicatorCatalog";
 import { DataCache, needsOf, rangeFor, warmUniverseBriefly, type Target } from "./runner";
 import { ALERT_LIMITS, listIndicators, listStrategies, prefetchStrategyTables, StrategyError } from "./store";
 import { resolveTracked, type AlertTrackConfig, type TrackSource } from "./alertTargets";
+import { WEAK_MARKET_MA_DAYS, weakMarketPauseText } from "@/lib/ai/actionPicks";
+import { getTaiexBelowMa } from "@/lib/ai/learning/regimeData";
 import { readActionListLog } from "@/lib/ai/actionListLog";
 import type { AiRemovalInfo, AlertLine } from "./alertFormat";
 import { readLearningSummary } from "@/lib/ai/learning/learningStore";
@@ -31,6 +33,8 @@ export interface StrategyLine {
   summary: string;
   /** 只在最新一天判斷的指標（籌碼、基本面、評等…）提示 */
   latestOnly: boolean;
+  /** 這次抓不到（跟「觀察」分開，提醒比對用） */
+  unavailable?: boolean;
 }
 
 export interface CompareRow {
@@ -118,6 +122,7 @@ export async function compareStrategies(
                 current: signals.at(-1) ?? null,
                 summary: rating ? rating.rating.label : "評等暫時無法取得",
                 latestOnly: false,
+                ...(rating ? {} : { unavailable: true }),
               });
               continue;
             }
@@ -178,14 +183,21 @@ export async function checkAlerts(userId: string, cfg: AlertTrackConfig) {
       aiRemovals.push({ symbol: e.symbol, name: e.name, label: e.label, reason: e.reason ?? "", price: e.price, time: e.time });
     }
   }
-  const base = { at: new Date().toISOString(), marketOpen, lists: tracked.lists, aiRemovals, truncated: tracked.truncated, items: [] as AlertCheckItem[] };
+  // 大盤閘門：本站暫停新的建議買進時，AI 策略的買進不當成有效訊號通知（跟今日建議名單同一個判斷）
+  const marketPause = weakMarketPauseText(await getTaiexBelowMa(WEAK_MARKET_MA_DAYS).catch(() => null));
+  const base = { at: new Date().toISOString(), marketOpen, lists: tracked.lists, aiRemovals, marketPause, truncated: tracked.truncated, items: [] as AlertCheckItem[] };
   if (tracked.symbols.length === 0 || cfg.strategyIds.length === 0) return base;
   const rows = await compareStrategies(userId, tracked.symbols, cfg.strategyIds, { days: 2, live: true, maxSymbols: ALERT_LIMITS.maxSymbols });
   const tracks = await tracksFor(userId, cfg.strategyIds);
   return {
     ...base,
     items: rows.map((r) => {
-      const lines: AlertLine[] = r.lines.map((l) => ({ id: l.id, name: l.name, current: l.current, summary: l.summary, track: tracks.get(l.id) }));
+      const pause = r.market === "TW" ? marketPause : null;
+      const lines: AlertLine[] = r.lines.map((l) => ({
+        id: l.id, name: l.name, current: l.current, summary: l.summary, track: tracks.get(l.id),
+        ...(l.unavailable ? { unavailable: true } : {}),
+        ...(pause && l.id === AI_STRATEGY_ID && l.current === "buy" ? { paused: true } : {}),
+      }));
       return {
         symbol: r.symbol,
         name: r.name,
@@ -193,6 +205,7 @@ export async function checkAlerts(userId: string, cfg: AlertTrackConfig) {
         error: r.error,
         allBuy: r.lines.length > 0 && r.lines.every((l) => l.current === "buy"),
         verdict: signalVerdict(lines),
+        ...(pause && lines.some((l) => l.current === "buy") ? { marketPause: pause } : {}),
         from: tracked.sources[r.symbol] ?? [],
         lines,
       };
@@ -207,6 +220,7 @@ export interface AlertCheckItem {
   error?: string;
   allBuy: boolean;
   verdict: string | null;
+  marketPause?: string;
   from: TrackSource[];
   lines: AlertLine[];
 }

@@ -136,7 +136,8 @@ export const API_GUIDE: GuideSection[] = [
     body: [
       `Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 ${NEWS_MAX_PER_POST} 筆，同網址自動略過）。系統寫入時會用**程式**（不是 AI）比對當下的資料，結果放在每筆的 check：`,
       "- **代號檢查**：symbols 裡的代號查不到報價 → flags 標「查無代號」。",
-      `- **方向與股價是否一致**：利多但當天跌超過 ${NEWS_DIVERGE_PCT}%、或利空但漲超過 ${NEWS_DIVERGE_PCT}% → verdict＝背離（可能已反映、市場不認同，或消息有誤）。`,
+      `- **方向與股價是否一致**：利多但當天跌超過 ${NEWS_DIVERGE_PCT}%、或利空但漲超過 ${NEWS_DIVERGE_PCT}% → verdict＝背離（可能已反映、市場不認同，或消息有誤）。方向相反但不到 ${NEWS_DIVERGE_PCT}%、或平盤 → 無法比對；方向相同才是一致。每檔的 check.symbols[].reason 會寫明理由。`,
+      "- **方向由你填，系統不會自動反轉**：原物料消息對不同股票的影響可能相反（例如油價下跌：航空、運輸成本降＝利多；煉油、塑化有庫存跌價與售價下修＝多半利空，但原料成本也降），請用 symbolSentiments 逐檔指定，不要整則填同一個方向。",
       `- **舊聞**：發布超過 ${NEWS_STALE_HOURS} 小時 → 標「舊聞」（今天的股價反應不一定跟它有關）。發布時間比現在晚 → 標時區可能寫錯。`,
       "",
       "**社群貼文**（Meta 平台 Facebook／Instagram／Threads，以及 PTT、X、LINE 社群）：同一個 API，多填 channel=social、platform、author、engagement。沒有網址時用「平台＋作者＋標題」去重，同一則不會重複寫入。",

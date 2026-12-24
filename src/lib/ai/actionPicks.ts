@@ -87,9 +87,19 @@ export function selectPickGroups<T extends PickInput>(picks: T[], limit = PICK_G
 export const WEAK_MARKET_MA_DAYS = 60;
 export const WEAK_MARKET_LIST_LIMIT = 0;
 
+/** 大盤轉弱、暫停新推薦中的一句話（即時提醒也用這句）；沒跌破、抓不到、或規則不是「暫停」時回 null。 */
+export function weakMarketPauseText(trend: { below: boolean; close: number; ma: number } | null): string | null {
+  if (!trend?.below || WEAK_MARKET_LIST_LIMIT > 0) return null;
+  const r = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return `大盤轉弱：加權指數 ${r(trend.close)} 跌破 ${WEAK_MARKET_MA_DAYS} 日均線 ${r(trend.ma)}，本站暫停新的建議買進`;
+}
+
 /** 名單縮量的白話說明（畫面與 AI 參考資料共用同一句）；不縮量回 null。 */
 export function weakListNote(trend: { below: boolean; close: number; ma: number } | null, before: number, after: number): string | null {
-  if (!trend?.below || after >= before) return null;
+  if (!trend?.below) return null;
+  // 名單在閘門前就已經是空的：仍要說明閘門生效中（以前回 null，模擬倉只寫「目前沒有股票」，看不出是暫停；Muse 12/24 FBed4221…）
+  if (before === 0 && WEAK_MARKET_LIST_LIMIT === 0) return `${weakMarketPauseText(trend)}（目前也沒有個股符合條件），站回均線後恢復`;
+  if (after >= before) return null;
   const r = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const head = `大盤轉弱：加權指數 ${r(trend.close)} 跌破 ${WEAK_MARKET_MA_DAYS} 日均線 ${r(trend.ma)}，`;
   const tail = `（回測：大盤跌破季線時新買進的股票平均更差），站回均線後恢復`;

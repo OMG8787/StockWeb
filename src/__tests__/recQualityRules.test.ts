@@ -89,12 +89,14 @@ describe("大盤轉弱名單縮量", () => {
     expect(capListForWeakMarket(list, { below: false, close: 22000, ma: 21000 })).toEqual({ list, note: null });
     expect(capListForWeakMarket(list, null)).toEqual({ list, note: null });
   });
-  it("上限 0＝暫停新推薦：名單清空、說明寫「暫停」；名單本來就空不寫說明", () => {
+  it("上限 0＝暫停新推薦：名單清空、說明寫「暫停」；名單本來就空也要說明閘門生效中", () => {
     expect(WEAK_MARKET_LIST_LIMIT).toBe(0);
     const r = capListForWeakMarket(["A"], { below: true, close: 1, ma: 2 });
     expect(r.list).toEqual([]);
     expect(r.note).toContain("暫停新的建議買進");
-    expect(capListForWeakMarket([], { below: true, close: 1, ma: 2 }).note).toBeNull();
+    const empty = capListForWeakMarket([], { below: true, close: 38040, ma: 42645 }).note;
+    expect(empty).toContain("加權指數 38,040 跌破 60 日均線 42,645，本站暫停新的建議買進");
+    expect(empty).not.toContain("原本 0 檔");
   });
   it("closeBelowMa：日K不足回 null", () => {
     expect(closeBelowMa([1, 2, 3], 60)).toBeNull();

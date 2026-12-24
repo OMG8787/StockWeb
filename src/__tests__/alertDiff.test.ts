@@ -12,6 +12,52 @@ const item = (a: "buy" | "sell" | null, b: "buy" | "sell" | null) => ({
   ],
 });
 
+describe("即時提醒：不重複、不誤報（2026-12-24 使用者「一直收到錯誤通知」）", () => {
+  const day = "2026-12-24";
+  const ai = (current: "buy" | "sell" | null, extra: object = {}) => ({
+    symbol: "2330", name: "台積電", price: 1000, allBuy: false,
+    lines: [{ id: "ai", name: "AI", current, summary: "建議買進", ...extra }],
+  });
+  it("評等或日K短暫抓不到，恢復後不重複通知", () => {
+    let r = diffAlerts({}, [ai("buy")], true, day);
+    expect(r.notices).toHaveLength(1);
+    expect(r.notices[0]).toMatchObject({ source: "策略訊號", rule: "AI 策略：買進（建議買進）" });
+    r = diffAlerts(r.next, [ai(null, { unavailable: true })], true, day);
+    r = diffAlerts(r.next, [{ ...ai(null), lines: [], error: "抓不到日K" }], true, day);
+    expect(diffAlerts(r.next, [ai("buy")], true, day).notices).toEqual([]);
+  });
+  it("同一天來回翻轉只通知一次，隔天再出現會通知", () => {
+    let r = diffAlerts({}, [ai("buy")], true, day);
+    r = diffAlerts(r.next, [ai(null)], true, day);
+    r = diffAlerts(r.next, [ai("buy")], true, day);
+    expect(r.notices).toEqual([]);
+    r = diffAlerts(r.next, [ai(null)], true, day);
+    expect(diffAlerts(r.next, [ai("buy")], true, "2026-12-28").notices).toHaveLength(1);
+  });
+  it("大盤閘門暫停期間不通知 AI 買進，解除後仍是買進才通知；自訂策略照常並附說明", () => {
+    const r = diffAlerts({}, [ai("buy", { paused: true })], true, day);
+    expect(r.notices).toEqual([]);
+    expect(diffAlerts(r.next, [ai("buy")], true, day).notices).toHaveLength(1);
+    const mine = item("buy", "buy");
+    const mixed = { ...mine, marketPause: "大盤轉弱，本站暫停新的建議買進", lines: [{ ...mine.lines[0], paused: true }, mine.lines[1]] };
+    const n = diffAlerts({}, [mixed], true, day).notices;
+    expect(n).toHaveLength(1);
+    expect(n[0].body).toContain("⚠️ 大盤轉弱");
+    expect(n[0].body).not.toContain("全部 2 個策略都是買進");
+  });
+  it("AI 名單因閘門整份清空：一則說明，不逐檔寫移出；同一檔一天只通知一次移出", () => {
+    const n = (s: string) => ({ symbol: s, name: s });
+    const base = { ai: ["1101", "2330"], aiSummaryDay: day };
+    const p = diffLists(base, { watchlist: null, ai: [] }, day, [], "大盤轉弱");
+    expect(p.notices.map((x) => x.title)).toEqual(["🤖 AI 建議名單暫停"]);
+    let r = diffLists(base, { watchlist: null, ai: [n("2330")] }, day);
+    expect(r.notices).toHaveLength(1);
+    r = diffLists(r.next, { watchlist: null, ai: [n("2330"), n("1101")] }, day);
+    r = diffLists(r.next, { watchlist: null, ai: [n("2330")] }, day);
+    expect(r.notices).toEqual([]);
+  });
+});
+
 describe("即時提醒：通知格式", () => {
   it("標題是股票、每個策略一行，沒訊號寫觀察", () => {
     expect(formatAlert(item(null, "buy"))).toEqual({ title: "2330 台積電　1000", body: "AI 策略：買進（建議買進）\n我的策略：觀察" });
@@ -30,7 +76,7 @@ describe("即時提醒：比對訊號變化", () => {
   it("新出現買進／賣出才通知（一檔一則，列出全部策略）；沒變化、變成觀察不通知", () => {
     let s = diffAlerts({}, [item(null, null)]).next;
     let r = diffAlerts(s, [item("buy", null)]);
-    expect(r.notices).toEqual([{ title: "2330 台積電　1000", body: "AI 策略：觀察\n我的策略：買進", tone: "buy" }]);
+    expect(r.notices).toMatchObject([{ title: "2330 台積電　1000", body: "AI 策略：觀察\n我的策略：買進", tone: "buy" }]);
     r = diffAlerts(r.next, [item("buy", null)]);
     expect(r.notices).toEqual([]);
     s = diffAlerts(r.next, [item(null, null)]).next;

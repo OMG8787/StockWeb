@@ -218,6 +218,9 @@ async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets:
   };
 }
 
+/** 執行說明裡列代號用：最多 8 檔，多的寫「等 N 檔」 */
+const codeList = (list: Target[]) => list.slice(0, 8).map((t) => t.symbol).join("、") + (list.length > 8 ? ` 等 ${list.length} 檔` : "");
+
 /** 名單為空時用來判斷「最新交易日」的代表股（只看日期，不參與判斷） */
 const DAY_PROBE: Target = { symbol: "0050", market: "TW", name: "元大台灣50" };
 
@@ -304,7 +307,10 @@ export async function runSim(
   });
   // 以多數股票的最後一根日K日期判斷「今天的收盤資料出來了沒」
   const lastDays = contexts.map((c) => c.ctx?.candles[c.ctx.candles.length - 1]?.time).filter((x): x is string => !!x);
-  if (lastDays.length === 0) return finish(sim, "抓不到任何股票的日K，這次不交易", today, false);
+  if (lastDays.length === 0) {
+    const why = [...sourceErrors.map((e) => `名單來源失敗：${e}`), ...emptyNotes].join("；");
+    return finish(sim, `${all.size} 檔都抓不到日K，這次不交易（${codeList([...all.values()])}）${why ? `；${why}` : ""}`, today, false);
+  }
   // 盤中檢查：日期一律是台北今天，只用「有今天即時K」的股票判斷；沒有今天這根（即時價抓不到）就不拿昨天收盤價成交
   const day = mode === "intraday" ? today : lastDays.sort().at(-1)!;
   if (mode === "intraday" && !lastDays.includes(today)) {
@@ -333,11 +339,12 @@ export async function runSim(
   const equity = simEquity(result.state, prices);
   const buys = result.trades.filter((t) => t.side === "buy").length;
   const sells = result.trades.length - buys;
-  const missing = universe.length - candidates.length;
+  const missingList = universe.filter((t) => !decisions.has(`${t.market}:${t.symbol}`));
+  const missing = missingList.length;
   const label = mode === "intraday" ? `盤中檢查${opts.slot && opts.slot !== "manual" ? ` ${opts.slot.slice(0, 2)}:${opts.slot.slice(2)}` : "（手動）"}` : mode === "settle" ? "收盤結算（不交易）" : "收盤";
   const note =
     `${day} ${label}：掃描 ${candidates.length} 檔，${result.trades.length ? `買進 ${buys} 筆、賣出 ${sells} 筆` : mode === "settle" ? "只結算淨值" : "沒有符合條件的交易"}` +
-    (missing > 0 ? `（${missing} 檔資料沒抓到${skipped ? "，時間不夠先略過" : ""}）` : "") +
+    (missing > 0 ? `（${missing} 檔沒有 ${day} 的日K${skipped ? "，其中有時間不夠先略過的" : ""}：${codeList(missingList)}）` : "") +
     (universe.length > 0 && candidates.length / universe.length < LOW_COVERAGE_RATIO
       ? `；掃描覆蓋率 ${Math.round((candidates.length / universe.length) * 100)}%，不到一半，這次結果不可靠`
       : "") +

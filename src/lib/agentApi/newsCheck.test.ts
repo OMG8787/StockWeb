@@ -5,9 +5,12 @@ const q = (changePercent: number): NewsQuoteSnap => ({ symbol: "2330", name: "�
 const now = new Date("2026-12-22T03:00:00Z");
 
 describe("symbolVerdict", () => {
-  it("利多遇大跌＝背離、利空遇大漲＝背離、門檻內＝一致", () => {
+  it("利多遇大跌＝背離、利空遇大漲＝背離、反向未達門檻＝無法比對", () => {
     expect(symbolVerdict("positive", q(-3))).toBe("背離");
-    expect(symbolVerdict("positive", q(-2.99))).toBe("一致");
+    expect(symbolVerdict("positive", q(-2.99))).toBe("無法比對");
+    expect(symbolVerdict("negative", q(2.13))).toBe("無法比對"); // 2026-12-24 Muse：6505 油價利空卻 +2.13%
+    expect(symbolVerdict("positive", q(0))).toBe("無法比對");
+    expect(symbolVerdict("positive", q(0.5))).toBe("一致");
     expect(symbolVerdict("negative", q(3.5))).toBe("背離");
     expect(symbolVerdict("negative", q(-1))).toBe("一致");
     expect(symbolVerdict("neutral", q(-9))).toBe("中性");
@@ -34,5 +37,6 @@ describe("checkNews", () => {
     const r = checkNews({ sentiment: "negative", publishedAt: "2026-12-22T10:00:00+08:00", symbols: ["2330"] }, new Map([["2330", q(-2)]]), now);
     expect(r.verdict).toBe("一致");
     expect(r.flags).toEqual([]);
+    expect(r.symbols[0].reason).toContain("方向相同");
   });
 });

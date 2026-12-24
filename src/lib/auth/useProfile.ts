@@ -38,6 +38,11 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener("focus", onChange);
 }
 
+/** 目前登入的帳號（給依帳號分開存的瀏覽器紀錄用）；沒登入是 null */
+export function currentAccount(): string | null {
+  return readProfile()?.account || null;
+}
+
 export function useProfile(): Profile | null {
   return useSyncExternalStore(subscribe, readProfile, () => null);
 }

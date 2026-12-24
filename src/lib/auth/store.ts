@@ -40,7 +40,8 @@ export type TableName =
   // 伺服器端警示：規則（每個帳號一列）、觸發紀錄（一次觸發一列）、每次評估的摘要（serverAlertStore.ts）
   | "ServerAlerts"
   | "AlertHits"
-  | "AlertRuns";
+  | "AlertRuns"
+  | "AlertNotices";
 export type Row = Record<string, string>;
 
 export const TABLE_KEYS: Record<TableName, string> = {
@@ -68,6 +69,7 @@ export const TABLE_KEYS: Record<TableName, string> = {
   ServerAlerts: "ID",
   AlertHits: "ID",
   AlertRuns: "ID",
+  AlertNotices: "ID",
 };
 
 export type StoreOp =
@@ -392,7 +394,7 @@ export class MemoryStore implements TableStore {
     const empty: Record<TableName, Row[]> = {
       Users: [], Sessions: [], LoginLog: [], Feedback: [], Holdings: [], Indicators: [], Strategies: [], Sims: [], SimTrades: [], SimNav: [],
       RatingLog: [], RatingConfirm: [], Learning: [], SimPortfolio: [], BriefArchive: [], ModelStats: [], Alerts: [], VolumeHistory: [], ApiKeys: [], AgentNews: [],
-      ServerAlerts: [], AlertHits: [], AlertRuns: [], AgentBoard: [],
+      ServerAlerts: [], AlertHits: [], AlertRuns: [], AlertNotices: [], AgentBoard: [],
     };
     // 檔案模式每次都重讀：proxy 與 API 在 next dev 裡是不同的模組實例，不能各自快取
     if (!this.file) return (this.data ??= empty);

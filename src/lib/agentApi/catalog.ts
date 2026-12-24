@@ -103,7 +103,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 寫明理由。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
@@ -141,7 +141,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[3], method: "POST", path: "/api/strategy/sims/{id}/run", title: "立即依策略執行一次（同一交易日只執行一次）",
-    returns: "{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、資料沒抓到的檔數、名單來源失敗或選出 0 檔的原因",
+    returns: "{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因",
     note: "股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。",
   },
   { group: G[3], method: "GET", path: "/api/strategy/strategies", title: "我的策略列表" },
@@ -180,8 +180,15 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[3], method: "GET", path: "/api/strategy/alerts", title: "即時提醒設定" },
   { group: G[3], method: "POST", path: "/api/strategy/alerts", title: "儲存即時提醒設定（也含智能清單設定）", body: "GET 回傳的 config，改要改的欄位後整份送回" },
   { group: G[3], method: "POST", path: "/api/strategy/alerts/check", title: "依目前設定檢查一次所有提醒名單",
-    returns: "items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、lines[{id、name、current（buy|sell|null＝觀察）、summary、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at",
+    returns: "marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at",
     note: "綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。" },
+  {
+    group: G[3], method: "GET", path: "/api/strategy/alerts/notices", title: "通知紀錄：網站跳過的每一則通知（哪個帳號、來源、規則、時間、內容）",
+    query: "from、to（YYYY-MM-DD，台北日期）、source=策略訊號|名單異動|伺服器警示|鬧鐘|測試、limit（預設 100、最多 500）",
+    returns: "account、notices[{id、at、atUtc、account、source、rule、title、body、device}]（新到舊）",
+    note: "只看得到自己帳號的。2026-12-25 起的通知才有紀錄；開著網站時由網頁跳出並記錄，沒開網站就沒有（伺服器警示的觸發另見 …/server/hits）。",
+  },
+  { group: G[3], method: "POST", path: "/api/strategy/alerts/notices", title: "記錄通知（網頁自動呼叫，代理不用用）", body: "{ notices: [{ title, body, source, rule }] }（最多 20 則）" },
   {
     group: G[3], method: "GET", path: "/api/strategy/alerts/server", title: "伺服器警示：我的規則、每條最近一次檢查結果、可用的規則種類",
     returns: "rules[{id、symbol、name、kind、params、enabled、rearm、note、summary（規則的一句話）、checks[{symbol、status、detail（例如「現價 1,045，還沒跌破 1,000」）、value、checkedAt、firedAt、dataDate}]}]、lastEval、lastHitAt、kinds[{kind、label、timing（intraday|insti|margin）、when、params[{key、label、type、default、min、max、unit、options}]}]、limits",
@@ -354,6 +361,16 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "57cb2c825c5e",
+    items: [
+      "新聞 check：消息方向與股價相反但不到 3%、或平盤，改判「無法比對」（以前誤判「一致」）；check.symbols 每檔新增 reason 寫明理由。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定。",
+      "新增 GET /api/strategy/alerts/notices：網站跳過的每一則通知（帳號、來源、規則、時間、內容）。",
+      "POST /api/strategy/alerts/check 新增 marketPause（本站暫停新的建議買進時的說明）與 lines[].paused、lines[].unavailable；暫停期間網站不再通知 AI 策略的買進。",
+      "模擬倉執行說明：建議名單為空時一律附大盤與 60 日線數值；沒有日K的股票會列出代號。",
+    ],
+  },
   {
     date: "2026-12-24",
     catalogVersion: "20e7e4ea5203",

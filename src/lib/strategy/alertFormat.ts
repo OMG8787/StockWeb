@@ -18,6 +18,10 @@ export interface AlertLine {
   summary: string;
   /** 這個策略過去的成績（strategyTrack.ts） */
   track?: { level: TrackLevel; text: string };
+  /** 這次評等抓不到（不是「觀察」）：比對時沿用上一次的狀態，恢復後不重複通知 */
+  unavailable?: boolean;
+  /** 大盤轉弱、本站暫停新的建議買進：AI 策略的買進不算有效訊號、不通知 */
+  paused?: boolean;
 }
 
 export interface AlertItem {
@@ -27,6 +31,10 @@ export interface AlertItem {
   allBuy: boolean;
   /** 各策略訊號不一致時的一句綜合判斷；一致時沒有 */
   verdict?: string | null;
+  /** 抓不到這檔資料的原因 */
+  error?: string;
+  /** 有買進訊號但本站暫停新的建議買進時的說明（actionPicks.weakMarketPauseText） */
+  marketPause?: string;
   /** 這檔來自哪些追蹤名單（手動／關注清單／AI 建議） */
   from?: Array<"manual" | "watchlist" | "ai" | "smart">;
   lines: AlertLine[];
@@ -38,7 +46,14 @@ export interface AlertNotice {
   tone: "buy" | "sell" | "info";
   /** 通知卡片左邊的圖示（沒給：info 用 ⏰、其他用 🔔） */
   icon?: string;
+  /** 通知是哪裡產生的（通知紀錄查詢用） */
+  source?: NoticeSource;
+  /** 觸發的規則或策略名稱 */
+  rule?: string;
 }
+
+export const NOTICE_SOURCES = ["策略訊號", "名單異動", "伺服器警示", "鬧鐘", "測試"] as const;
+export type NoticeSource = (typeof NOTICE_SOURCES)[number];
 
 /** 伺服器警示的一筆觸發（/api/strategy/alerts/server/hits 的欄位子集） */
 export interface ServerHit {
@@ -67,9 +82,9 @@ export function serverHitNotices(hits: ServerHit[]): AlertNotice[] {
     const who = `${h.symbol}${h.name ? ` ${h.name}` : ""}`;
     // 標題已經有代號名稱，內文不重複
     const text = h.message.startsWith(`${who} `) ? h.message.slice(who.length + 1) : h.message;
-    return { title: `${who}（伺服器警示）`, body: `${text}\n觸發時間 ${h.at.slice(5, 16)}`, tone: hitTone(h.kind), icon: "🛎️" };
+    return { title: `${who}（伺服器警示）`, body: `${text}\n觸發時間 ${h.at.slice(5, 16)}`, tone: hitTone(h.kind), icon: "🛎️", source: "伺服器警示", rule: h.rule };
   });
-  if (hits.length > MAX_HIT_NOTICES) out.push({ title: `另有 ${hits.length - MAX_HIT_NOTICES} 則伺服器警示`, body: "到「即時提醒」頁的觸發紀錄看完整內容", tone: "info", icon: "🛎️" });
+  if (hits.length > MAX_HIT_NOTICES) out.push({ title: `另有 ${hits.length - MAX_HIT_NOTICES} 則伺服器警示`, body: "到「即時提醒」頁的觸發紀錄看完整內容", tone: "info", icon: "🛎️", source: "伺服器警示" });
   return out;
 }
 
@@ -78,6 +93,8 @@ export const AI_LINE_ID = "ai";
 /** 每個策略的訊號文字：沒訊號＝觀察；AI 建議策略（本站評等）的賣出側是「先不要買」，買進附上評等名稱 */
 export function signalText(l: AlertLine): string {
   if (l.id === AI_LINE_ID) {
+    if (l.unavailable) return "評等暫時抓不到";
+    if (l.current === "buy" && l.paused) return `個股評等「${l.summary}」，但本站暫停新的買進`;
     if (l.current === "buy") return `買進（${l.summary}）`;
     if (l.current === "sell") return "先不要買";
     return "觀察";
@@ -93,13 +110,14 @@ export function lineLabel(l: AlertLine): string {
 export function formatAlert(it: AlertItem): Omit<AlertNotice, "tone"> {
   const head = `${it.symbol} ${it.name !== it.symbol ? it.name : ""}`.trim() + (it.price != null ? `　${it.price}` : "");
   const lines = it.lines.map((l) => `${lineLabel(l)}：${signalText(l)}`);
-  if (it.allBuy && it.lines.length > 1) lines.push(`✅ 全部 ${it.lines.length} 個策略都是買進`);
+  if (it.marketPause) lines.push(`⚠️ ${it.marketPause}`);
+  else if (it.allBuy && it.lines.length > 1) lines.push(`✅ 全部 ${it.lines.length} 個策略都是買進`);
   if (it.verdict) lines.push(it.verdict);
   return { title: head, body: lines.join("\n") };
 }
 
 export function hasSignal(it: AlertItem, notifySell: boolean): boolean {
-  return it.lines.some((l) => l.current === "buy" || (notifySell && l.current === "sell"));
+  return it.lines.some((l) => (l.current === "buy" && !l.paused) || (notifySell && l.current === "sell"));
 }
 
 /**
@@ -107,26 +125,47 @@ export function hasSignal(it: AlertItem, notifySell: boolean): boolean {
  * 內容列出這檔所有策略目前的訊號。第一次看到就已經是買進也會通知（開啟提醒時立刻知道哪些已經是買點）；
  * 賣出只在狀態改變時通知。
  * 訊號消失或沒變不通知。
+ * 2026-12-24 使用者「一直收到錯誤通知」，補三個條件：
+ * ①資料抓不到（unavailable／整檔 error）沿用上次狀態，恢復後不會把同一個訊號當成新的；
+ * ②同一檔、同一策略、同一方向一天只通知一次（盤中價格在門檻附近來回不會一直跳）；
+ * ③本站暫停新推薦時（paused）AI 策略的買進不通知，解除暫停後仍是買進才通知。
  */
 export function diffAlerts(
   prev: Record<string, string>,
   items: AlertItem[],
   notifySell = true,
+  day = "",
 ): { next: Record<string, string>; notices: AlertNotice[] } {
   const next: Record<string, string> = {};
   const notices: AlertNotice[] = [];
   for (const it of items) {
     let fresh: "buy" | "sell" | null = null;
+    const by: string[] = [];
+    if (it.lines.length === 0) {
+      for (const k of Object.keys(prev)) if (k.startsWith(`${it.symbol}|`)) next[k] = prev[k];
+      continue;
+    }
     for (const l of it.lines) {
       const key = `${it.symbol}|${l.id}`;
-      const cur = l.current ?? "";
+      for (const side of ["buy", "sell"]) if (day && prev[`${key}@${side}`] === day) next[`${key}@${side}`] = day;
+      if (l.unavailable) {
+        if (key in prev) next[key] = prev[key];
+        continue;
+      }
+      const cur = l.current === "buy" && l.paused ? "paused" : (l.current ?? "");
       next[key] = cur;
-      if (prev[key] === cur) continue;
+      if (prev[key] === cur || cur === "paused") continue;
+      const doneKey = `${key}@${cur}`;
+      if (day && prev[doneKey] === day) continue;
+      const willNotify = cur === "buy" || (cur === "sell" && notifySell && key in prev);
+      if (!willNotify) continue;
+      if (day) next[doneKey] = day;
+      by.push(`${lineLabel(l)}：${signalText(l)}`);
       if (l.current === "buy") fresh = "buy";
       // 賣出只在「從別的狀態變成賣出」時通知（第一次看到就是賣出不通知，避免一開提醒就一堆賣出通知）
-      else if (l.current === "sell" && notifySell && key in prev && fresh !== "buy") fresh = "sell";
+      else if (fresh !== "buy") fresh = "sell";
     }
-    if (fresh) notices.push({ ...formatAlert(it), tone: fresh });
+    if (fresh) notices.push({ ...formatAlert(it), tone: fresh, source: "策略訊號", rule: by.join("、") });
   }
   return { next, notices };
 }
@@ -158,6 +197,8 @@ export interface ListState {
   names?: Record<string, string>;
   /** 已經發過「今日 AI 建議名單」摘要的日期（台北） */
   aiSummaryDay?: string;
+  /** 今天已經通知過的 AI 名單異動（"+2330"／"-2330"）：名單在邊緣進進出出時一天只通知一次 */
+  aiSent?: { day: string; keys: string[] };
 }
 
 const label = (x: NamedSymbol) => (x.name && x.name !== x.symbol ? `${x.symbol} ${x.name}` : x.symbol);
@@ -172,6 +213,7 @@ export function diffLists(
   lists: { watchlist: NamedSymbol[] | null; ai: NamedSymbol[] | null },
   day: string,
   aiRemovals: readonly AiRemovalInfo[] = [],
+  marketPause: string | null = null,
 ): { next: ListState; notices: AlertNotice[] } {
   const next: ListState = { ...prev };
   const notices: AlertNotice[] = [];
@@ -197,8 +239,17 @@ export function diffLists(
       notices.push({ title: `🤖 今日 AI 建議名單（${lists.ai.length} 檔）`, body: lists.ai.map(label).join(String.fromCharCode(10)), tone: "info" });
       next.aiSummaryDay = day;
     } else if (prev.ai) {
-      const { added, removed } = changes(prev.ai, lists.ai);
-      for (const x of added) notices.push({ title: `🤖 AI 新增建議：${label(x)}`, body: "本站今日建議名單新增這檔，已加入追蹤名單", tone: "info" });
+      const sent = new Set(prev.aiSent?.day === day ? prev.aiSent.keys : []);
+      const once = (k: string) => !sent.has(k) && !!sent.add(k);
+      const { added, removed: gone } = changes(prev.ai, lists.ai);
+      // 整份名單因大盤閘門清空：一則說明就好，不逐檔寫「移出」（那不是個股轉差）
+      const pausedAll = !!marketPause && lists.ai.length === 0 && gone.length > 0;
+      if (pausedAll && once("pause")) {
+        notices.push({ title: "🤖 AI 建議名單暫停", body: `${marketPause}。原本名單：${gone.map((s) => nameOf(s)).join("、")}（個股評等不變）`, tone: "info" });
+      }
+      const removed = pausedAll ? [] : gone.filter((s) => once(`-${s}`));
+      next.aiSent = { day, keys: [] };
+      for (const x of added.filter((a) => once(`+${a.symbol}`))) notices.push({ title: `🤖 AI 新增建議：${label(x)}`, body: "本站今日建議名單新增這檔，已加入追蹤名單", tone: "info" });
       for (const s of removed) {
         // 伺服器有記這檔的移出原因就一併寫上（評等轉差／被擠出名單／資料暫缺），沒有才用通用說明
         const info = aiRemovals.find((r) => r.symbol.toUpperCase() === s.toUpperCase());
@@ -207,6 +258,7 @@ export function diffLists(
           : "不在本站今日建議名單內了";
         notices.push({ title: `🤖 AI 移出建議：${nameOf(s, info)}`, body, tone: "info" });
       }
+      next.aiSent.keys = [...sent];
     }
     next.ai = lists.ai.map((x) => x.symbol);
   }

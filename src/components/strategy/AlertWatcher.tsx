@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { diffAlerts, diffLists, dueAlarms, formatAlert, hasSignal, serverHitNotices, taipeiClock, type AlarmSetting, type AlertItem, type AiRemovalInfo, type AlertNotice, type ListState, type NamedSymbol, type ServerHit } from "@/lib/strategy/alertFormat";
-import { recordEvents } from "@/lib/strategy/alertEvents";
+import { alertKey, isMuted, recordEvents } from "@/lib/strategy/alertEvents";
+import { currentAccount } from "@/lib/auth/useProfile";
 
 /**
  * 即時提醒（2026-10-08 使用者要求「名單 10～30 秒追蹤一次，碰到策略買賣訊號就跳全站通知」，
@@ -16,7 +17,8 @@ import { recordEvents } from "@/lib/strategy/alertEvents";
  *   多久問一次由伺服器回的 nextPollSec 決定。離開網站期間的觸發，回來時會補通知。
  *
  * 限制：策略訊號與鬧鐘要有開著網站的分頁才會檢查與響鈴（沒有另外的推播伺服器）；非交易時段訊號改成 5 分鐘檢查一次。
- * 上一次的訊號與今天響過的鬧鐘記在 localStorage，重新整理不會重複通知。
+ * 上一次的訊號與今天響過的鬧鐘記在 localStorage（依帳號分開，見 alertEvents.alertKey），重新整理不會重複通知；
+ * 換帳號時重新讀那個帳號的設定，沒登入就不檢查。
  */
 
 /** 提醒頁「立即檢查一次」：叫全站的監看器馬上用同一套比對跑一次（訊號與名單異動都會通知、記進最近事件） */
@@ -42,6 +44,7 @@ interface CheckResult {
   items: AlertItem[];
   lists?: { watchlist: NamedSymbol[] | null; ai: NamedSymbol[] | null };
   aiRemovals?: AiRemovalInfo[];
+  marketPause?: string | null;
 }
 interface Toast extends AlertNotice {
   id: string;
@@ -96,8 +99,23 @@ export default function AlertWatcher() {
   useEffect(() => {
     let stopped = false;
     let cfg: Config | null = null;
+    let cfgAccount: string | null = null;
+
+    // 舊版沒分帳號的紀錄：不知道是誰的，直接清掉（留著只會再比錯）
+    for (const k of [STATE_KEY, FIRED_KEY, LISTS_KEY, SERVER_SEEN_KEY, "sw_alert_events"]) {
+      try {
+        localStorage.removeItem(k);
+      } catch {
+        // 無痕模式
+      }
+    }
 
     async function loadConfig() {
+      cfgAccount = currentAccount();
+      if (!cfgAccount) {
+        cfg = null;
+        return;
+      }
       try {
         const r = await fetch("/api/strategy/alerts", { cache: "no-store" });
         cfg = r.ok ? (await r.json()).config : null;
@@ -106,9 +124,15 @@ export default function AlertWatcher() {
       }
     }
 
+    /** 別的分頁換了帳號：這個分頁的設定還是舊帳號的，先換掉再檢查 */
+    async function syncAccount() {
+      if (currentAccount() !== cfgAccount) await loadConfig();
+    }
+
     function notify(list: AlertNotice[]) {
       if (list.length === 0) return;
       recordEvents(list);
+      if (isMuted()) return;
       const withId = list.map((t, i) => ({ ...t, id: `${Date.now()}-${i}-${Math.random()}` }));
       setToasts((prev) => [...withId, ...prev].slice(0, 6));
       // 通知卡片 20 秒後自動收起（不然會一直蓋在畫面右側擋住按鈕）；事件仍留在提醒頁的「最近事件」，系統通知也已送出
@@ -126,15 +150,17 @@ export default function AlertWatcher() {
 
     /** 檢查一次並比對、通知（排程輪詢與「立即檢查」共用同一套） */
     async function runCheck(c: Config): Promise<CheckResult | null> {
+      const account = currentAccount();
       const data = await fetchCheck();
-      if (!data) return null;
-      const { next, notices } = diffAlerts(readJson(STATE_KEY, {}), data.items, c.notifySell);
-      writeJson(STATE_KEY, next);
+      // 等回應期間換了帳號：這份結果屬於誰不確定，丟掉
+      if (!data || currentAccount() !== account) return null;
+      const { next, notices } = diffAlerts(readJson(alertKey(STATE_KEY), {}), data.items, c.notifySell, taipeiClock().day);
+      writeJson(alertKey(STATE_KEY), next);
       // 名單異動（新增／移出關注、AI 新增／移出建議）
       if (c.notifyListChanges && data.lists) {
-        const r = diffLists(readJson<ListState>(LISTS_KEY, {}), data.lists, taipeiClock().day, data.aiRemovals ?? []);
-        writeJson(LISTS_KEY, r.next);
-        notices.unshift(...r.notices);
+        const r = diffLists(readJson<ListState>(alertKey(LISTS_KEY), {}), data.lists, taipeiClock().day, data.aiRemovals ?? [], data.marketPause ?? null);
+        writeJson(alertKey(LISTS_KEY), r.next);
+        notices.unshift(...r.notices.map((x) => ({ ...x, source: "名單異動" as const })));
       }
       notify(notices);
       window.dispatchEvent(new CustomEvent("stockradar:alert-checked", { detail: data }));
@@ -144,6 +170,7 @@ export default function AlertWatcher() {
     async function tick() {
       if (stopped) return;
       let wait = 60;
+      await syncAccount();
       if (cfg?.enabled && hasTargets(cfg) && (cfg.strategyIds.length || cfg.notifyListChanges)) {
         const data = await runCheck(cfg);
         if (data) wait = data.marketOpen ? cfg.intervalSec : CLOSED_INTERVAL_SEC;
@@ -162,13 +189,14 @@ export default function AlertWatcher() {
 
     /** 鬧鐘：時間到就響；勾了「附上訊號」時列出追蹤名單裡目前有訊號的股票 */
     async function alarmTick() {
+      await syncAccount();
       const alarms = cfg?.alarms ?? [];
-      const fired = new Set(readJson<string[]>(FIRED_KEY, []));
+      const fired = new Set(readJson<string[]>(alertKey(FIRED_KEY), []));
       const due = dueAlarms(alarms, fired);
       if (due.length) {
         const day = taipeiClock().day;
         // 先記下「今天響過」再去抓訊號，避免抓資料期間下一輪又響一次；只留今天的紀錄
-        writeJson(FIRED_KEY, [...[...fired].filter((k) => k.endsWith(day)), ...due.map((a) => `${a.id}|${day}`)]);
+        writeJson(alertKey(FIRED_KEY), [...[...fired].filter((k) => k.endsWith(day)), ...due.map((a) => `${a.id}|${day}`)]);
         const needSignals = due.some((a) => a.withSignals) && cfg && hasTargets(cfg) && cfg.strategyIds.length;
         const data = needSignals ? await fetchCheck() : null;
         for (const a of due) {
@@ -180,7 +208,7 @@ export default function AlertWatcher() {
           } else if (a.withSignals) {
             list[0].body = "（訊號暫時抓不到，或還沒設定追蹤名單與策略）";
           }
-          notify(list);
+          notify(list.map((x) => ({ ...x, source: "鬧鐘" as const, rule: `${a.time} ${a.label || "定時提醒"}` })));
         }
       }
       if (!stopped) alarmTimer.current = setTimeout(alarmTick, ALARM_TICK_MS);
@@ -191,18 +219,20 @@ export default function AlertWatcher() {
       if (stopped) return;
       let wait = 300;
       try {
-        let seen = readJson<string>(SERVER_SEEN_KEY, "");
-        if (!seen) writeJson(SERVER_SEEN_KEY, (seen = new Date().toISOString()));
+        // 沒登入就不問；登入後會整頁重載，監看器重新開始
+        if (!currentAccount()) return;
+        let seen = readJson<string>(alertKey(SERVER_SEEN_KEY), "");
+        if (!seen) writeJson(alertKey(SERVER_SEEN_KEY), (seen = new Date().toISOString()));
         const r = await fetch(`/api/strategy/alerts/server/hits?since=${encodeURIComponent(seen)}`, { cache: "no-store" });
         if (r.status === 401 || r.status === 403) return;
         if (r.ok) {
           const d = (await r.json()) as { lastHitAt: string | null; nextPollSec: number; hits: ServerHit[] };
           wait = d.nextPollSec;
           // 等回應期間別的分頁可能已經通知過：以目前記錄為準再濾一次
-          const now = readJson<string>(SERVER_SEEN_KEY, seen);
+          const now = readJson<string>(alertKey(SERVER_SEEN_KEY), seen);
           const fresh = d.hits.filter((h) => h.atUtc > now);
           if (fresh.length && !stopped) {
-            writeJson(SERVER_SEEN_KEY, d.lastHitAt ?? fresh[0].atUtc);
+            writeJson(alertKey(SERVER_SEEN_KEY), d.lastHitAt ?? fresh[0].atUtc);
             notify(serverHitNotices(fresh));
             window.dispatchEvent(new Event(SERVER_HITS_EVENT));
           }
@@ -230,7 +260,7 @@ export default function AlertWatcher() {
 
     const onTest = () =>
       notify([
-        { title: "2330 台積電（測試通知）", body: ["AI 策略：買進（建議買進）", "我的策略：觀察"].join("\n"), tone: "buy" },
+        { title: "2330 台積電（測試通知）", body: ["AI 策略：買進（建議買進）", "我的策略：觀察"].join("\n"), tone: "buy", source: "測試" },
       ]);
 
     void restart();

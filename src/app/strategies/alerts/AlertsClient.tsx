@@ -11,7 +11,8 @@ import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
 import { getWatchlist } from "@/lib/watchlist";
 import { TRACK_LABEL } from "@/lib/strategy/strategyTrackLabels";
 import { lineLabel, MAX_ALARMS, signalText, type AlarmSetting, type AlertItem, type NamedSymbol } from "@/lib/strategy/alertFormat";
-import { ALERT_EVENTS_CHANGED, clearEvents, readEvents, type AlertEvent } from "@/lib/strategy/alertEvents";
+import NoticeHistory from "./NoticeHistory";
+import { ALERT_EVENTS_CHANGED, clearEvents, isMuted, readEvents, setMuted, type AlertEvent } from "@/lib/strategy/alertEvents";
 
 interface Config {
   symbols: string[];
@@ -30,6 +31,7 @@ interface Check {
   at: string;
   marketOpen: boolean;
   truncated?: boolean;
+  marketPause?: string | null;
   lists?: { watchlist: NamedSymbol[] | null; ai: NamedSymbol[] | null };
   items: Array<AlertItem & { error?: string }>;
 }
@@ -63,9 +65,13 @@ export default function AlertsClient() {
   const [perm, setPerm] = useState<string>("default");
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<AlertEvent[]>([]);
+  const [muted, setMutedState] = useState(false);
 
   useEffect(() => {
-    const load = () => setEvents(readEvents());
+    const load = () => {
+      setEvents(readEvents());
+      setMutedState(isMuted());
+    };
     const t = setTimeout(load, 0);
     window.addEventListener(ALERT_EVENTS_CHANGED, load);
     return () => {
@@ -362,7 +368,7 @@ export default function AlertsClient() {
             )}
           </div>
           {events.length === 0 ? (
-            <p className="text-xs text-(--text-muted)">還沒有事件。策略出現買賣訊號、關注清單或 AI 建議名單有異動、鬧鐘響起時，都會記在這裡（最近 3 天，只存在這台裝置）。</p>
+            <p className="text-xs text-(--text-muted)">還沒有事件。策略出現買賣訊號、關注清單或 AI 建議名單有異動、鬧鐘響起時，都會記在這裡（這裡列這台裝置最近 3 天的；其他裝置的在下方「全部通知紀錄」）。</p>
           ) : (
             <ul className="max-h-72 space-y-1.5 overflow-y-auto text-sm">
               {events.map((e, i) => (
@@ -371,12 +377,21 @@ export default function AlertsClient() {
                   <span className="min-w-0">
                     <span className="block font-medium">{e.title}</span>
                     {e.body && <span className="block whitespace-pre-line text-xs text-(--text-secondary)">{e.body}</span>}
+                    {e.source && <span className="block text-xs text-(--text-muted)">來源：{e.source}{e.rule ? `（${e.rule}）` : ""}</span>}
                     <span className="block text-xs text-(--text-muted)">{new Date(e.at).toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
                   </span>
                 </li>
               ))}
             </ul>
           )}
+          <label className="flex items-start gap-2 border-t border-(--gridline) pt-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={muted} onChange={(e) => setMuted(e.target.checked)} />
+            <span>
+              這台裝置不要跳出通知
+              <span className="block text-xs text-(--text-muted)">只影響目前這個帳號在這台裝置；事件仍會記錄。要連檢查都停，請關閉上方的提醒開關與伺服器警示規則。</span>
+            </span>
+          </label>
+          <NoticeHistory />
         </section>
       )}
 
@@ -391,6 +406,7 @@ export default function AlertsClient() {
           <h2 className="font-semibold">
             目前訊號 <span className="text-xs font-normal text-(--text-muted)">（{new Date(check.at).toLocaleTimeString("zh-TW")} 檢查，{check.marketOpen ? "盤中" : "非交易時段，每 5 分鐘檢查"}）</span>
           </h2>
+          {check.marketPause && <p className="text-xs text-(--price-up)">⚠️ {check.marketPause}。這段期間 AI 策略的「買進」不會跳通知，解除後仍是買進才通知。</p>}
           {check.items.length === 0 && <p className="text-sm text-(--text-muted)">追蹤名單或策略是空的（沒選策略時只會通知名單異動）。</p>}
           {check.truncated && <p className="text-xs text-(--price-up)">追蹤名單合計超過 40 檔，只檢查前 40 檔（手動輸入優先，其次關注清單、AI 建議、智能清單裡符合中的）。</p>}
           {check.lists?.ai === null && <p className="text-xs text-(--text-muted)">AI 今日建議名單暫時讀不到，這次略過（不會誤報成全部移出）。</p>}

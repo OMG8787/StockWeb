@@ -115,7 +115,8 @@ await call("POST", "/api/agent/issues", { category: "資料錯誤", title: "…"
 
 Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同網址自動略過）。系統寫入時會用**程式**（不是 AI）比對當下的資料，結果放在每筆的 check：
 - **代號檢查**：symbols 裡的代號查不到報價 → flags 標「查無代號」。
-- **方向與股價是否一致**：利多但當天跌超過 3%、或利空但漲超過 3% → verdict＝背離（可能已反映、市場不認同，或消息有誤）。
+- **方向與股價是否一致**：利多但當天跌超過 3%、或利空但漲超過 3% → verdict＝背離（可能已反映、市場不認同，或消息有誤）。方向相反但不到 3%、或平盤 → 無法比對；方向相同才是一致。每檔的 check.symbols[].reason 會寫明理由。
+- **方向由你填，系統不會自動反轉**：原物料消息對不同股票的影響可能相反（例如油價下跌：航空、運輸成本降＝利多；煉油、塑化有庫存跌價與售價下修＝多半利空，但原料成本也降），請用 symbolSentiments 逐檔指定，不要整則填同一個方向。
 - **舊聞**：發布超過 72 小時 → 標「舊聞」（今天的股價反應不一定跟它有關）。發布時間比現在晚 → 標時區可能寫錯。
 
 **社群貼文**（Meta 平台 Facebook／Instagram／Threads，以及 PTT、X、LINE 社群）：同一個 API，多填 channel=social、platform、author、engagement。沒有網址時用「平台＋作者＋標題」去重，同一則不會重複寫入。
@@ -389,7 +390,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（84 個） {#endpoints}
+## 8. API 一覽（86 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -487,7 +488,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   {"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}
   ```
 - 回傳：batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates
-- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌超過 3%、利空但漲超過 3% 會標「背離」；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。
+- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 寫明理由。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。
 
 #### `GET /api/agent/news` — 查新聞與比對結果
 
@@ -553,7 +554,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/strategy/sims/{id}/run` — 立即依策略執行一次（同一交易日只執行一次）
 
 - 權限：模擬倉與策略
-- 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、資料沒抓到的檔數、名單來源失敗或選出 0 檔的原因
+- 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因
 - 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。
 
 #### `GET /api/strategy/strategies` — 我的策略列表
@@ -653,8 +654,20 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/strategy/alerts/check` — 依目前設定檢查一次所有提醒名單
 
 - 權限：模擬倉與策略
-- 回傳：items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、lines[{id、name、current（buy|sell|null＝觀察）、summary、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at
+- 回傳：marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at
 - 💡 綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。
+
+#### `GET /api/strategy/alerts/notices` — 通知紀錄：網站跳過的每一則通知（哪個帳號、來源、規則、時間、內容）
+
+- 權限：模擬倉與策略
+- 網址參數：from、to（YYYY-MM-DD，台北日期）、source=策略訊號|名單異動|伺服器警示|鬧鐘|測試、limit（預設 100、最多 500）
+- 回傳：account、notices[{id、at、atUtc、account、source、rule、title、body、device}]（新到舊）
+- 💡 只看得到自己帳號的。2026-12-25 起的通知才有紀錄；開著網站時由網頁跳出並記錄，沒開網站就沒有（伺服器警示的觸發另見 …/server/hits）。
+
+#### `POST /api/strategy/alerts/notices` — 記錄通知（網頁自動呼叫，代理不用用）
+
+- 權限：模擬倉與策略
+- body：{ notices: [{ title, body, source, rule }] }（最多 20 則）
 
 #### `GET /api/strategy/alerts/server` — 伺服器警示：我的規則、每條最近一次檢查結果、可用的規則種類
 
@@ -981,7 +994,14 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`20e7e4ea5203`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`57cb2c825c5e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-25
+
+- 新聞 check：消息方向與股價相反但不到 3%、或平盤，改判「無法比對」（以前誤判「一致」）；check.symbols 每檔新增 reason 寫明理由。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定。
+- 新增 GET /api/strategy/alerts/notices：網站跳過的每一則通知（帳號、來源、規則、時間、內容）。
+- POST /api/strategy/alerts/check 新增 marketPause（本站暫停新的建議買進時的說明）與 lines[].paused、lines[].unavailable；暫停期間網站不再通知 AI 策略的買進。
+- 模擬倉執行說明：建議名單為空時一律附大盤與 60 日線數值；沒有日K的股票會列出代號。
 
 ### 2026-12-24
 
