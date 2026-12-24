@@ -1,20 +1,20 @@
 {
  "version": 2,
  "root": "D:\\claude\\StockWeb",
- "generatedAt": "2026-12-24T14:22:23",
+ "generatedAt": "2026-12-25T00:40:19",
  "maxLines": 800,
  "counts": {
-  "source": 557,
-  "test": 138,
-  "script": 51,
+  "source": 609,
+  "test": 145,
+  "script": 52,
   "config": 29,
   "doc": 64,
   "other": 6,
   "asset": 7
  },
  "languages": {
-  ".ts": 544,
-  ".tsx": 149,
+  ".ts": 584,
+  ".tsx": 168,
   ".mjs": 2
  },
  "entryPoints": [
@@ -25,6 +25,7 @@
   "npm run test: vitest run",
   "src/app/layout.tsx",
   "src/app/page.tsx",
+  "scripts/board.py（有 __main__ 守衛）",
   "scripts/measure-latency.py（有 __main__ 守衛）"
  ],
  "files": {
@@ -53,10 +54,10 @@
    "ext": ".md"
   },
   "CLAUDE.md": {
-   "sha256": "43484ffe688880a30accc53cd590e8bc8cabab79b847509f15a43605b3db6245",
-   "size": 28059,
-   "mtime": 1798072698958846300,
-   "lines": 167,
+   "sha256": "61474ea8e8fdcaf8f3c160154e6ed305543d71892865c028ab7540a2633c615e",
+   "size": 28524,
+   "mtime": 1798095071187600600,
+   "lines": 168,
    "kind": "doc",
    "ext": ".md"
   },
@@ -109,10 +110,10 @@
    "ext": ".md"
   },
   "PROGRESS.md": {
-   "sha256": "cd6ba08d57a072ccef78492d72054bff5d8ccbf66a20b4d679946e38e39a3da4",
-   "size": 66794,
-   "mtime": 1798093163487337900,
-   "lines": 519,
+   "sha256": "5970931de33f309bd63be465983ecf5be6fa4f8e8fa09b741067787627ac8273",
+   "size": 72278,
+   "mtime": 1798125780905818000,
+   "lines": 547,
    "kind": "doc",
    "ext": ".md"
   },
@@ -181,10 +182,10 @@
    "ext": ".yml"
   },
   "docs/API使用說明.md": {
-   "sha256": "4a7bf44d083d7fa45fbcae480d301f8d20ad508d73a4d416abffbc20d17e22e6",
-   "size": 74217,
-   "mtime": 1798091083179054700,
-   "lines": 920,
+   "sha256": "0a8dfc8cf174e4f396fc760a5406f6b347ce2bf3cc0c88ef78f634ff0938781f",
+   "size": 98578,
+   "mtime": 1798129795046439700,
+   "lines": 1165,
    "kind": "doc",
    "ext": ".md"
   },
@@ -221,10 +222,10 @@
    "ext": ".md"
   },
   "docs/網站操作手冊.md": {
-   "sha256": "15b6841691b8dad4a9e16fd5a7c49124abc491529f7573ebfa66e7e3a783e999",
-   "size": 32163,
-   "mtime": 1798091083180055200,
-   "lines": 377,
+   "sha256": "27a226e2187701b1fdaa32d3017e3cb18da14400be6e86f99e5a2e8cef338f9f",
+   "size": 38562,
+   "mtime": 1798129795046439700,
+   "lines": 426,
    "kind": "doc",
    "ext": ".md"
   },
@@ -668,11 +669,19 @@
    "kind": "script",
    "ext": ".py"
   },
+  "scripts/board.py": {
+   "sha256": "4dbfb5d5a55f72f55fce2e44914d13cf9fef23399b737b1cbd470fb89361da06",
+   "size": 2758,
+   "mtime": 1798094492038605700,
+   "lines": 59,
+   "kind": "script",
+   "ext": ".py"
+  },
   "scripts/check-feedback.py": {
-   "sha256": "0e32487ca068a04148d4c38a37605a06319527076dc78d26a47b454fed82241e",
-   "size": 2877,
-   "mtime": 1797926062476971000,
-   "lines": 55,
+   "sha256": "cc1dcea8614f373ad286f2003905417d32c1691b712fdf5fa4756502a4019522",
+   "size": 3688,
+   "mtime": 1798094492244715800,
+   "lines": 70,
    "kind": "script",
    "ext": ".py"
   },
@@ -717,10 +726,10 @@
    "ext": ".mjs"
   },
   "scripts/resolve-feedback.py": {
-   "sha256": "71022c4276bb619127fed6b60b29c1e4cc34e5f943b4011caaafa18eaa60b44c",
-   "size": 1421,
-   "mtime": 1791377885069972400,
-   "lines": 27,
+   "sha256": "e084e89dea2572470a209018a02a25241f26c7569d953d17197a831fa2b3afba",
+   "size": 1663,
+   "mtime": 1798094492234709800,
+   "lines": 29,
    "kind": "script",
    "ext": ".py"
   },
@@ -1085,9 +1094,9 @@
    "ext": ".ts"
   },
   "src/app/globals.css": {
-   "sha256": "655c81ce161f2d73cde6704ca06e86778d096bf27f8340171dde11e7abad7a66",
-   "size": 20152,
-   "mtime": 1798075753392558900,
+   "sha256": "ccb5a2fb9a322ee9975c4ed85c6620ece3f614e2222be15bcf59f74bd15c57e4",
+   "size": 20656,
+   "mtime": 1798127364594721600,
    "lines": null,
    "kind": "other",
    "ext": ".css"
@@ -1117,10 +1126,10 @@
    "ext": ".tsx"
   },
   "src/app/page.tsx": {
-   "sha256": "5336928dd60ba5bdb38aae5e76fb7847beaef30b1bcca8faba3e3b23a01c9871",
-   "size": 7727,
-   "mtime": 1798076085992622200,
-   "lines": 171,
+   "sha256": "57b423899c9ed3cb7e67a397e21ddc2c17bc98f2f1a596da2434a0aec03bdd11",
+   "size": 8107,
+   "mtime": 1798127918526465500,
+   "lines": 178,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -1141,18 +1150,26 @@
    "ext": ".ts"
   },
   "src/app/account/AccountClient.tsx": {
-   "sha256": "4cc7e64cd4083fe6ff91a234658866b5faa6c90797f20d1b4395b856bdbd4aea",
-   "size": 7289,
-   "mtime": 1797996763386405200,
-   "lines": 139,
+   "sha256": "58bc01cac5cb93b17eac4d305f78ef00cb1d7d7d4eba905cc6bd2699cda744af",
+   "size": 7501,
+   "mtime": 1798129720088070500,
+   "lines": 141,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/app/account/AccountLinksPanel.tsx": {
+   "sha256": "217c70c26e3df967a43ba84c78c3cd8f25cc8a1c6e42b7f60d1a1c697c4bfe08",
+   "size": 7251,
+   "mtime": 1798129791652757600,
+   "lines": 150,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/app/account/ApiKeysPanel.tsx": {
-   "sha256": "43e383e3f11a66710e638db00413fde11304ea81adf05ed9e1c7609b784f5f65",
-   "size": 9625,
-   "mtime": 1797926354633869700,
-   "lines": 216,
+   "sha256": "d1725963588f1b22979eb354319a6d78d9dff1b4e4e3555f9558c4cf9c7445b9",
+   "size": 10118,
+   "mtime": 1798126193995096300,
+   "lines": 220,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -1189,10 +1206,10 @@
    "ext": ".tsx"
   },
   "src/app/admin/AdminClient.tsx": {
-   "sha256": "dcaa8146c4ccbb7e8e73063b775bb8b137560042cca9c6bfdcfc7b9f55d98f96",
-   "size": 24328,
-   "mtime": 1798015104377649100,
-   "lines": 593,
+   "sha256": "c85e7356abc34290273cbe5f89b2d6e696a5f3cd44376f4a31225db34c3b3c81",
+   "size": 24463,
+   "mtime": 1798094551555759500,
+   "lines": 596,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -1201,6 +1218,14 @@
    "size": 12212,
    "mtime": 1797928014263032800,
    "lines": 242,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/app/admin/BoardPanel.tsx": {
+   "sha256": "8f46a631bc6655ff47d8699a2b5070247ba373b5ad9950b06c75a423ee4352b8",
+   "size": 9043,
+   "mtime": 1798095420860803900,
+   "lines": 188,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -1213,10 +1238,10 @@
    "ext": ".tsx"
   },
   "src/app/admin/FeedbackPanel.tsx": {
-   "sha256": "36f068c882f15df129ff04d80c8816a317b517e58e97f8ae25e0ca92ee087b0f",
-   "size": 9777,
-   "mtime": 1797926056686409000,
-   "lines": 229,
+   "sha256": "a4a3da52167b6db945087d36b0504750753f82487f7a842d90772a4a2ea33987",
+   "size": 11480,
+   "mtime": 1798095420859801900,
+   "lines": 262,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -1309,10 +1334,18 @@
    "ext": ".ts"
   },
   "src/app/api/agent/route.ts": {
-   "sha256": "eb9b158d07a33ebd24b1d07e1e0535d8ff1f92fbf97438ba7ecd455d93c262e5",
-   "size": 2117,
-   "mtime": 1798017420065679900,
-   "lines": 43,
+   "sha256": "004337013bd1469573d900effb476bd3534f9df8af9750bc04d646fc84307600",
+   "size": 2474,
+   "mtime": 1798094492232711500,
+   "lines": 50,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/agent/board/route.ts": {
+   "sha256": "ab6a83b5cf78e8a07c8488b7a7ec831f4ccedffb8e904fe42f7591d47bc30e40",
+   "size": 3749,
+   "mtime": 1798095420867801200,
+   "lines": 81,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1333,10 +1366,10 @@
    "ext": ".ts"
   },
   "src/app/api/agent/issues/route.ts": {
-   "sha256": "9ef5c6b41dd235e4bd882875f24dbb9496e63539ae7f030f5e4e4b150b136079",
-   "size": 6476,
-   "mtime": 1798075769960793400,
-   "lines": 133,
+   "sha256": "c7fbeb59781950b7501607f612f4080fedeed205d53efaaebbaed15c25633e9b",
+   "size": 7517,
+   "mtime": 1798095420868834200,
+   "lines": 144,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1381,9 +1414,9 @@
    "ext": ".ts"
   },
   "src/app/api/ask-feedback/route.ts": {
-   "sha256": "4f329ecb3152108345976e4b7fcecce12a8a2b11f152b5aaf5ff848c66ad27c7",
-   "size": 6258,
-   "mtime": 1798015056833165100,
+   "sha256": "f81e859254650827a30518bf2471e18fbd5a784ee8fd9a6aeb117f4edf834538",
+   "size": 6308,
+   "mtime": 1798094492233707200,
    "lines": 141,
    "kind": "source",
    "ext": ".ts"
@@ -1401,6 +1434,14 @@
    "size": 629,
    "mtime": 1791384475182687300,
    "lines": 14,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/auth/links/route.ts": {
+   "sha256": "7c24979c76206f0a0362f07559ce97ab61408ec06035e3cfa9be7e78c24cfbb3",
+   "size": 1803,
+   "mtime": 1798129655514819400,
+   "lines": 38,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1596,6 +1637,54 @@
    "kind": "source",
    "ext": ".ts"
   },
+  "src/app/api/explain/[symbol]/route.ts": {
+   "sha256": "1552f32a893e95a29f782ce37c9e03be1644f60967a195772ccd9b4ae3701997",
+   "size": 998,
+   "mtime": 1798128975018388800,
+   "lines": 20,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/global/calendar/route.ts": {
+   "sha256": "1e14417da90f5cec3e151117ef9253e1087e0f4e26b415c8ac8cc9ce33b4ac2e",
+   "size": 513,
+   "mtime": 1798127195409902000,
+   "lines": 14,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/global/linkage/route.ts": {
+   "sha256": "5ccdd0345d28ca474462e6ef1ca121200a0ae8726dd1a8da4168ffb90c2f53e3",
+   "size": 513,
+   "mtime": 1798127195409902000,
+   "lines": 14,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/global/macro/route.ts": {
+   "sha256": "4d2e793e20798b8e7f81a3427eef313263d5b3b747eebf673d38835547702a48",
+   "size": 595,
+   "mtime": 1798127195408902800,
+   "lines": 15,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/global/markets/route.ts": {
+   "sha256": "92940047f26040428e2f81f21b4feb6f879cedaeffd018717772153ed116bc40",
+   "size": 563,
+   "mtime": 1798127195408902800,
+   "lines": 14,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/global/series/route.ts": {
+   "sha256": "cefc461342f8f1b29ba15a71dcbfd71f3b863a50f0d5c3c89143e99f12a9dc61",
+   "size": 1411,
+   "mtime": 1798127195410903200,
+   "lines": 23,
+   "kind": "source",
+   "ext": ".ts"
+  },
   "src/app/api/help-ask/route.ts": {
    "sha256": "01f4dd3c8f4a7ddccdcd65a2d5f9d0c04662f6ad81406e9055c3c4e699e225ad",
    "size": 1626,
@@ -1621,10 +1710,10 @@
    "ext": ".ts"
   },
   "src/app/api/indices/route.ts": {
-   "sha256": "f522cc3ff5934a074dbefc2700ee8c17c07feb87d32d680b310ae72804d4fafe",
-   "size": 510,
-   "mtime": 1791360885821004900,
-   "lines": 13,
+   "sha256": "bfd36178903c239e8445cc512ddc0adbf5925d8ab50f96d3019a37b3fc473dce",
+   "size": 905,
+   "mtime": 1798127195410903200,
+   "lines": 19,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1633,6 +1722,14 @@
    "size": 1321,
    "mtime": 1791360885822005000,
    "lines": 29,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/market/fund-flow/route.ts": {
+   "sha256": "75fa4694ad5a76de7d1db0e375eba121307cef70dbfbcfd2a4a79acd540c7d96",
+   "size": 510,
+   "mtime": 1798127195409902000,
+   "lines": 14,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1748,6 +1845,22 @@
    "kind": "source",
    "ext": ".ts"
   },
+  "src/app/api/strategy/accounts/route.ts": {
+   "sha256": "1b30853ae89c80ce233ceed7c445e145ab9f5b4545840eec84b5572066e38c72",
+   "size": 466,
+   "mtime": 1798129655517819700,
+   "lines": 9,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/strategy/accounts/judgement/route.ts": {
+   "sha256": "20224ad6e2074b234678b41a1e1a7a19b69e60702d502b91f806daf4569c931a",
+   "size": 501,
+   "mtime": 1798129655518818300,
+   "lines": 10,
+   "kind": "source",
+   "ext": ".ts"
+  },
   "src/app/api/strategy/alerts/route.ts": {
    "sha256": "ea98fd84e73400876972cc486f88f194de2e337916f5a61976743e3dbb1a1e5b",
    "size": 498,
@@ -1761,6 +1874,14 @@
    "size": 508,
    "mtime": 1791445400642432600,
    "lines": 13,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/app/api/strategy/alerts/notices/route.ts": {
+   "sha256": "c2dda8796950cb176131af7ea51a5e6fc25c8960b2b00b68462992e7e5c8e09d",
+   "size": 1076,
+   "mtime": 1798125904182841000,
+   "lines": 21,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1885,10 +2006,10 @@
    "ext": ".ts"
   },
   "src/app/api/strategy/strategies/route.ts": {
-   "sha256": "41dbf8a02b1e9d466ec784aec8343133e3f7b2e78aeb2ef943c8727c325e4fac",
-   "size": 593,
-   "mtime": 1791389874679226200,
-   "lines": 11,
+   "sha256": "4ecd0d6c55ac0c67dd929e70652197ecaf3a5ac050b55013c6fda032f0bf78a1",
+   "size": 1314,
+   "mtime": 1798128975018388800,
+   "lines": 28,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1901,10 +2022,10 @@
    "ext": ".ts"
   },
   "src/app/api/strategy/templates/route.ts": {
-   "sha256": "38e0ba3e7061a24c16a51a3e7217a4bfecd69036faf7676d06d6437eb3d9eb52",
-   "size": 863,
-   "mtime": 1797926041045425700,
-   "lines": 14,
+   "sha256": "efe3f67978aaa09283f80b16f779806cde640545f57ce8ed8ba70a869430b061",
+   "size": 1378,
+   "mtime": 1798129155576929900,
+   "lines": 26,
    "kind": "source",
    "ext": ".ts"
   },
@@ -1961,6 +2082,14 @@
    "size": 1179,
    "mtime": 1798082250401646700,
    "lines": 24,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/app/global/page.tsx": {
+   "sha256": "1b93c639bdde0dde49b036d635537451a421ec6176aff2f71ac6e90f699aebec",
+   "size": 395,
+   "mtime": 1798127364416077600,
+   "lines": 9,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2148,19 +2277,35 @@
    "kind": "source",
    "ext": ".tsx"
   },
+  "src/app/sim/accounts/AccountsCompareClient.tsx": {
+   "sha256": "0c13ea101ed157a9a3d0119a9cab6801ba39d80eee36b535f6f95c51c15e0cbc",
+   "size": 10646,
+   "mtime": 1798129791652757600,
+   "lines": 239,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/app/sim/accounts/page.tsx": {
+   "sha256": "84680b90c83b920f1c2067439667bd0ed991e1c5484e222f6b9d84fd183bf949",
+   "size": 239,
+   "mtime": 1798129720089072300,
+   "lines": 8,
+   "kind": "source",
+   "ext": ".tsx"
+  },
   "src/app/sim/[id]/page.tsx": {
-   "sha256": "48bb9b772d23c96f1d354de3eb6cc5755639d2d3fbfdc920c3b43ef023b89499",
-   "size": 304,
-   "mtime": 1791390179481664000,
-   "lines": 9,
+   "sha256": "c8a23c435c78261b0dd72092597b129f3bc2cceec4dee87240e8fec616ead2c3",
+   "size": 465,
+   "mtime": 1798129791652757600,
+   "lines": 10,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/app/sim/[id]/SimDetailClient.tsx": {
-   "sha256": "013c8cd558626cb155fc404fc6a49b7c335f56dfdec2cd7ca2684da03da0e4c9",
-   "size": 18284,
-   "mtime": 1798082192012876800,
-   "lines": 399,
+   "sha256": "c79e629c58fbcbcea4bbda9b0f8ca35d2e773c82a6a8363491afb2ec39ca781b",
+   "size": 19511,
+   "mtime": 1798129791653758100,
+   "lines": 416,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2173,10 +2318,10 @@
    "ext": ".tsx"
   },
   "src/app/stock/[symbol]/page.tsx": {
-   "sha256": "0672d646d9de99284b492bbade983af1189b829fa5fd2846b3f944f19ec815b6",
-   "size": 8811,
-   "mtime": 1798092231347415800,
-   "lines": 184,
+   "sha256": "b1d90cebb6f5e7f3a578795764ce5e74638fc186302e1113b3239835dfd4ea02",
+   "size": 9043,
+   "mtime": 1798128992895277000,
+   "lines": 188,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2189,18 +2334,26 @@
    "ext": ".tsx"
   },
   "src/app/strategies/StrategiesClient.tsx": {
-   "sha256": "204d621ac84a822cdf6b8d6bd9e4b6c05d99d23144820c3ab207707561314e50",
-   "size": 17250,
-   "mtime": 1792140942018134200,
-   "lines": 348,
+   "sha256": "7468167110b3bb260878142a7b0604ef173d288947c4042152a9b0269ee1dc8a",
+   "size": 17913,
+   "mtime": 1798129429226137700,
+   "lines": 363,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/app/strategies/alerts/AlertsClient.tsx": {
-   "sha256": "32bdf64fa8d03b885a4688377a7ec8731c93d5756771cbf10ec76aeaf0ed4a4d",
-   "size": 24642,
-   "mtime": 1798092978791587100,
-   "lines": 432,
+   "sha256": "0df42d7afe4c152d75cd8d26ad96dbe724dda2a73992372a27ee57bbf3e46561",
+   "size": 25787,
+   "mtime": 1798125937634545400,
+   "lines": 448,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/app/strategies/alerts/NoticeHistory.tsx": {
+   "sha256": "a11f2d8ffc90cceefccb7c7d1c777d43eba6d788cfa962cea372de26500c0764",
+   "size": 2339,
+   "mtime": 1798125937637082400,
+   "lines": 49,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2285,18 +2438,18 @@
    "ext": ".tsx"
   },
   "src/components/AiListsContext.tsx": {
-   "sha256": "8d7027ee6bc99522dea883076f1c7964fccbb0e1cf91647aa2b584f4b55b37b6",
-   "size": 6242,
-   "mtime": 1797928939574489800,
-   "lines": 141,
+   "sha256": "ddc979c32fea214c808fef9ea504f2626f78bd32a1f38622f2e6a8ab407dd157",
+   "size": 6339,
+   "mtime": 1798126193994085900,
+   "lines": 144,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/components/AiListTable.tsx": {
-   "sha256": "a78dabb3589e53fcb11e58d078330d0cfc8e6561dd7c17e4dbb7a216ba0cce49",
-   "size": 7455,
-   "mtime": 1798082167615648700,
-   "lines": 133,
+   "sha256": "13b81bb0d0b204b33699b5a062b36a90eecd9cb8e9302739846c4ba4faf4eef4",
+   "size": 7919,
+   "mtime": 1798126193995096300,
+   "lines": 142,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2396,6 +2549,14 @@
    "kind": "source",
    "ext": ".tsx"
   },
+  "src/components/ExplainCard.tsx": {
+   "sha256": "0b6654580d5032c14be06042f77e81fef07a6cc74f59a2bccac7023bdf9b152a",
+   "size": 4280,
+   "mtime": 1798129109174114200,
+   "lines": 109,
+   "kind": "source",
+   "ext": ".tsx"
+  },
   "src/components/FundamentalsCard.tsx": {
    "sha256": "a562ce002542704f088d7ca1a5fd5e9f37106cdd29622c22f39ca4093395bde1",
    "size": 2448,
@@ -2453,10 +2614,10 @@
    "ext": ".tsx"
   },
   "src/components/MacroCard.tsx": {
-   "sha256": "b51005d79e1da1fa06b942499349b6ec59f812cbb13fdef5baf6b9480bd5b0a0",
-   "size": 3143,
-   "mtime": 1791360885860615600,
-   "lines": 62,
+   "sha256": "f46379ebcab562938a0fe993e0ee8be90052c7476c5e27e8ee8c9cb26d6bed58",
+   "size": 3306,
+   "mtime": 1798128426837849500,
+   "lines": 63,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2789,10 +2950,10 @@
    "ext": ".ts"
   },
   "src/components/charts/PctLineChart.tsx": {
-   "sha256": "00e65af3fe63741faf34bc90121db8c1deea279435245d4171423d9358e6a08e",
-   "size": 4238,
-   "mtime": 1792033477320974900,
-   "lines": 105,
+   "sha256": "4f724b6f3f823bdd7835418ca599108d261df5a1403e17821d32f5e1e0847253",
+   "size": 5299,
+   "mtime": 1798129307116065900,
+   "lines": 120,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2805,10 +2966,10 @@
    "ext": ".tsx"
   },
   "src/components/gauges/GaugeCard.tsx": {
-   "sha256": "1ce25f1ea77078043ba74ba0ae84be326780e87f39b8ebab688a77e08c4b3140",
-   "size": 4684,
-   "mtime": 1798076085992622200,
-   "lines": 102,
+   "sha256": "c538508008ee0727648466bf7ffaab063e32402489e7b29d3f6454fd66ee8d5f",
+   "size": 4885,
+   "mtime": 1798127364595721100,
+   "lines": 107,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2865,6 +3026,78 @@
    "size": 2513,
    "mtime": 1798076268494628900,
    "lines": 51,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/CalendarPanel.tsx": {
+   "sha256": "6f5c5edd27df3b29edca2afed0d16c702a444bcac40780270aa738491c0d269a",
+   "size": 3060,
+   "mtime": 1798128673485476000,
+   "lines": 55,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/GlobalClient.tsx": {
+   "sha256": "1f6e220417b5a2b6586295c636d893302df4c165d5c3c3e557e7b632973b2b2d",
+   "size": 3125,
+   "mtime": 1798127600403294700,
+   "lines": 65,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/GlobalHomeSections.tsx": {
+   "sha256": "22d1ef810aa756436bc60fd1cc362e625e34a039ee798ce58f6e9c9f5351f85b",
+   "size": 4199,
+   "mtime": 1798127364433662300,
+   "lines": 83,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/LinkagePanel.tsx": {
+   "sha256": "606666f740be602932886d9a7fb4857d907ed54537597063aac11b1ceee957d9",
+   "size": 2663,
+   "mtime": 1798127364378793500,
+   "lines": 51,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/MacroPanel.tsx": {
+   "sha256": "692ae76c23731c02013ade9124ff59388517a3f9ed14849b0e24e44b95f4dcc5",
+   "size": 3630,
+   "mtime": 1798129331531034000,
+   "lines": 64,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/MarketsPanel.tsx": {
+   "sha256": "4b1117035b90a21e77b8f8f1e062efe8c96e0e78f6be45327ae7a79307d92c99",
+   "size": 5806,
+   "mtime": 1798129307116065900,
+   "lines": 112,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/OverlayPanel.tsx": {
+   "sha256": "a69d765f30b4e5778fe16ee5d363532058958f0ea27bfa61518d0935ac31bd0f",
+   "size": 3442,
+   "mtime": 1798127364322278000,
+   "lines": 68,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/RankBars.tsx": {
+   "sha256": "6be69f01c1d02a1ba439e5dbdc5cf5d1a9b899429488e805304e2b46eaaf33f5",
+   "size": 1385,
+   "mtime": 1798127364274277100,
+   "lines": 27,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/global/shared.tsx": {
+   "sha256": "daed372edc0500670bc845250cec9ac19e9ba36a3dacc0759e636f5d5d225db5",
+   "size": 3866,
+   "mtime": 1798127364257277800,
+   "lines": 96,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2956,6 +3189,14 @@
    "kind": "source",
    "ext": ".tsx"
   },
+  "src/components/simPortfolio/HoldingBasisList.tsx": {
+   "sha256": "f6a2db9afe9f714996e5fb345ac936220718394ae80a8496524d7a66507c9e57",
+   "size": 3758,
+   "mtime": 1798126193990090300,
+   "lines": 82,
+   "kind": "source",
+   "ext": ".tsx"
+  },
   "src/components/simPortfolio/NavChart.tsx": {
    "sha256": "6f0990e806c2ad3eddd34ae2761531adc57d29b1f5bfcbf69a4c36403707f138",
    "size": 3801,
@@ -2972,11 +3213,19 @@
    "kind": "source",
    "ext": ".tsx"
   },
+  "src/components/simPortfolio/SimLoadState.tsx": {
+   "sha256": "821cdfc68bdfeed06abaeb64785fb13b1dbdeb4217c8c6cb9c3deab8c75e4724",
+   "size": 1271,
+   "mtime": 1798126193993142900,
+   "lines": 29,
+   "kind": "source",
+   "ext": ".tsx"
+  },
   "src/components/simPortfolio/SimPortfolioCard.tsx": {
-   "sha256": "7defc0d64ee69b32d7fcce3a8e1e3d1b59e94a5261337b34f418447eac4b29cc",
-   "size": 6787,
-   "mtime": 1792082461781111300,
-   "lines": 117,
+   "sha256": "50e452b5cfc40512e53f8629b52262ff107876d83f2a9a8d5ced9883113b6cfa",
+   "size": 6661,
+   "mtime": 1798126193994085900,
+   "lines": 116,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -2989,18 +3238,18 @@
    "ext": ".tsx"
   },
   "src/components/simPortfolio/SimPortfolioPage.tsx": {
-   "sha256": "2a0a4833d4bea4165dbf3dfda41964e1ccc8ff86fc1b646ee3ebbdb189816165",
-   "size": 13991,
-   "mtime": 1791786094613926300,
-   "lines": 214,
+   "sha256": "1b195b585ad0bbdaf0b92456bd0603f9365f24ec86ec5daf8185b90479d284bb",
+   "size": 13974,
+   "mtime": 1798126193992186300,
+   "lines": 216,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/components/simPortfolio/useSimPortfolio.ts": {
-   "sha256": "e507b41413e4a97c984cd432cf99e336c2afe4fcad6ff809c9df9d7d994f8c75",
-   "size": 2504,
-   "mtime": 1791360885882331800,
-   "lines": 38,
+   "sha256": "586535843bded768fd6ae3d7bd286e84128e67db2e1d885d5154faffed254667",
+   "size": 2793,
+   "mtime": 1798126193993142900,
+   "lines": 45,
    "kind": "source",
    "ext": ".ts"
   },
@@ -3013,26 +3262,26 @@
    "ext": ".tsx"
   },
   "src/components/strategy/AlertWatcher.tsx": {
-   "sha256": "9207f8928b1bce65f4748ad8e000539f34eb1127888c2821d52b1b9c0335fa99",
-   "size": 13167,
-   "mtime": 1798092978791587100,
-   "lines": 284,
+   "sha256": "afcf8c3c16d3d7ad2aa9134e6c1eae246d2b5c0303e11abb26dbefdd4a8753e4",
+   "size": 14711,
+   "mtime": 1798125904253070800,
+   "lines": 314,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/components/strategy/api.ts": {
-   "sha256": "93ff682534dfa97400cc72c37f6a135d73fbae53b9d6070cf067c820384d05f5",
-   "size": 6447,
-   "mtime": 1791942072585536200,
-   "lines": 182,
+   "sha256": "5eb383652dbf1d9f0bdc9b3d938b80b96decdbc9f42463afae8959b2018a9c75",
+   "size": 6578,
+   "mtime": 1798128975020392100,
+   "lines": 185,
    "kind": "source",
    "ext": ".ts"
   },
   "src/components/strategy/LabTabs.tsx": {
-   "sha256": "bea1776c90fb0cbfb299e3aa42358f9bf4326064498a47d249268582c3d150f7",
-   "size": 1388,
-   "mtime": 1792068862052456100,
-   "lines": 33,
+   "sha256": "766f86ca67b2b3b89ed28c9f2292e175a4829bdcfceec8fda4f22b98af614a8d",
+   "size": 1446,
+   "mtime": 1798129720089072300,
+   "lines": 34,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -3045,18 +3294,18 @@
    "ext": ".tsx"
   },
   "src/components/strategy/ServerAlertsPanel.tsx": {
-   "sha256": "ef0fc7d4c7f866fe4fa4b70828ec7ad1b387c7be1ab57ad0916e188f75d51267",
-   "size": 18130,
-   "mtime": 1798093269826378800,
-   "lines": 402,
+   "sha256": "05049f3f43b8fec6537cae9f4c2ce61dd328d8f4deac5ce3f9be7d614089f7e6",
+   "size": 18195,
+   "mtime": 1798094492231710900,
+   "lines": 405,
    "kind": "source",
    "ext": ".tsx"
   },
   "src/components/strategy/SimForm.tsx": {
-   "sha256": "82ac7f69ea3751e09f871488d5513748e8673ecd8ed61bd05aaabffba59fd471",
-   "size": 5120,
-   "mtime": 1791942137274726200,
-   "lines": 117,
+   "sha256": "ba82e6a1fd4bac2a23907d20c3bacdf54ebc2c24bc14e431827ec9dfeed5903d",
+   "size": 5259,
+   "mtime": 1798129791653758100,
+   "lines": 120,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -3065,6 +3314,14 @@
    "size": 17893,
    "mtime": 1792068862221017800,
    "lines": 362,
+   "kind": "source",
+   "ext": ".tsx"
+  },
+  "src/components/strategy/StrategyHistory.tsx": {
+   "sha256": "1157d96993b6ac8af03e95cebf51db7c5a432efaa62d63f74bc09917d119e4f6",
+   "size": 3504,
+   "mtime": 1798128975021390800,
+   "lines": 72,
    "kind": "source",
    "ext": ".tsx"
   },
@@ -3165,10 +3422,10 @@
    "ext": ".ts"
   },
   "src/lib/feedbackStore.ts": {
-   "sha256": "bb5ff9a34d698b1011523e497d861bb398b78df0c7ad3b8f6feb2512fb9c1f09",
-   "size": 14875,
-   "mtime": 1798075769958792300,
-   "lines": 322,
+   "sha256": "aa86f7ddc0d6d2f4b88120d51bdf60fc4d06b992d019d8fe3ddc40ff3d62a7eb",
+   "size": 18986,
+   "mtime": 1798094385969355000,
+   "lines": 396,
    "kind": "source",
    "ext": ".ts"
   },
@@ -3253,10 +3510,10 @@
    "ext": ".ts"
   },
   "src/lib/navItems.ts": {
-   "sha256": "cdef69a09f64f59c01892236ba80deb597daa52771b18a9f086e263a2d4a1d94",
-   "size": 4061,
-   "mtime": 1798089942368827100,
-   "lines": 82,
+   "sha256": "3ac9429644bd678207700ecff38039e1eb68a60d12b28dea5565109a46eb0f40",
+   "size": 4331,
+   "mtime": 1798129720089072300,
+   "lines": 84,
    "kind": "source",
    "ext": ".ts"
   },
@@ -3501,34 +3758,50 @@
    "ext": ".ts"
   },
   "src/lib/agentApi/apiGuide.ts": {
-   "sha256": "9131129d05a2548fa7195e7b7101c5f89d4b060e6be9c15b7e3002f903147873",
-   "size": 12822,
-   "mtime": 1798016010230772700,
-   "lines": 152,
+   "sha256": "7bb627b2ac674fda14433c75c46227a882aaf12aa0812dc465921eb110218663",
+   "size": 14454,
+   "mtime": 1798125904164182900,
+   "lines": 165,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/agentApi/boardStore.ts": {
+   "sha256": "99fc0ef2e2a34d481ae6f391544850ac55449bf331b144ebdf613dd2847f7078",
+   "size": 10221,
+   "mtime": 1798095420866799100,
+   "lines": 222,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/agentApi/catalog.ts": {
-   "sha256": "1272d6bc73c3d58382c03cd30bb6392375ae6f69048dfc55fe2e844325324382",
-   "size": 47109,
-   "mtime": 1798093334317417300,
-   "lines": 476,
+   "sha256": "05c43a970d618bea663369195a09fdea62dd997656e541b7d1fc5f2839aa9677",
+   "size": 64020,
+   "mtime": 1798129793466289800,
+   "lines": 610,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/agentApi/inbox.ts": {
+   "sha256": "df6b21f3f70426fcea35dfc795387dd9bf8f6d5d83a79bc33b5fc16ae4b20b82",
+   "size": 2316,
+   "mtime": 1798094492014585800,
+   "lines": 42,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/agentApi/newsCheck.test.ts": {
-   "sha256": "5a2a340766614acd477bcebbc1ba56d14143b69fd746a22f5260e1cd43586e6e",
-   "size": 2105,
-   "mtime": 1797925836770483500,
-   "lines": 38,
+   "sha256": "fae3483a9c7485fa228d625ed97c80c43b3c1b1bf8e8deda43610bf5fac67c54",
+   "size": 2431,
+   "mtime": 1798125904162485500,
+   "lines": 42,
    "kind": "test",
    "ext": ".ts"
   },
   "src/lib/agentApi/newsCheck.ts": {
-   "sha256": "4e1171473192ae4cdc5eb12ceb57eed9770fb86c74bea889151322795f6721ed",
-   "size": 5745,
-   "mtime": 1798033207986371300,
-   "lines": 115,
+   "sha256": "b03c347a3b9ba58ec2b154db16e104c95412123914dbdafa1e77206b6fa105ca",
+   "size": 7151,
+   "mtime": 1798125904161464800,
+   "lines": 131,
    "kind": "source",
    "ext": ".ts"
   },
@@ -3549,9 +3822,9 @@
    "ext": ".ts"
   },
   "src/lib/agentApi/prompts.ts": {
-   "sha256": "a8bc5abfd44d6b3bf23f020f20978360cccd3a60ba2ea35b3ed6caa8b46d4b9e",
-   "size": 25537,
-   "mtime": 1798075030966074000,
+   "sha256": "c0354ed84a1a136c568cc806c385529ee681763fab2aad7ec099d54b3ef1610d",
+   "size": 26119,
+   "mtime": 1798094551559757800,
    "lines": 227,
    "kind": "source",
    "ext": ".ts"
@@ -3589,10 +3862,10 @@
    "ext": ".ts"
   },
   "src/lib/ai/actionPicks.ts": {
-   "sha256": "fb7a32474163c8aae8da966d2e886873d3725b2d54574a319a23f7f7b16ebd3a",
-   "size": 19820,
-   "mtime": 1798032851903223500,
-   "lines": 358,
+   "sha256": "f56874185967edde708673b200f849896de85245ea678cd5b76ca25d5fcb67a5",
+   "size": 20744,
+   "mtime": 1798125904166272600,
+   "lines": 368,
    "kind": "source",
    "ext": ".ts"
   },
@@ -3753,6 +4026,30 @@
    "size": 16334,
    "mtime": 1791360885895849600,
    "lines": 287,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/ai/explain.ts": {
+   "sha256": "76455c22a06bf04b4806763fbb3a8ba21386c407e5b0b7a63690e1703428faf1",
+   "size": 5335,
+   "mtime": 1798129109174114200,
+   "lines": 122,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/ai/explainData.ts": {
+   "sha256": "05c4f379521b1e5866324981efb4192033dc251e486f453fd251b809024988b8",
+   "size": 1976,
+   "mtime": 1798128992895277000,
+   "lines": 37,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/ai/facetSources.ts": {
+   "sha256": "95c4a899f2e49a738bac64a34fdc70a11c947a3ed7d30cd4b323cd1f62a39dd3",
+   "size": 1115,
+   "mtime": 1798128975016388400,
+   "lines": 18,
    "kind": "source",
    "ext": ".ts"
   },
@@ -3999,7 +4296,7 @@
   "src/lib/ai/recLedgerMath.ts": {
    "sha256": "924e0d9a30ce2d420606bd4a2ff02e7fe1a940f6c70cb0fced877a27b3489a80",
    "size": 8957,
-   "mtime": 1797930720621848200,
+   "mtime": 1798127700749921300,
    "lines": 175,
    "kind": "source",
    "ext": ".ts"
@@ -4277,9 +4574,9 @@
    "ext": ".ts"
   },
   "src/lib/ai/learning/regimeData.ts": {
-   "sha256": "8b6787c6afd35186e5c0a235c74462925d74add238d3cc3d0aced3dbeaf21528",
-   "size": 2190,
-   "mtime": 1797928837079701000,
+   "sha256": "68780236e2fb2347f6fe30d92cc589c49db4b01bb840925c1829a9863d84c696",
+   "size": 2152,
+   "mtime": 1798130316747705900,
    "lines": 41,
    "kind": "source",
    "ext": ".ts"
@@ -4396,11 +4693,19 @@
    "kind": "source",
    "ext": ".ts"
   },
+  "src/lib/auth/accountLinks.ts": {
+   "sha256": "3f9995d80ed60c29de7af0262a1b333caa650ebba133acff1ba25ac92ea22e68",
+   "size": 8675,
+   "mtime": 1798129655513818200,
+   "lines": 161,
+   "kind": "source",
+   "ext": ".ts"
+  },
   "src/lib/auth/accounts.ts": {
-   "sha256": "6a1be5889be9d2d871989f3264d11c59e56b419bf322e71addbf4d995278212e",
-   "size": 32100,
-   "mtime": 1798092417276156900,
-   "lines": 700,
+   "sha256": "55bd671af317121b99f9579636967439539c3656e1c2b5755241d95ad7e41c80",
+   "size": 32707,
+   "mtime": 1798129655513818200,
+   "lines": 712,
    "kind": "source",
    "ext": ".ts"
   },
@@ -4477,18 +4782,18 @@
    "ext": ".ts"
   },
   "src/lib/auth/store.ts": {
-   "sha256": "3d619dd8a62a3682b66c7f5b04f910c4154783668e717f86a7aa0aea569ab5f0",
-   "size": 24256,
-   "mtime": 1798092246584143400,
-   "lines": 508,
+   "sha256": "7d971324758233f3e539ef74dc0fd7ec5eae090c7b4c74894a92e80a75023886",
+   "size": 24497,
+   "mtime": 1798129655512819400,
+   "lines": 515,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/auth/useProfile.ts": {
-   "sha256": "80cf5ae9794b8333392b525c77e34cbe579b824eeb1a54b780b9403fb4fd8f7f",
-   "size": 1523,
-   "mtime": 1791364962530504800,
-   "lines": 48,
+   "sha256": "dbdf2876926b9737c56ddddf0497e95ab6db1297c3a0917cf25597dfe25c189f",
+   "size": 1714,
+   "mtime": 1798125904183832100,
+   "lines": 53,
    "kind": "source",
    "ext": ".ts"
   },
@@ -4709,10 +5014,10 @@
    "ext": ".ts"
   },
   "src/lib/data/fred.ts": {
-   "sha256": "b67789e39fea4349de5b8e3c9862727c24bf3cf267b7205487092bfbf4704a1d",
-   "size": 1589,
-   "mtime": 1791360885945259600,
-   "lines": 34,
+   "sha256": "3b3baaf6490f8fc974b25af6b5ebf8f10e71c4ed7bb2e3794a06a29071fa37a1",
+   "size": 3523,
+   "mtime": 1798128426836854000,
+   "lines": 74,
    "kind": "source",
    "ext": ".ts"
   },
@@ -4797,9 +5102,9 @@
    "ext": ".ts"
   },
   "src/lib/data/macroSeries.ts": {
-   "sha256": "98ff19a32e72384997f16aecb43190bf2b7730da4e9268993e61d453e7696c32",
+   "sha256": "9c01544113d233b3e1454ff5be4c0fd9befd61f1d5604a4d27472cd498650aa6",
    "size": 3524,
-   "mtime": 1791360885948764700,
+   "mtime": 1798129307118064600,
    "lines": 46,
    "kind": "source",
    "ext": ".ts"
@@ -4829,9 +5134,9 @@
    "ext": ".ts"
   },
   "src/lib/data/marketHistory.ts": {
-   "sha256": "dbb769a0510a698deac580accfca1e7a7a58d9934232827cf3710b3df8455861",
+   "sha256": "ed8667f2f1509b390c4387f07a85dff369e63c1508ff07086aca7aaba3db598a",
    "size": 16252,
-   "mtime": 1798078914204417200,
+   "mtime": 1798130316783697800,
    "lines": 371,
    "kind": "source",
    "ext": ".ts"
@@ -4897,6 +5202,14 @@
    "size": 10865,
    "mtime": 1791360885953934200,
    "lines": 222,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/data/officialMacro.ts": {
+   "sha256": "57c3596bc38d7c2d2c1cccd27bcb3675576122f4c212bafcc3d82df8dad9146a",
+   "size": 8135,
+   "mtime": 1798129307118064600,
+   "lines": 133,
    "kind": "source",
    "ext": ".ts"
   },
@@ -4985,6 +5298,14 @@
    "size": 2770,
    "mtime": 1792044994289860200,
    "lines": 55,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/data/taiexOfficial.ts": {
+   "sha256": "004c1b83a7770121bb77de1898b90d7a69fa85c7dede1244751a8e29acf0f4e5",
+   "size": 2469,
+   "mtime": 1798129307115065300,
+   "lines": 48,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5085,10 +5406,10 @@
    "ext": ".ts"
   },
   "src/lib/data/us.ts": {
-   "sha256": "04bd72d3855e8bae394452fa48cd1f2c04407167d4cc9ff165c6b64e3a80f245",
-   "size": 28941,
-   "mtime": 1798072310105044700,
-   "lines": 617,
+   "sha256": "4466fc33369f0f1a07026103d826a03f46ca7bed03b2fa70e0b97691428d4fbd",
+   "size": 29492,
+   "mtime": 1798129331531034000,
+   "lines": 628,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5268,6 +5589,78 @@
    "kind": "config",
    "ext": ".json"
   },
+  "src/lib/global/assets.ts": {
+   "sha256": "be622e15765ef61a5ae73c129ff1e6928beb7102f9c5c31d14906973335e36cd",
+   "size": 8426,
+   "mtime": 1798129307116065900,
+   "lines": 90,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/calc.ts": {
+   "sha256": "113fe34f7a4dd567f7f73d874619d5ecac8210e0b428668f95aa2cc52e271a75",
+   "size": 7968,
+   "mtime": 1798129109174114200,
+   "lines": 189,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/calendar.ts": {
+   "sha256": "a5366d67bb7480af1fe3267ec25be773792d8fb9554563106d3517d4de12d899",
+   "size": 7921,
+   "mtime": 1798127954366841800,
+   "lines": 108,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/fundFlow.ts": {
+   "sha256": "883dc7773c75a4d85a78e79a794d6693c24f8f31cafe7ab1e3eaf3f38527ea9a",
+   "size": 7530,
+   "mtime": 1798127600402294100,
+   "lines": 124,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/index.ts": {
+   "sha256": "b46dc0b017092ebd04d6895af945c6f08ca0ecfbc19daf7ccac135d7476273ed",
+   "size": 2258,
+   "mtime": 1798130316813212200,
+   "lines": 43,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/linkage.ts": {
+   "sha256": "3d759f5a0fe984c619371c92d679ffb82bebecdf707e80fbb74cdf726307f04a",
+   "size": 7615,
+   "mtime": 1798127954366841800,
+   "lines": 150,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/macro.ts": {
+   "sha256": "d77b84acebfab20927303efa8bcfc4ada53bb6c6901e990cbba07e1051cfb4aa",
+   "size": 9696,
+   "mtime": 1798129307118064600,
+   "lines": 176,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/macroDefs.ts": {
+   "sha256": "c317ca72d71c2d710ed163cd0b7833516f3802a3f1812ca086ed11dfbe375100",
+   "size": 5412,
+   "mtime": 1798129307117067900,
+   "lines": 57,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/global/markets.ts": {
+   "sha256": "52b1b1bf130567fbfcbb422e7c38d21675f0b6b857a68256b948ed0b65783de5",
+   "size": 9689,
+   "mtime": 1798129307117067900,
+   "lines": 208,
+   "kind": "source",
+   "ext": ".ts"
+  },
   "src/lib/help/helpAnswer.ts": {
    "sha256": "0ceed36c9c4b2c2bc9e8aec4c4bf45041e5cf2e82a0bc8d8b471cced9a453f6d",
    "size": 5741,
@@ -5277,10 +5670,10 @@
    "ext": ".ts"
   },
   "src/lib/help/manual.ts": {
-   "sha256": "d52d15209f902bda75dce8f6a976acbc5287e65e2ff37cedffbf573d2ea9e8bd",
-   "size": 44735,
-   "mtime": 1798093334429733600,
-   "lines": 508,
+   "sha256": "f7c795d9f3d3424ab544205022d6b91d8d9698f64b6c8e0da0a019a6931c1fa3",
+   "size": 49788,
+   "mtime": 1798129791654756800,
+   "lines": 552,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5293,10 +5686,10 @@
    "ext": ".ts"
   },
   "src/lib/indicators/market.ts": {
-   "sha256": "f2e7bf20930c340c0d155e0198bbc82f948504038016a4825931c88a4fe0dc14",
-   "size": 20014,
-   "mtime": 1798076247836877500,
-   "lines": 430,
+   "sha256": "92c47af0abec173fc09d7c364f3304a403f3474d037d37bb22c71a0e79c405b2",
+   "size": 20162,
+   "mtime": 1798127195407915000,
+   "lines": 434,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5325,10 +5718,10 @@
    "ext": ".ts"
   },
   "src/lib/indicators/types.ts": {
-   "sha256": "3a14554145c327edfddfcf319e6121aa31d33741e64dcffd7dbdbb6974794019",
-   "size": 3131,
-   "mtime": 1798075158171892700,
-   "lines": 71,
+   "sha256": "50ce2b6470022a604b0f17670a9153529294a55c22c8fa6eeeb65d964f48f34f",
+   "size": 3416,
+   "mtime": 1798127195407915000,
+   "lines": 80,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5369,6 +5762,14 @@
    "size": 6670,
    "mtime": 1791360885977158500,
    "lines": 158,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/simPortfolio/basis.ts": {
+   "sha256": "dd4148cdf389c5fdec5ada617b9b2047f73fcb87760ec6837195ed324bdcd46c",
+   "size": 5362,
+   "mtime": 1798128975016388400,
+   "lines": 119,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5421,26 +5822,34 @@
    "ext": ".ts"
   },
   "src/lib/simPortfolio/view.ts": {
-   "sha256": "4e48c856c8bfc68304b06bfe50aa49bcc024318d8719ce26e6bebb025bbb6397",
-   "size": 6449,
-   "mtime": 1791360885980665800,
-   "lines": 170,
+   "sha256": "f2690377aaee5b89f9e5139cdb98d9e45c5b76af4884cb92e2aba47cebe4edb2",
+   "size": 7199,
+   "mtime": 1798126193989091300,
+   "lines": 182,
+   "kind": "source",
+   "ext": ".ts"
+  },
+  "src/lib/strategy/accountCompare.ts": {
+   "sha256": "06fa6dc408f0576164c7247274382e99b66d5ef4cbbbdb3d843e474e66199801",
+   "size": 11909,
+   "mtime": 1798129720088070500,
+   "lines": 226,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/strategy/alertEvents.ts": {
-   "sha256": "fc9374311885b9edc3744a9e0cf8ddccd4ca1f855d663e3ff1fd7518d5029807",
-   "size": 1445,
-   "mtime": 1791446366035965800,
-   "lines": 46,
+   "sha256": "8dc16b5e7116a8298b52ad3f7ee56ccb56a16821f2222066b94b3c7e7b5a7e13",
+   "size": 2763,
+   "mtime": 1798125904183832100,
+   "lines": 79,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/strategy/alertFormat.ts": {
-   "sha256": "b226f8c1a3d3fc46c9f9a2427ff7320bb14903b1337a138338b213c21326a82b",
-   "size": 12189,
-   "mtime": 1798093269825688600,
-   "lines": 283,
+   "sha256": "e1a90afe3e51fa009195f49b72bdfb0314b1b5467ccf90d7e04b01b3095b325d",
+   "size": 15456,
+   "mtime": 1798125904173269500,
+   "lines": 335,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5453,10 +5862,10 @@
    "ext": ".ts"
   },
   "src/lib/strategy/backtest.ts": {
-   "sha256": "ddb817ee16344bd24ca237fa50141d5f7e342afd7ec74d77c4784fb8fdd16b6d",
-   "size": 18360,
-   "mtime": 1798082253981370900,
-   "lines": 343,
+   "sha256": "ea84b01614be1346b3a71a32e3046f22ddd9012ba3d102e42aca7b8dfe9d3a02",
+   "size": 19174,
+   "mtime": 1798129655514819400,
+   "lines": 367,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5477,10 +5886,10 @@
    "ext": ".ts"
   },
   "src/lib/strategy/compare.ts": {
-   "sha256": "e8e8d50e1ef675ae34ab4eff18ebfd453a21b58ff7f97e7170e9f29aa38b1855",
-   "size": 10109,
-   "mtime": 1798092770236314700,
-   "lines": 212,
+   "sha256": "8dfbf565088712c92b5fd01b8e3d3d79ee00a0c442e3fa2fc22f1a4b1d5a4fd2",
+   "size": 11168,
+   "mtime": 1798128975020392100,
+   "lines": 228,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5500,11 +5909,19 @@
    "kind": "source",
    "ext": ".ts"
   },
+  "src/lib/strategy/historyTest.ts": {
+   "sha256": "7936423540cbd85307a7e5bb1a783cca7f531c743a301c66351ac0fa9ceb82a6",
+   "size": 9452,
+   "mtime": 1798129429226137700,
+   "lines": 168,
+   "kind": "source",
+   "ext": ".ts"
+  },
   "src/lib/strategy/http.ts": {
-   "sha256": "c14508e2f1116e54601c5179a61c1ee62df8e0bfd600fd30f24e118c5e0c851d",
-   "size": 1024,
-   "mtime": 1791389874283284500,
-   "lines": 24,
+   "sha256": "37724c5635f2aa4a0f44d17dbdf55e018e1379ed186ba7b9c02c4512d431f932",
+   "size": 2373,
+   "mtime": 1798129655513818200,
+   "lines": 42,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5516,11 +5933,19 @@
    "kind": "source",
    "ext": ".ts"
   },
+  "src/lib/strategy/noticeStore.ts": {
+   "sha256": "b2d7fd9e0a76d260b7b2c7603df6cc11514f8c6fe287771665b934458c6d8ea2",
+   "size": 2906,
+   "mtime": 1798125904179733700,
+   "lines": 62,
+   "kind": "source",
+   "ext": ".ts"
+  },
   "src/lib/strategy/runner.ts": {
-   "sha256": "085271aa0a8dddb47f952137848dda1224be20393520772c50d3ee3f61cb5d19",
-   "size": 25882,
-   "mtime": 1798089761389328300,
-   "lines": 443,
+   "sha256": "44ca563536a80b2e23cb14811923ee55379970560b8b77c0a993a15d90c8cad0",
+   "size": 26401,
+   "mtime": 1798125904171190400,
+   "lines": 450,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5541,10 +5966,10 @@
    "ext": ".ts"
   },
   "src/lib/strategy/serverAlertEval.ts": {
-   "sha256": "b236cb4f0b5b5d02c35495cc6e828e57469f6e3bef7117335601034775e68278",
-   "size": 16371,
-   "mtime": 1798093269824348100,
-   "lines": 351,
+   "sha256": "87de289ae38649ea654165f1f60a2d50e96c4e6f69cb3d63a8af9f2c71ee19d3",
+   "size": 16448,
+   "mtime": 1798094492231710900,
+   "lines": 356,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5557,18 +5982,18 @@
    "ext": ".ts"
   },
   "src/lib/strategy/serverAlerts.ts": {
-   "sha256": "4d547dfb70ff972c322430252371f27e3b5c10f0498aa77c820744d61d4bd06b",
-   "size": 18923,
-   "mtime": 1798093269825688600,
-   "lines": 388,
+   "sha256": "eb42059d4e8d73b07ed9e33bb13c88a15f66481ed8c8298bb5f7f77e619cabe5",
+   "size": 20559,
+   "mtime": 1798093406251578900,
+   "lines": 422,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/strategy/serverAlertStore.ts": {
-   "sha256": "3dbd4b4075693b92a719b45abdd2cef6cb65b519d7b26c67d3183ef3c14bcff5",
-   "size": 12526,
-   "mtime": 1798093269832069500,
-   "lines": 292,
+   "sha256": "766420848d55238595bfdae5cf8065d238d3ae5a3993e03aded16ab667f835d0",
+   "size": 12757,
+   "mtime": 1798094551240458900,
+   "lines": 294,
    "kind": "source",
    "ext": ".ts"
   },
@@ -5605,25 +6030,25 @@
    "ext": ".ts"
   },
   "src/lib/strategy/store.ts": {
-   "sha256": "d1e0003b4657d98b0932c3b9b30e87e30b46dc618cecc5727a99348fe8b3beb3",
-   "size": 28277,
-   "mtime": 1798015926337601700,
-   "lines": 548,
+   "sha256": "ecfb0d6abdf4a88534e25ac64ca762589e53b05dde8bf92265b98d8df0f0b1d4",
+   "size": 28757,
+   "mtime": 1798129720087078900,
+   "lines": 563,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/strategy/strategyTrack.ts": {
-   "sha256": "594ee25d02df13e6dfc40f7ae8d6aaa402ec5dd3a2adfb63ec44fa5f7eb96e04",
-   "size": 5790,
-   "mtime": 1798092856353832500,
-   "lines": 99,
+   "sha256": "6c1689edca591bc684657073a747097d1e0cf02e74ecf57537af4c7017b2a333",
+   "size": 6483,
+   "mtime": 1798128975019390900,
+   "lines": 104,
    "kind": "source",
    "ext": ".ts"
   },
   "src/lib/strategy/strategyTrackLabels.ts": {
-   "sha256": "c72cc51025d68bd0e6f297072fe9cdad0da7abc065d63375576aa45643b2015b",
-   "size": 334,
-   "mtime": 1798092815242153900,
+   "sha256": "2bc4df99f9c367e7df998990be7717d514b2a210aab6dc7bc8e6152877f243f9",
+   "size": 325,
+   "mtime": 1798128975019390900,
    "lines": 4,
    "kind": "source",
    "ext": ".ts"
@@ -5661,11 +6086,19 @@
    "ext": ".ts"
   },
   "src/lib/valuation/river.ts": {
-   "sha256": "6bd3c8f0d4454022f79603ac0a74915a96024b8a413a9200d661b186c67072f5",
-   "size": 7387,
-   "mtime": 1798092124278191100,
-   "lines": 173,
+   "sha256": "cd5e6a2b5d12857708e4588735e59288f34cb3baf57f30a9ebf5456972700310",
+   "size": 8273,
+   "mtime": 1798094492230707600,
+   "lines": 185,
    "kind": "source",
+   "ext": ".ts"
+  },
+  "src/__tests__/accountLinks.test.ts": {
+   "sha256": "5ddee2066da490bc59eedea3491cbe62725ba523b6f1c23e798736837d64146d",
+   "size": 9146,
+   "mtime": 1798129791654756800,
+   "lines": 135,
+   "kind": "test",
    "ext": ".ts"
   },
   "src/__tests__/actionBriefMerge.test.ts": {
@@ -5732,6 +6165,14 @@
    "kind": "test",
    "ext": ".ts"
   },
+  "src/__tests__/agentBoard.test.ts": {
+   "sha256": "f78ff950133a478797e065459f7496566a9402009d5cafee051e85d699b96a0f",
+   "size": 9544,
+   "mtime": 1798095420870858400,
+   "lines": 150,
+   "kind": "test",
+   "ext": ".ts"
+  },
   "src/__tests__/aiAdjust.test.ts": {
    "sha256": "6e121cc2fc7e108d953568b559827993a6b72897c6f363d02c747f8dfef843ea",
    "size": 1869,
@@ -5773,10 +6214,10 @@
    "ext": ".ts"
   },
   "src/__tests__/alertDiff.test.ts": {
-   "sha256": "a5c32b982154f38d3eb184ca81f62dda2522d5fd1e2edfa27886ff52d00f8d6b",
-   "size": 7249,
-   "mtime": 1791782239129649400,
-   "lines": 119,
+   "sha256": "683572058c4eb9e35ee9a4148b6f2f466e7839b27e8d5e9b1d5f596053d9d6b9",
+   "size": 9887,
+   "mtime": 1798126041015213800,
+   "lines": 165,
    "kind": "test",
    "ext": ".ts"
   },
@@ -5869,10 +6310,10 @@
    "ext": ".ts"
   },
   "src/__tests__/backtest.test.ts": {
-   "sha256": "9214020a8c10f1bfa2a0f273913aca9b6842fd4bae93026db0813370babdd34a",
-   "size": 4268,
-   "mtime": 1798079005023537000,
-   "lines": 71,
+   "sha256": "e0266da17cb3855595b0845b2993db5e5d63eacf00e5ba678bb81481fbc93461",
+   "size": 4837,
+   "mtime": 1798129155577929500,
+   "lines": 77,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6028,6 +6469,14 @@
    "kind": "test",
    "ext": ".ts"
   },
+  "src/__tests__/explain.test.ts": {
+   "sha256": "ce523ef41f4ef44e473c1170aa92b466b40c8233772bbf2003d7be08ffb1dd94",
+   "size": 2790,
+   "mtime": 1798129155595928600,
+   "lines": 41,
+   "kind": "test",
+   "ext": ".ts"
+  },
   "src/__tests__/fuzzyName.test.ts": {
    "sha256": "6f194ee0a2e824d2b5587641ac661d91be3cd644b76a4888e25973ab474f254c",
    "size": 2061,
@@ -6049,6 +6498,14 @@
    "size": 2716,
    "mtime": 1791360885785650700,
    "lines": 48,
+   "kind": "test",
+   "ext": ".ts"
+  },
+  "src/__tests__/globalMarkets.test.ts": {
+   "sha256": "fd7745a079ec94778ac3296f17dd5f65598dea548a17c5a0add1436be44d82db",
+   "size": 11704,
+   "mtime": 1798129307118064600,
+   "lines": 188,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6244,6 +6701,14 @@
    "kind": "test",
    "ext": ".ts"
   },
+  "src/__tests__/noticeStore.test.ts": {
+   "sha256": "d2ab8361dae55428e92c67651ca4a29f51bd626f67825fa700b683c968bc8d64",
+   "size": 1330,
+   "mtime": 1798125937639979500,
+   "lines": 23,
+   "kind": "test",
+   "ext": ".ts"
+  },
   "src/__tests__/numberGuard.test.ts": {
    "sha256": "ad68d9bece3c75902e6c574b10040b58348b3f725f56535a424c9674abfd6014",
    "size": 3196,
@@ -6365,10 +6830,10 @@
    "ext": ".ts"
   },
   "src/__tests__/recQualityRules.test.ts": {
-   "sha256": "87a365b81ca7bbf7f9c0129da770c837e2523ea6fc80e6972cb69758d01b01af",
-   "size": 7268,
-   "mtime": 1798032852078062200,
-   "lines": 136,
+   "sha256": "328886ce6415a88560a42ac8caa04aa60b9b1dbfc2cdc59d9ffdcfb1d5dfb3ce",
+   "size": 7447,
+   "mtime": 1798125904168265900,
+   "lines": 138,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6429,10 +6894,10 @@
    "ext": ".ts"
   },
   "src/__tests__/serverAlerts.test.ts": {
-   "sha256": "68955994114b4933145b27f5369d1ec03b14874bd896ca6096d4b2bf2b3a73d8",
-   "size": 22554,
-   "mtime": 1798093269832683800,
-   "lines": 311,
+   "sha256": "67bc7a511d824187a72c8df05795e33917cedb9716f42ad8d5116a1875608193",
+   "size": 26247,
+   "mtime": 1798126041220979800,
+   "lines": 355,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6457,6 +6922,14 @@
    "size": 6077,
    "mtime": 1791360885803980900,
    "lines": 139,
+   "kind": "test",
+   "ext": ".ts"
+  },
+  "src/__tests__/simBasis.test.ts": {
+   "sha256": "83675800bb73c4ff4fe481f58eebf6687f9e5213494b8b426d3e9cca7ac43ceb",
+   "size": 3145,
+   "mtime": 1798126517859650300,
+   "lines": 39,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6565,10 +7038,10 @@
    "ext": ".ts"
   },
   "src/__tests__/strategyTrack.test.ts": {
-   "sha256": "1215aed0ad6289b01501778a2d9e155b8569d75f26cbad466fe1cca86e454258",
-   "size": 3761,
-   "mtime": 1798092815335772200,
-   "lines": 57,
+   "sha256": "3a5c6d5538ae8fdcfab3b8c9087938c3d1e552b819b52210b8604b9484dda978",
+   "size": 6520,
+   "mtime": 1798129155577929500,
+   "lines": 95,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6585,6 +7058,14 @@
    "size": 1363,
    "mtime": 1797927199569191000,
    "lines": 27,
+   "kind": "test",
+   "ext": ".ts"
+  },
+  "src/__tests__/taiexOfficial.test.ts": {
+   "sha256": "d63668122657d0f06c39e633a9721e91fe3b2799415a0739203b3fcac6820670",
+   "size": 1184,
+   "mtime": 1798129331532033100,
+   "lines": 18,
    "kind": "test",
    "ext": ".ts"
   },
@@ -6789,7 +7270,7 @@
    "ext": ".xml"
   }
  },
- "graphEdges": 2570,
+ "graphEdges": 2793,
  "cycles": [
   [
    "src/lib/auth/redisStore.ts",
@@ -6831,23 +7312,23 @@
  "mostDepended": [
   [
    "src/lib/data/types.ts",
-   95
+   96
   ],
   [
    "src/lib/data/index.ts",
-   84
+   86
   ],
   [
    "src/lib/pollingSchedule.ts",
-   65
-  ],
-  [
-   "src/lib/ai/siteRating.ts",
-   55
+   68
   ],
   [
    "src/lib/data/cache.ts",
-   51
+   58
+  ],
+  [
+   "src/lib/ai/siteRating.ts",
+   56
   ],
   [
    "src/lib/data/kv.ts",
@@ -6855,19 +7336,19 @@
   ],
   [
    "src/lib/auth/permissions.ts",
-   36
+   39
+  ],
+  [
+   "src/lib/auth/accounts.ts",
+   35
+  ],
+  [
+   "src/lib/strategy/store.ts",
+   32
   ],
   [
    "src/lib/format.ts",
    32
-  ],
-  [
-   "src/lib/marketStatus.ts",
-   30
-  ],
-  [
-   "src/lib/auth/accounts.ts",
-   29
   ]
  ],
  "biggest": [
@@ -6901,7 +7382,7 @@
   ],
   [
    "src/lib/auth/accounts.ts",
-   700
+   712
   ],
   [
    "src/lib/simPortfolio/rules.ts",

@@ -285,3 +285,12 @@ flowchart TD
 - 沿用的唯一來源：融資／融券使用率＝`chipsRatios.ts` 的 `utilizationPercent()`（個股與全市場加總 `aggregateMarginTotals()` 同一公式）；大戶／散戶（50 張以下）／籌碼集中度（400 張以上）＝`majorHolders.ts` 同一份集保 CSV（hot key `major-holders:TW:v2`）；法人＝`getTwChipsHistory()`、`getMarketHistory()`；加權日K＝`getTaiexDailyCloses()`、`getChart("^TWII")`；推薦度＝`getStockRating()`（只換算分數，不重算評等）；寬度組成只讀新鮮的技術篩選快照 `peekTechnicalScreen()`（不觸發重算）。
 - 新增上游（皆免費免金鑰）：`taifexOpenData.ts`（期交所 OpenAPI 三大法人期貨、每日行情、P/C 比＋官網近 12 個月 P/C）、`marketBreadth.ts`（證交所 MI_INDEX 漲跌家數）。
 - 目前不進 AI 參考資料（改 AI 流程要先跑跨模型評測）。
+
+## 全球市場、判斷說明、策略歷史回測、連結帳號（2026-12-25）
+
+- **加權日 K 補缺**：`src/lib/data/taiexOfficial.ts`（證交所 MI_5MINS_HIST），只在 `fetchUsCandles("^TWII")` 一處補，所以大盤條件、市況、儀表板、全球市場都一致。改這裡要一起升 `learning:taiex:6m`（v2）、`mkthist:yahoo`（v2）、`global:fundflow`（v2）。
+- **全球市場**：`src/lib/global/`；標的清單 `assets.ts`，漲跌期間 `calc.ts`／`markets.ts`（期貨用同一張合約），資金流向 `fundFlow.ts` 用 `weakMarketPauseText()`，跟今日建議同一個大盤條件。
+- **為什麼這樣判斷**：`explainData.ts` 取 `getStockRating()` 的結果，`explain.ts` 只重新排版，不另外判斷；面向來源名稱唯一表 `facetSources.ts`（AI 問答的依據也用它）。
+- **策略歷史回測**：`src/lib/strategy/historyTest.ts` 用 `backtest.ts` 同一個引擎；固定 20 檔大型股、3 年、最近 1 年當樣本外，依條件雜湊存 60 天。`strategyTrack.ts` 讀這份結果，未跑的標「未驗證」。
+- **連結帳號**：權限唯一判斷 `src/lib/auth/accountLinks.ts` 的 `resolveLinkedOwner()`，經 `src/lib/strategy/http.ts` 套用在 `?account=`；比較頁 `accountCompare.ts`，持股判斷沿用本站評等。
+- 以上都沒有接進 AI 參考資料（接之前要跑跨模型評測）。

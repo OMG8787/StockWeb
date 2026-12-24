@@ -1,6 +1,6 @@
-# 專案盤點（project-scan.py 產生，2026-12-24T14:22:23）
+# 專案盤點（project-scan.py 產生，2026-12-25T00:40:19）
 
-原始碼 557、測試 138、腳本 51、設定 29、文件 64、資源 7、其他 6；語言：.ts 544, .tsx 149, .mjs 2；依賴邊 2570。
+原始碼 609、測試 145、腳本 52、設定 29、文件 64、資源 7、其他 6；語言：.ts 584, .tsx 168, .mjs 2；依賴邊 2793。
 
 ## 入口與啟動方式
 - npm run dev: next dev
@@ -10,6 +10,7 @@
 - npm run test: vitest run
 - src/app/layout.tsx
 - src/app/page.tsx
+- scripts/board.py（有 __main__ 守衛）
 - scripts/measure-latency.py（有 __main__ 守衛）
 
 ## 最大的檔（行數）
@@ -20,7 +21,7 @@
 - src/lib/ai/ask.ts：873 行
 - src/lib/strategy/indicatorCatalog.ts：857 行
 - src/components/StockChart.tsx：759 行
-- src/lib/auth/accounts.ts：700 行
+- src/lib/auth/accounts.ts：712 行
 - src/lib/simPortfolio/rules.ts：685 行
 - src/lib/data/cache.ts：662 行
 
@@ -34,16 +35,16 @@
 - 2 個檔：src/components/SoldTable.tsx, src/components/WatchlistTable.tsx
 
 ## 被引用最多的模組（改到要走 cds-blast-radius）
-- src/lib/data/types.ts：被 95 個檔引用
-- src/lib/data/index.ts：被 84 個檔引用
-- src/lib/pollingSchedule.ts：被 65 個檔引用
-- src/lib/ai/siteRating.ts：被 55 個檔引用
-- src/lib/data/cache.ts：被 51 個檔引用
+- src/lib/data/types.ts：被 96 個檔引用
+- src/lib/data/index.ts：被 86 個檔引用
+- src/lib/pollingSchedule.ts：被 68 個檔引用
+- src/lib/data/cache.ts：被 58 個檔引用
+- src/lib/ai/siteRating.ts：被 56 個檔引用
 - src/lib/data/kv.ts：被 42 個檔引用
-- src/lib/auth/permissions.ts：被 36 個檔引用
+- src/lib/auth/permissions.ts：被 39 個檔引用
+- src/lib/auth/accounts.ts：被 35 個檔引用
+- src/lib/strategy/store.ts：被 32 個檔引用
 - src/lib/format.ts：被 32 個檔引用
-- src/lib/marketStatus.ts：被 30 個檔引用
-- src/lib/auth/accounts.ts：被 29 個檔引用
 
 ## 問題清單（門檻：單檔 > 800 行、循環依賴、≥10 個原始碼檔卻沒有測試）
 - big-file：src/lib/data/universe.ts — 893 行 > 800
