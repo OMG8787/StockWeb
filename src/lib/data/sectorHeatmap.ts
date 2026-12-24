@@ -20,6 +20,8 @@ export interface SectorHeatmap {
   /** 報價所屬交易日（取最多股票的那一天） */
   tradeDate: string | null;
   stockCount: number;
+  /** 符合條件的股票中，有取得報價（算進熱力圖）的比例(%)；全市場報價表部分失敗時會偏低 */
+  quoteCoverage: number;
   sectors: HeatmapSector[];
   generatedAt: string;
 }
@@ -35,12 +37,14 @@ export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promi
   ]);
   const inputs: HeatmapStockInput[] = [];
   const dateCount = new Map<string, number>();
+  let eligible = 0;
   for (const e of universe) {
     if (e.kind === "etf" || SKIP_SECTORS.has(e.sector)) continue;
     const ex = e.exchange ?? "TWSE";
     if (ex === "Emerging") continue;
     if (exchange === "TWSE" && ex !== "TWSE") continue;
     if (exchange === "TPEX" && ex !== "TPEx") continue;
+    eligible++;
     const q = quotes.get(e.symbol);
     if (!q || q.noTradeYet || q.delayedSource) continue;
     if (q.tradeDate) dateCount.set(q.tradeDate, (dateCount.get(q.tradeDate) ?? 0) + 1);
@@ -62,6 +66,7 @@ export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promi
     live: isTwQuoteWindow(),
     tradeDate,
     stockCount: sectors.reduce((s, x) => s + x.count, 0),
+    quoteCoverage: eligible > 0 ? Math.round((inputs.length / eligible) * 100) : 0,
     sectors,
     generatedAt: new Date().toISOString(),
   };

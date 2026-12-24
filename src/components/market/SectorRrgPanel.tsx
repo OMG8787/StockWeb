@@ -13,6 +13,8 @@ const QUADRANT_STYLE: Record<RrgQuadrant, { fill: string; dot: string; hint: str
 };
 const ORDER: RrgQuadrant[] = ["leading", "weakening", "improving", "lagging"];
 
+/** 未點選時每個類股只畫最近幾點尾跡 */
+const SHORT_TAIL = 2;
 const W = 640;
 const H = 520;
 const PAD = 36;
@@ -58,7 +60,7 @@ export default function SectorRrgPanel() {
         🔄 類股輪動（RRG 相對輪動圖）
       </h2>
       <p className="mt-1 text-xs text-(--text-muted)">
-        上市類股對加權指數的相對強度（橫軸 RS-Ratio）與相對動能（縱軸 RS-Momentum），週資料、尾跡為最近 6 週；類股常依「改善 → 領先 → 轉弱 → 落後」順時針輪動。
+        上市類股對加權指數的相對強度（橫軸 RS-Ratio）與相對動能（縱軸 RS-Momentum），週資料、點類股可看最近 6 週尾跡；類股常依「改善 → 領先 → 轉弱 → 落後」順時針輪動。
         {data?.asOf && ` 最新一週：${data.asOf}。`}
       </p>
       {error && <p className="mt-3 text-sm text-(--price-up)">{error}</p>}
@@ -70,7 +72,7 @@ export default function SectorRrgPanel() {
       )}
       {data && data.items.length > 0 && (
         <>
-          <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full select-none" role="img" aria-label="類股相對輪動圖">
+          <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto mt-3 h-auto w-full max-w-3xl select-none" role="img" aria-label="類股相對輪動圖">
             <rect x={cx} y={PAD} width={W - PAD - cx} height={cy - PAD} fill={QUADRANT_STYLE.leading.fill} rx="10" />
             <rect x={cx} y={cy} width={W - PAD - cx} height={H - PAD - cy} fill={QUADRANT_STYLE.weakening.fill} rx="10" />
             <rect x={PAD} y={cy} width={cx - PAD} height={H - PAD - cy} fill={QUADRANT_STYLE.lagging.fill} rx="10" />
@@ -89,12 +91,14 @@ export default function SectorRrgPanel() {
             </g>
             {data.items.map((it) => {
               const dim = focus != null && focus !== it.name;
+              // 平常只畫最近 SHORT_TAIL 點的淡尾跡，避免 30 多條線糊在一起；點選（或滑過）某類股才畫完整 6 週尾跡
+              const tail = focus === it.name ? it.tail : it.tail.slice(-SHORT_TAIL);
               const head = it.tail[it.tail.length - 1];
               const color = QUADRANT_STYLE[it.quadrant].dot;
               return (
                 <g key={it.name} opacity={dim ? 0.15 : 1} onMouseEnter={() => setFocus(it.name)} onMouseLeave={() => setFocus(null)} style={{ cursor: "pointer" }}>
-                  <polyline points={it.tail.map((p) => `${sx(p.ratio)},${sy(p.momentum)}`).join(" ")} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" opacity="0.7" />
-                  {it.tail.slice(0, -1).map((p) => (
+                  <polyline points={tail.map((p) => `${sx(p.ratio)},${sy(p.momentum)}`).join(" ")} fill="none" stroke={color} strokeWidth={focus === it.name ? 2.5 : 1.5} strokeLinejoin="round" opacity={focus === it.name ? 0.9 : 0.45} />
+                  {tail.slice(0, -1).map((p) => (
                     <circle key={p.date} cx={sx(p.ratio)} cy={sy(p.momentum)} r="2.2" fill={color} opacity="0.6" />
                   ))}
                   <circle cx={sx(head.ratio)} cy={sy(head.momentum)} r="5.5" fill={color} stroke="var(--surface-1)" strokeWidth="1.5" />

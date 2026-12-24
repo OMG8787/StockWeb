@@ -42,7 +42,7 @@ function Seg<T extends string | number>({ items, value, onChange, label }: { ite
 
 function streakText(days: number, capped: boolean): string {
   if (days === 0) return "—";
-  return `${days > 0 ? "連買" : "連賣"} ${capped ? "≥" : ""}${Math.abs(days)} 天`;
+  return `${days > 0 ? "買" : "賣"}${capped ? "≥" : ""}${Math.abs(days)}天`;
 }
 
 export default function InstiRankPanel() {
@@ -93,7 +93,7 @@ export default function InstiRankPanel() {
       {meta && (
         <p className="mt-2 text-xs text-(--text-muted)">
           法人資料日 {meta.periodDates.length > 1 ? `${meta.periodDates[0]}～${meta.periodDates[meta.periodDates.length - 1]}` : meta.dataDate ?? "—"}
-          ；連續天數依最近 {meta.historyDays} 個交易日計算。{meta.note}
+          ；「連續」欄＝連續買超／賣超天數（例：買3天＝連買 3 天），依最近 {meta.historyDays} 個交易日計算。{meta.note}
         </p>
       )}
       {meta?.partial && (
@@ -124,12 +124,12 @@ function RankTable({ title, side, rank }: { title: string; side: InstiSide; rank
         <table className="w-full table-fixed text-sm">
           <thead className="text-xs text-(--text-muted)">
             <tr className="border-b border-(--gridline)">
-              <th className="w-7 py-1.5 pl-2 text-left font-normal">#</th>
+              <th className="w-6 py-1.5 pl-2 text-left font-normal sm:w-7">#</th>
               <th className="py-1.5 text-left font-normal">股票</th>
-              <th className="w-[5.5rem] py-1.5 text-right font-normal">張數</th>
+              <th className="w-[4.25rem] py-1.5 text-right font-normal sm:w-[5.5rem]">張數</th>
               <th className="hidden w-20 py-1.5 text-right font-normal sm:table-cell">估算金額</th>
-              <th className="w-[4.5rem] py-1.5 text-right font-normal">漲跌</th>
-              <th className="w-[4.75rem] py-1.5 pr-2 text-right font-normal">連續</th>
+              <th className="hidden w-[4.5rem] py-1.5 text-right font-normal sm:table-cell">漲跌</th>
+              <th className="w-[3.5rem] py-1.5 pr-2 text-right font-normal sm:w-[4.75rem]">連續</th>
             </tr>
           </thead>
           <tbody>
@@ -137,14 +137,16 @@ function RankTable({ title, side, rank }: { title: string; side: InstiSide; rank
               <tr key={it.symbol} className="border-b border-(--gridline) last:border-0">
                 <td className="py-1.5 pl-2 text-xs text-(--text-muted) tabular-nums">{it.rank}</td>
                 <td className="truncate py-1.5">
-                  <Link href={`/stock/${it.symbol}`} prefetch={false} className="hover:underline">
+                  <Link href={`/stock/${it.symbol}`} prefetch={false} className="block truncate hover:underline">
                     <span className="font-medium">{it.name}</span> <span className="text-xs text-(--text-muted)">{it.symbol}</span>
                   </Link>
+                  {/* 手機：漲跌幅併到名稱下方（漲跌欄隱藏），名稱才有空間 */}
+                  <span className={`block text-[11px] tabular-nums sm:hidden ${pctTextClass(it.changePercent)}`}>{fmtPct(it.changePercent)}</span>
                 </td>
                 <td className={`py-1.5 text-right tabular-nums ${it.netLots >= 0 ? "text-(--price-up)" : "text-(--price-down)"}`}>{fmtInt(it.netLots)}</td>
                 <td className="hidden py-1.5 text-right text-xs tabular-nums sm:table-cell">{fmtMoney(it.estValue)}</td>
-                <td className={`py-1.5 text-right text-xs tabular-nums ${pctTextClass(it.changePercent)}`}>{fmtPct(it.changePercent)}</td>
-                <td className="py-1.5 pr-2 text-right text-xs">{streakText(it.streakDays, it.streakCapped)}</td>
+                <td className={`hidden py-1.5 text-right text-xs tabular-nums sm:table-cell ${pctTextClass(it.changePercent)}`}>{fmtPct(it.changePercent)}</td>
+                <td className="whitespace-nowrap py-1.5 pr-2 text-right text-xs">{streakText(it.streakDays, it.streakCapped)}</td>
               </tr>
             ))}
           </tbody>

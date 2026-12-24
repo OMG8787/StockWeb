@@ -108,6 +108,12 @@ export default function SectorHeatmapPanel() {
         {data?.live && " 每 30 秒自動更新。"}
       </p>
 
+      {data && data.quoteCoverage < 80 && (
+        <p className="mt-2 rounded-xl bg-(--candy-lemon-soft) px-3 py-2 text-sm">
+          這次只取得 {data.quoteCoverage}% 股票的報價（證交所即時報價部分沒回應），類股漲跌幅可能不完整，稍後會自動重抓。
+        </p>
+      )}
+
       {sector && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <button type="button" onClick={() => setOpenSector(null)} className="rounded-full border border-(--gridline) px-3 py-1 hover:bg-(--gridline)">
@@ -243,17 +249,16 @@ function SectorList({ sectors, onOpen }: { sectors: HeatmapSector[]; onOpen: (na
   return (
     <ul className="space-y-1.5" aria-label="類股（依大小排序，點選看組內個股）">
       {sectors.map((s) => {
-        const { bg, fg } = heatColors(s.changePercent);
+        const { bg } = heatColors(s.changePercent);
         return (
           <li key={s.name}>
             <button type="button" onClick={() => onOpen(s.name)} className="flex w-full items-center gap-2 text-left text-sm">
               <span className="w-24 shrink-0 truncate font-medium">{s.name}</span>
               <span className="relative h-7 min-w-0 flex-1 overflow-hidden rounded-full bg-(--gridline)">
-                <span
-                  className="absolute inset-y-0 left-0 flex items-center rounded-full px-2 text-xs font-semibold tabular-nums"
-                  style={{ width: `${Math.max(18, (s.size / max) * 100)}%`, background: bg, color: fg }}
-                >
-                  {fmtPct(s.changePercent)}
+                <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(6, (s.size / max) * 100)}%`, background: bg }} />
+                {/* 文字不放在色條裡（色條可能很短），固定用主要文字色疊在上面 */}
+                <span className={`absolute inset-y-0 left-2 flex items-center text-xs font-bold tabular-nums ${pctTextClass(s.changePercent)}`}>
+                  <span className="rounded-full bg-(--surface-1)/80 px-1.5">{fmtPct(s.changePercent)}</span>
                 </span>
               </span>
               <span className="w-10 shrink-0 text-right text-xs text-(--text-muted)">{s.count}檔</span>
