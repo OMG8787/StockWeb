@@ -27,6 +27,12 @@ export type ServerAlertKind =
 /** 盤中型：台股盤中每 5 分鐘檢查；盤後型：法人（約 16:00 後）或融資（約 21:30 後）資料公布後檢查 */
 export type AlertTiming = "intraday" | "insti" | "margin";
 
+export const TIMING_LABEL: Record<AlertTiming, string> = {
+  intraday: "盤中每 5 分鐘檢查",
+  insti: "法人資料公布後檢查（16:00 起，一天一次）",
+  margin: "融資資料公布後檢查（21:30 起，一天一次）",
+};
+
 export type AlertParamDef =
   | { key: string; label: string; type: "number"; default: number; min: number; max: number; step?: number; unit?: string; required?: boolean }
   | { key: string; label: string; type: "select"; default: string; options: Array<{ value: string; label: string }> };

@@ -1,12 +1,11 @@
 import type { NextRequest } from "next/server";
 import { body, handle } from "@/lib/strategy/http";
 import { StrategyError } from "@/lib/strategy/store";
-import { ALERT_KINDS, ALL_HOLDINGS, SERVER_ALERT_LIMITS } from "@/lib/strategy/serverAlertKinds";
-import { ALERT_WINDOWS } from "@/lib/strategy/serverAlertEval";
+import { ALERT_KINDS, ALL_HOLDINGS, SERVER_ALERT_LIMITS, TIMING_LABEL } from "@/lib/strategy/serverAlertKinds";
 import { deleteServerAlertRule, readUserAlertRow, ruleView, saveServerAlertRule } from "@/lib/strategy/serverAlertStore";
 
 /** 規則種類清單（畫面與 API 使用者照這份建規則；說明函式不能序列化，只送名稱、時段、參數） */
-const KINDS = ALERT_KINDS.map(({ kind, label, timing, params }) => ({ kind, label, timing, params }));
+const KINDS = ALERT_KINDS.map(({ kind, label, timing, params }) => ({ kind, label, timing, when: TIMING_LABEL[timing], params }));
 
 /** 伺服器警示：GET 列出規則（含最近一次檢查結果）、POST 新增或修改一條、DELETE ?id= 刪除一條 */
 export const GET = (req: NextRequest) =>
@@ -18,7 +17,6 @@ export const GET = (req: NextRequest) =>
       lastHitAt: row.lastHitAt || null,
       kinds: KINDS,
       limits: { ...SERVER_ALERT_LIMITS, allHoldingsSymbol: ALL_HOLDINGS },
-      windows: ALERT_WINDOWS,
     };
   });
 

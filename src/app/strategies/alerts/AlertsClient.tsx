@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import LabTabs from "@/components/strategy/LabTabs";
+import ServerAlertsPanel from "@/components/strategy/ServerAlertsPanel";
 import OrderBookPanel from "@/components/strategy/OrderBookPanel";
 import { ALERT_CHECK_NOW_EVENT, ALERT_CONFIG_EVENT, ALERT_TEST_EVENT } from "@/components/strategy/AlertWatcher";
 import { api, runBusy, useList, type Strategy } from "@/components/strategy/api";
@@ -170,9 +171,11 @@ export default function AlertsClient() {
     <div className="space-y-5 pb-24">
       <LabTabs
         active="/strategies/alerts"
-        intro="兩種提醒：①定時提醒（像鬧鐘，例如開盤前 08:45 提醒你）；②策略訊號提醒（盤中每 5～30 秒檢查追蹤名單，有策略新出現買點就立刻通知）。沒有訊號的股票不會通知。要有開著網站的分頁才會運作。"
+        intro="三種提醒：🛎️ 伺服器警示（價位、均線、RSI、法人、融資、停損、ETF 折溢價；不用開網頁也會檢查並留紀錄），以及下面兩種要開著網站分頁才會運作的：①定時提醒（像鬧鐘，例如開盤前 08:45 提醒你）；②策略訊號提醒（盤中每 5～30 秒檢查追蹤名單，有策略新出現買點就立刻通知）。沒有訊號的股票不會通知。"
       />
       {msg && <p className={`text-sm ${msg.ok ? "text-(--price-down)" : "text-(--price-up)"}`}>{msg.text}</p>}
+
+      <ServerAlertsPanel />
 
       {!cfg ? (
         <p className="text-sm text-(--text-muted)">載入中…</p>

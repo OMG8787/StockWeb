@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { diffAlerts, diffLists, dueAlarms, formatAlert, hasSignal, taipeiClock, type AlarmSetting, type AlertItem, type AiRemovalInfo, type AlertNotice, type ListState, type NamedSymbol } from "@/lib/strategy/alertFormat";
+import { diffAlerts, diffLists, dueAlarms, formatAlert, hasSignal, serverHitNotices, taipeiClock, type AlarmSetting, type AlertItem, type AiRemovalInfo, type AlertNotice, type ListState, type NamedSymbol, type ServerHit } from "@/lib/strategy/alertFormat";
 import { recordEvents } from "@/lib/strategy/alertEvents";
 
 /**
@@ -12,7 +12,10 @@ import { recordEvents } from "@/lib/strategy/alertEvents";
  * - 鬧鐘：每 20 秒看一次台北時間，到了設定時間就響（可附上追蹤名單目前有訊號的股票）。
  * 有開瀏覽器通知權限時也送系統通知（分頁在背景也看得到）。
  *
- * 限制：要有開著網站的分頁才會檢查與響鈴（沒有另外的推播伺服器）；非交易時段訊號改成 5 分鐘檢查一次。
+ * - 伺服器警示（serverAlerts.ts）：規則由伺服器排程檢查，這裡只問「有沒有新觸發」並用同一套通知跳出來；
+ *   多久問一次由伺服器回的 nextPollSec 決定。離開網站期間的觸發，回來時會補通知。
+ *
+ * 限制：策略訊號與鬧鐘要有開著網站的分頁才會檢查與響鈴（沒有另外的推播伺服器）；非交易時段訊號改成 5 分鐘檢查一次。
  * 上一次的訊號與今天響過的鬧鐘記在 localStorage，重新整理不會重複通知。
  */
 
@@ -21,9 +24,13 @@ export const ALERT_CHECK_NOW_EVENT = "stockradar:alert-check-now";
 export const ALERT_CONFIG_EVENT = "stockradar:alert-config-changed";
 /** 提醒頁「送一則測試通知」用 */
 export const ALERT_TEST_EVENT = "stockradar:alert-test";
+/** 伺服器警示：規則改過或剛手動評估（立刻重新問一次）／有新觸發（提醒頁重新讀紀錄） */
+export const SERVER_RULES_EVENT = "stockradar:server-alert-rules";
+export const SERVER_HITS_EVENT = "stockradar:server-alert-hits";
 const STATE_KEY = "sw_alert_state";
 const FIRED_KEY = "sw_alarm_fired";
 const LISTS_KEY = "sw_alert_lists";
+const SERVER_SEEN_KEY = "sw_server_alert_seen";
 const CLOSED_INTERVAL_SEC = 300;
 const ALARM_TICK_MS = 20_000;
 const TOAST_MS = 20_000;
@@ -84,6 +91,7 @@ export default function AlertWatcher() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alarmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const serverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let stopped = false;
@@ -178,6 +186,35 @@ export default function AlertWatcher() {
       if (!stopped) alarmTimer.current = setTimeout(alarmTick, ALARM_TICK_MS);
     }
 
+    /** 伺服器警示：有新觸發就通知。第一次在這台裝置開啟時從「現在」算起，不補通知更早的紀錄 */
+    async function serverTick() {
+      if (stopped) return;
+      let wait = 300;
+      try {
+        let seen = readJson<string>(SERVER_SEEN_KEY, "");
+        if (!seen) writeJson(SERVER_SEEN_KEY, (seen = new Date().toISOString()));
+        const r = await fetch(`/api/strategy/alerts/server/hits?since=${encodeURIComponent(seen)}`, { cache: "no-store" });
+        if (r.status === 401 || r.status === 403) return;
+        if (r.ok) {
+          const d = (await r.json()) as { lastHitAt: string | null; nextPollSec: number; hits: ServerHit[] };
+          wait = d.nextPollSec;
+          // 等回應期間別的分頁可能已經通知過：以目前記錄為準再濾一次
+          const now = readJson<string>(SERVER_SEEN_KEY, seen);
+          const fresh = d.hits.filter((h) => h.atUtc > now);
+          if (fresh.length && !stopped) {
+            writeJson(SERVER_SEEN_KEY, d.lastHitAt ?? fresh[0].atUtc);
+            notify(serverHitNotices(fresh));
+            window.dispatchEvent(new Event(SERVER_HITS_EVENT));
+          }
+        }
+      } catch {
+        // 網路暫時不通：等下一輪
+      }
+      if (stopped) return;
+      if (serverTimer.current) clearTimeout(serverTimer.current);
+      serverTimer.current = setTimeout(serverTick, wait * 1000);
+    }
+
     async function restart() {
       if (timer.current) clearTimeout(timer.current);
       if (alarmTimer.current) clearTimeout(alarmTimer.current);
@@ -186,12 +223,18 @@ export default function AlertWatcher() {
       void alarmTick();
     }
 
+    function restartServer() {
+      if (serverTimer.current) clearTimeout(serverTimer.current);
+      void serverTick();
+    }
+
     const onTest = () =>
       notify([
         { title: "2330 台積電（測試通知）", body: ["AI 策略：買進（建議買進）", "我的策略：觀察"].join("\n"), tone: "buy" },
       ]);
 
     void restart();
+    restartServer();
     // 切回前景：立刻檢查一次並恢復設定的間隔（背景時被放慢到 60 秒）
     const onVisible = () => {
       if (document.visibilityState !== "visible" || !cfg?.enabled) return;
@@ -201,14 +244,17 @@ export default function AlertWatcher() {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(ALERT_CONFIG_EVENT, restart);
     window.addEventListener(ALERT_CHECK_NOW_EVENT, checkNow);
+    window.addEventListener(SERVER_RULES_EVENT, restartServer);
     window.addEventListener(ALERT_TEST_EVENT, onTest);
     return () => {
       stopped = true;
       if (timer.current) clearTimeout(timer.current);
       if (alarmTimer.current) clearTimeout(alarmTimer.current);
+      if (serverTimer.current) clearTimeout(serverTimer.current);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener(ALERT_CONFIG_EVENT, restart);
       window.removeEventListener(ALERT_CHECK_NOW_EVENT, checkNow);
+      window.removeEventListener(SERVER_RULES_EVENT, restartServer);
       window.removeEventListener(ALERT_TEST_EVENT, onTest);
     };
   }, []);
@@ -222,7 +268,7 @@ export default function AlertWatcher() {
           className={`rounded-lg border-l-4 bg-(--surface-1) px-4 py-3 shadow-xl ${t.tone === "buy" ? "border-(--price-up)" : t.tone === "sell" ? "border-(--price-down)" : "border-(--accent)"}`}
         >
           <div className="flex items-start gap-2">
-            <span className="text-lg">{t.tone === "info" ? "⏰" : "🔔"}</span>
+            <span className="text-lg">{t.icon ?? (t.tone === "info" ? "⏰" : "🔔")}</span>
             <div className="flex-1 text-sm">
               <div className="font-semibold">{t.title}</div>
               {t.body && <div className="whitespace-pre-line text-(--text-secondary)">{t.body}</div>}

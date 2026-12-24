@@ -36,6 +36,41 @@ export interface AlertNotice {
   title: string;
   body: string;
   tone: "buy" | "sell" | "info";
+  /** 通知卡片左邊的圖示（沒給：info 用 ⏰、其他用 🔔） */
+  icon?: string;
+}
+
+/** 伺服器警示的一筆觸發（/api/strategy/alerts/server/hits 的欄位子集） */
+export interface ServerHit {
+  id: string;
+  at: string;
+  atUtc: string;
+  symbol: string;
+  name: string;
+  kind: string;
+  dataDate: string;
+  message: string;
+  rule: string;
+}
+
+/** 顏色照台股慣例：往上的事件紅、往下的綠，其他（ETF 折溢價、融資）中性 */
+const HIT_UP = new Set(["price_above", "change_above", "ma_cross_up", "rsi_above", "insti_buy_streak"]);
+const HIT_DOWN = new Set(["price_below", "change_below", "ma_cross_down", "rsi_below", "stop_loss"]);
+export const hitTone = (kind: string): AlertNotice["tone"] => (HIT_UP.has(kind) ? "buy" : HIT_DOWN.has(kind) ? "sell" : "info");
+
+/** 一次最多跳幾則伺服器警示；更多的合併成一則「另有 N 則」（完整內容在提醒頁的觸發紀錄） */
+const MAX_HIT_NOTICES = 4;
+
+/** 新觸發（新到舊）→ 通知。離開網站期間發生的也會補通知，所以內文一律附觸發時間 */
+export function serverHitNotices(hits: ServerHit[]): AlertNotice[] {
+  const out: AlertNotice[] = hits.slice(0, MAX_HIT_NOTICES).map((h) => ({
+    title: `${h.symbol}${h.name ? ` ${h.name}` : ""}（伺服器警示）`,
+    body: `${h.message}\n觸發時間 ${h.at.slice(5, 16)}`,
+    tone: hitTone(h.kind),
+    icon: "🛎️",
+  }));
+  if (hits.length > MAX_HIT_NOTICES) out.push({ title: `另有 ${hits.length - MAX_HIT_NOTICES} 則伺服器警示`, body: "到「即時提醒」頁的觸發紀錄看完整內容", tone: "info", icon: "🛎️" });
+  return out;
 }
 
 export const AI_LINE_ID = "ai";

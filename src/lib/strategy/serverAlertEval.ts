@@ -326,6 +326,12 @@ export function serverAlertSlot(now: Date = new Date()): { timing: AlertTiming; 
   return null;
 }
 
+/** 開著網站的瀏覽器多久來問一次有沒有新觸發：檢查時段內 1 分鐘；時段外 15 分鐘（只會有手動評估的觸發）；沒有規則 30 分鐘 */
+export function hitPollSec(hasRules: boolean, now: Date = new Date()): number {
+  if (!hasRules) return 1800;
+  return serverAlertSlot(now) ? 60 : 900;
+}
+
 export function timingOf(rule: Pick<ServerAlertRule, "kind">): AlertTiming {
   return ALERT_KIND_MAP.get(rule.kind)?.timing ?? "intraday";
 }

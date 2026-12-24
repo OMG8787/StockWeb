@@ -20,7 +20,8 @@ import { MemoryStore, setStoreForTests, type Row } from "@/lib/auth/store";
 import type { Candle } from "@/lib/data/types";
 import { ETF_PREMIUM_WARN_PCT } from "@/lib/data/etfPremium";
 import { ALERT_KINDS, alertParamsError, describeAlertRule, normalizeAlertParams, type ServerAlertKind, type ServerAlertRule } from "@/lib/strategy/serverAlertKinds";
-import { decideFire, evaluateAlertRule, serverAlertSlot, type AlertReading, type RuleState } from "@/lib/strategy/serverAlertEval";
+import { decideFire, evaluateAlertRule, hitPollSec, serverAlertSlot, type AlertReading, type RuleState } from "@/lib/strategy/serverAlertEval";
+import { serverHitNotices } from "@/lib/strategy/alertFormat";
 import { deleteServerAlertRule, HIT_KEEP_DAYS, listAlertHits, listAlertRuns, pruneOldHits, readUserAlertRow, ruleView, saveServerAlertRule } from "@/lib/strategy/serverAlertStore";
 import { resetServerAlertMemo, runServerAlertsDue, runServerAlertsForUser } from "@/lib/strategy/serverAlerts";
 
@@ -164,6 +165,21 @@ describe("時段", () => {
     expect(slot("2026-12-24T21:35:00")).toBe("margin");
     expect(slot("2026-12-24T23:59:00")).toBeNull();
     expect(slot("2026-12-26T10:00:00")).toBeNull();
+  });
+});
+
+describe("開著網站時的通知", () => {
+  const hit = (i: number) => ({ id: `h${i}`, at: "2026-12-24 10:05:00", atUtc: "", symbol: "2330", name: "台積電", kind: i % 2 ? "ma_cross_down" : "etf_premium", dataDate: "2026-12-24", message: `m${i}`, rule: "" });
+  it("一則一筆觸發並附時間；超過 4 則合併成「另有 N 則」", () => {
+    expect(serverHitNotices([hit(1)])).toEqual([{ title: "2330 台積電（伺服器警示）", body: "m1\n觸發時間 12-24 10:05", tone: "sell", icon: "🛎️" }]);
+    const many = serverHitNotices([1, 2, 3, 4, 5, 6].map(hit));
+    expect(many.length).toBe(5);
+    expect(many[4].title).toBe("另有 2 則伺服器警示");
+  });
+  it("詢問間隔：時段內 1 分鐘、時段外與沒有規則時放慢", () => {
+    expect(hitPollSec(true, new Date("2026-12-24T10:00:00+08:00"))).toBe(60);
+    expect(hitPollSec(true, new Date("2026-12-24T20:00:00+08:00"))).toBe(900);
+    expect(hitPollSec(false, new Date("2026-12-24T10:00:00+08:00"))).toBe(1800);
   });
 });
 
