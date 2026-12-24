@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getChipsRatiosBatch, searchStocks } from "@/lib/data";
 import type { Market, SearchFilters, VolumeTrend } from "@/lib/data";
 import { getSearchSnapshot } from "@/lib/searchSnapshot";
+import { getMarketQuoteMap, isQuoteMapDegraded } from "@/lib/data/marketQuoteMap";
 import { withLivePollWait } from "@/lib/data/livePollContext";
 import { toChipsBatchResponse, type ChipsRatiosBatchResponse } from "@/lib/chipsRatiosList";
 
@@ -26,6 +27,13 @@ function numberParam(raw: string | null): number | undefined {
   if (raw === null || raw.trim() === "") return undefined;
   const value = Number(raw);
   return Number.isFinite(value) ? value : undefined;
+}
+
+/** 全市場報價表是否殘缺（結果可能少很多檔）；讀的是剛用過的快取，不會多打上游 */
+async function quotesDegraded(market: Market | undefined): Promise<boolean> {
+  const markets: Market[] = market ? [market] : ["TW", "US"];
+  const flags = await Promise.all(markets.map(async (m) => isQuoteMapDegraded(m, await getMarketQuoteMap(m))));
+  return flags.some(Boolean);
 }
 
 export async function GET(req: NextRequest) {
@@ -95,7 +103,8 @@ export async function GET(req: NextRequest) {
         ]).catch(() => undefined);
       }
     }
-    return NextResponse.json({ items, total: all.length, offset, snapshot, ...(chips ? { chips } : {}) });
+    const degraded = await quotesDegraded(market).catch(() => false);
+    return NextResponse.json({ items, total: all.length, offset, snapshot, ...(degraded ? { quotesDegraded: true } : {}), ...(chips ? { chips } : {}) });
   } catch (err) {
     console.error("[search] searchStocks failed:", err);
     return NextResponse.json({ error: "搜尋時發生錯誤" }, { status: 500 });

@@ -21,6 +21,8 @@ interface SearchPage {
   items: SearchItem[];
   total?: number;
   snapshot?: string;
+  /** 全市場報價表這次只抓到一部分，結果會少很多檔 */
+  quotesDegraded?: boolean;
   /** 只有 withChips=1 且伺服器在時限內查到時才有；沒有就由各列自己漸進載入。 */
   chips?: ChipsRatiosBatchResponse;
 }
@@ -143,6 +145,7 @@ function MarketSection({
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [items, setItems] = useState<SearchItem[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [quotesDegraded, setQuotesDegraded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   // 分頁用：目前這組篩選的查詢字串（不含分頁參數）、伺服器回的排序快照 id、已載入的列。
   // 「顯示更多」帶同一個快照 id，伺服器切同一份已排序結果，盤中價格變動不會讓下一頁
@@ -247,6 +250,7 @@ function MarketSection({
     snapshotRef.current = data.snapshot;
     setItems(next);
     setTotal(data.total ?? next.length);
+    setQuotesDegraded(data.quotesDegraded === true);
   }
 
   async function loadMore() {
@@ -458,7 +462,7 @@ function MarketSection({
             <MarketStatusBadge status={status} />
             <span>
               共 {total} 筆{items.length < total ? `，已顯示 ${items.length}` : ""}
-              {total === 0 ? "（可能是篩選條件過嚴，或即時資料暫時無法取得）" : ""}
+              {quotesDegraded ? "（即時報價暫時只抓到一部分，結果不完整，稍後會自動更新）" : total === 0 ? "（可能是篩選條件過嚴）" : ""}
             </span>
           </div>
           <StockTable items={items} />

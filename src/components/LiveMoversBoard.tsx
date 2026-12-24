@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Market, SearchItem } from "@/lib/data";
 import { getMarketStatus, type MarketStatus } from "@/lib/marketStatus";
 import { getPollDecision } from "@/lib/pollingSchedule";
@@ -8,6 +8,13 @@ import { useLivePolling } from "@/lib/useLivePolling";
 import { livePollInit } from "@/lib/livePoll";
 import StockTable from "./StockTable";
 import MarketStatusBadge from "./MarketStatusBadge";
+
+/** 排行沒有設任何篩選，空的一定是報價抓不到或剛開盤還沒成交，不是「沒有符合條件」（Muse 12/24 09:04 回報） */
+const EMPTY_LABEL = "報價暫時抓不到，正在自動重試…";
+const EMPTY_LABEL_GAVE_UP = "報價暫時抓不到，請稍後重新整理";
+/** 第一次載入就是空的時候，每隔這麼久重抓一次（收盤後不輪詢，沒有這個就會一直空著） */
+const EMPTY_RETRY_MS = 5_000;
+const EMPTY_RETRY_MAX = 6;
 
 /**
  * Homepage's 焦點排行 movers table was plain server-rendered data with no
@@ -46,6 +53,25 @@ export default function LiveMoversBoard({
   const [items, setItems] = useState(initialItems);
   const [status, setStatus] = useState<MarketStatus>(() => getMarketStatus(market));
 
+  const [emptyTries, setEmptyTries] = useState(0);
+  const url = `/api/search?market=${market}&sortBy=${sortBy}&sortDir=${sortDir}&limit=${limit}`;
+
+  useEffect(() => {
+    if (items.length > 0 || emptyTries >= EMPTY_RETRY_MAX) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      const data = await fetch(url, { cache: "no-store", signal: ctrl.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (ctrl.signal.aborted) return;
+      if (Array.isArray(data?.items) && data.items.length > 0) setItems(data.items);
+      else setEmptyTries((n) => n + 1);
+    }, EMPTY_RETRY_MS);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [items.length, emptyTries, url]);
+  const emptyLabel = emptyTries >= EMPTY_RETRY_MAX ? EMPTY_LABEL_GAVE_UP : EMPTY_LABEL;
+
   useLivePolling({
     restartKey: `${market}:${sortBy}:${sortDir}:${limit}`,
     decide: (now, settledDayKey) => {
@@ -53,14 +79,14 @@ export default function LiveMoversBoard({
       return getPollDecision(market, now, settledDayKey);
     },
     onFetch: async (ctx) => {
-      const res = await fetch(`/api/search?market=${market}&sortBy=${sortBy}&sortDir=${sortDir}&limit=${limit}`, livePollInit(ctx));
+      const res = await fetch(url, livePollInit(ctx));
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.items) && data.items.length > 0) setItems(data.items);
     },
   });
 
-  if (!showStatus) return <StockTable items={items} />;
+  if (!showStatus) return <StockTable items={items} emptyLabel={emptyLabel} />;
 
   return (
     <div>
@@ -77,7 +103,7 @@ export default function LiveMoversBoard({
           <p className="text-xs text-(--text-muted)">08:30-09:00試撮時段，尚未正式開盤，以下數字僅供參考</p>
         )}
       </div>
-      <StockTable items={items} />
+      <StockTable items={items} emptyLabel={emptyLabel} />
     </div>
   );
 }
