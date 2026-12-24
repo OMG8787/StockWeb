@@ -2,6 +2,7 @@ import { peekCached, writeCached } from "./cache";
 import { cachedWithDegradedNullTtl } from "./degradedCache";
 import type { IndexQuote, Market, TaifexFuturesQuote } from "./types";
 import { fetchTwseQuote } from "./twse";
+import { getMarketStatus } from "@/lib/marketStatus";
 import { reconcileTaiexQuote } from "./twOffHoursQuote";
 import { fetchUsQuote } from "./us";
 import { fetchTaifexFutures, type TaifexSession } from "./taifex";
@@ -60,11 +61,15 @@ function sleep(ms: number): Promise<void> {
 async function loadIndex(def: (typeof INDEX_DEFS)[number]): Promise<IndexQuote | null> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const q =
-        def.market === "TW" && def.misCode
-          ? // 非交易時段 MIS 可能回重置／測試狀態，改用官方收盤（盤中原樣回傳），見 twOffHoursQuote.ts。
-            await reconcileTaiexQuote(await fetchTwseQuote(def.misCode))
-          : await fetchUsQuote(def.symbol);
+      const raw = def.market === "TW" && def.misCode ? await fetchTwseQuote(def.misCode) : null;
+      // 2026-12-24 Muse 回報（FB145b217c…）：09:03 加權指數仍是昨收 37271.13（0050 已即時）。開盤頭幾秒 MIS 指數 z＝"-"，
+      // 價格只能拿昨收頂上；這筆寫在 09:00 之後，SWR 會把它當「盤中舊值」最多再回 5 分鐘。盤中遇到就當失敗（重試、
+      // 失敗只快取 3 秒），不讓昨收冒充盤中指數。試撮 08:30~09:00 照舊顯示昨收。
+      if (raw?.noTradeYet && getMarketStatus("TW") === "open") throw new Error("MIS 指數盤中尚無成交價（z=-），不快取昨收");
+      const q = raw
+        ? // 非交易時段 MIS 可能回重置／測試狀態，改用官方收盤（盤中原樣回傳），見 twOffHoursQuote.ts。
+          await reconcileTaiexQuote(raw)
+        : await fetchUsQuote(def.symbol);
       return {
         symbol: def.symbol,
         name: def.name,

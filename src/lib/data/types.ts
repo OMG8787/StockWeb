@@ -51,6 +51,8 @@ export interface Quote {
    * 一部分，不是可有可無的註解。
    */
   priceNote?: string;
+  /** TW MIS：成交價、最後成交、委買賣全都沒有，價格只是拿昨收頂上（開盤頭幾秒的指數常見）。 */
+  noTradeYet?: boolean;
   /**
    * 這筆報價所屬的交易日（YYYY-MM-DD，台北日期），只有台股帶值（MIS 的 `d`／興櫃的
    * TradeDay／日K的日期）。非交易時段用它判斷上游資料是不是「重置/測試」狀態，

@@ -187,6 +187,7 @@ function rowToQuote(row: MisRow): Quote | null {
   // exactly this gap, so it's tried before resorting to the bid/ask
   // midpoint, which is only a live *approximation* anyway.
   let last = parseFloat(row.z);
+  let noTradeYet = false;
   if (!Number.isFinite(last) || row.z === "-" || row.z === "") {
     const tradeLast = row.trade?.z ? parseFloat(row.trade.z) : NaN;
     if (Number.isFinite(tradeLast) && tradeLast > 0) {
@@ -195,6 +196,7 @@ function rowToQuote(row: MisRow): Quote | null {
       const bid = bestDepthPrice(row.b);
       const ask = bestDepthPrice(row.a);
       last = bid != null && ask != null ? (bid + ask) / 2 : bid ?? ask ?? prevClose;
+      noTradeYet = bid == null && ask == null;
     }
   }
   const change = last - prevClose;
@@ -225,6 +227,7 @@ function rowToQuote(row: MisRow): Quote | null {
     priceNote: volumeShares === 0 ? NO_TRADE_MID_ESTIMATE_NOTE : undefined,
     tradeDate: misDateToIso(row.d),
     tradeTime: misTradeTimeIso(row),
+    ...(noTradeYet ? { noTradeYet: true } : {}),
   };
 }
 
