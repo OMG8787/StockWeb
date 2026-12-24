@@ -1,5 +1,6 @@
 import type { Candle } from "@/lib/data/types";
 import { INDICATOR_TYPE_MAP } from "./indicatorCatalog";
+import { lockedLimit } from "./twPriceLimit";
 import { evaluateStrategy, runSimDay, type Candidate, type SimState, type SimTradeInput, type StrategyConfig, type UserIndicator } from "./engine";
 
 /**
@@ -8,6 +9,7 @@ import { evaluateStrategy, runSimDay, type Candidate, type SimState, type SimTra
  * 做法（不偷看未來）：
  *  - 第 t 天收盤後，只用「截到第 t 天」的日K判斷每一檔（跟模擬倉同一個 evaluateStrategy、同一套風控 runSimDay）；
  *  - 訂單在下一個交易日（t+1）以開盤價成交，手續費與證交稅照實扣；
+ *  - 台股 t+1 開盤就鎖死漲停（開＝高＝低＝收且達漲停價）買不到、鎖死跌停賣不掉，當天不成交、隔天重新判斷（順延）；
  *  - 每天以收盤價計算淨值；對照組＝同期第一天開盤買進 0050 持有到最後（只計價格、不含股息）。
  * 限制（畫面要寫清楚）：籌碼、基本面、月營收、本站綜合評等、即時五檔沒有逐日歷史，回測時這些條件一律「資料不足」（不成立）；
  * 股票名單是使用者現在選的（倖存者偏差：已下市的股票不在裡面）。
@@ -39,7 +41,7 @@ export interface BacktestResult {
   /** 每個交易日的淨值與 0050 對照（都是相對起點的報酬 %） */
   curve: Array<{ day: string; pct: number; bench: number | null }>;
   trades: BacktestTrade[];
-  stats: { buys: number; sells: number; wins: number; winRate: number | null; avgHoldDays: number | null; fees: number; realized: number };
+  stats: { buys: number; sells: number; wins: number; winRate: number | null; avgHoldDays: number | null; fees: number; /** 手續費＋證交稅佔初始資金 %（舊紀錄沒有） */ costPct?: number; realized: number };
   perStock: Array<{ symbol: string; name: string; sells: number; realized: number }>;
   /** 期末還持有的部位（以最後收盤計） */
   openPositions: Array<{ symbol: string; name: string; shares: number; avgCost: number; lastClose: number; pnlPct: number; buyDay: string }>;
@@ -47,6 +49,33 @@ export interface BacktestResult {
   unsupported: string[];
   /** 抓不到或資料太短被略過的股票 */
   skipped: string[];
+  /** 總報酬 − 同期 0050 報酬（百分點）；沒有 0050 對照時 null */
+  excessReturnPct: number | null;
+  /** 資訊比率＝每日超額報酬平均 ÷ 標準差 × √252（0050 缺的日子不計；樣本少於 2 或標準差 0 時 null） */
+  informationRatio: number | null;
+  /** 追蹤誤差＝每日超額報酬標準差 × √252（年化 %） */
+  trackingErrorPct: number | null;
+  /** 漲跌停鎖死而沒成交的訂單（只有台股） */
+  limitBlocked: { buys: number; sells: number; events: Array<{ day: string; symbol: string; side: "buy" | "sell"; limit: "up" | "down" }> };
+  /** 給 splitDay 時分成樣本內／樣本外兩段的統計；沒給（或切點落在區間外）就沒有 */
+  segments?: BacktestSegment[];
+}
+
+export interface BacktestSegment {
+  label: "樣本內" | "樣本外";
+  start: string;
+  end: string;
+  tradingDays: number;
+  /** 這一段的報酬（以這一段起點的淨值為基準） */
+  returnPct: number;
+  benchReturnPct: number | null;
+  excessReturnPct: number | null;
+  maxDrawdownPct: number;
+  /** 這一段發生的成交筆數（買＋賣） */
+  trades: number;
+  sells: number;
+  winRate: number | null;
+  fees: number;
 }
 
 /**
@@ -86,6 +115,82 @@ function maxDrawdown(values: number[]): number {
   return mdd;
 }
 
+const TRADING_DAYS_PER_YEAR = 252;
+
+/**
+ * 每日超額報酬（策略日報酬 − 0050 日報酬）的資訊比率與年化追蹤誤差。0050 當天或前一個交易日缺根的日子不計
+ * （不拿填補的價格充數）。第一天用「起點資金」與「0050 首日開盤」當前一天基準，跟回測曲線同一個口徑。
+ */
+export function excessStats(
+  curveEq: Array<{ day: string; equity: number }>,
+  calendar: string[],
+  initialCash: number,
+  bench: Candle[] | null,
+  benchStartOpen: number | null,
+): { informationRatio: number | null; trackingErrorPct: number | null } {
+  if (!bench || !benchStartOpen) return { informationRatio: null, trackingErrorPct: null };
+  const closeOf = new Map(bench.map((c) => [c.time, c.close]));
+  const ex: number[] = [];
+  for (let t = 0; t < curveEq.length; t++) {
+    const prevBench = t === 0 ? benchStartOpen : closeOf.get(calendar[t - 1]);
+    const curBench = closeOf.get(calendar[t]);
+    if (prevBench == null || curBench == null) continue;
+    const prevEq = t === 0 ? initialCash : curveEq[t - 1].equity;
+    ex.push(curveEq[t].equity / prevEq - curBench / prevBench);
+  }
+  return informationFromExcess(ex);
+}
+
+/** 每日超額報酬數列 → 資訊比率（平均÷樣本標準差×√252）與年化追蹤誤差 %；少於 2 筆或標準差為 0 回 null。 */
+export function informationFromExcess(ex: number[]): { informationRatio: number | null; trackingErrorPct: number | null } {
+  if (ex.length < 2) return { informationRatio: null, trackingErrorPct: null };
+  const mean = ex.reduce((a, b) => a + b, 0) / ex.length;
+  const sd = Math.sqrt(ex.reduce((a, b) => a + (b - mean) ** 2, 0) / (ex.length - 1));
+  if (!(sd > 1e-12)) return { informationRatio: null, trackingErrorPct: sd === 0 ? 0 : null };
+  const annual = sd * Math.sqrt(TRADING_DAYS_PER_YEAR);
+  return { informationRatio: (mean * TRADING_DAYS_PER_YEAR) / annual, trackingErrorPct: annual * 100 };
+}
+
+/** 依切點分成樣本內（< splitDay）與樣本外（≥ splitDay）兩段；任一段沒有交易日就回 undefined（不分段）。 */
+function buildSegments(
+  splitDay: string,
+  curveEq: Array<{ day: string; equity: number }>,
+  trades: BacktestTrade[],
+  initialCash: number,
+  benchPct: (day: string) => number | null,
+): BacktestSegment[] | undefined {
+  const cut = curveEq.findIndex((c) => c.day >= splitDay);
+  if (cut <= 0) return undefined; // 全部都在切點之後（沒有樣本內）或全部在之前（cut＝-1，沒有樣本外）
+  const mk = (label: BacktestSegment["label"], from: number, to: number): BacktestSegment => {
+    const pts = curveEq.slice(from, to);
+    const baseEq = from === 0 ? initialCash : curveEq[from - 1].equity;
+    const endEq = pts[pts.length - 1].equity;
+    const baseBench = from === 0 ? 0 : benchPct(curveEq[from - 1].day);
+    const endBench = benchPct(pts[pts.length - 1].day);
+    const benchRet = baseBench == null || endBench == null ? null : ((1 + endBench / 100) / (1 + baseBench / 100) - 1) * 100;
+    const returnPct = (endEq / baseEq - 1) * 100;
+    const days = new Set(pts.map((p) => p.day));
+    const tr = trades.filter((t) => days.has(t.day));
+    const sells = tr.filter((t) => t.side === "sell");
+    const wins = sells.filter((t) => (t.pnl ?? 0) > 0).length;
+    return {
+      label,
+      start: pts[0].day,
+      end: pts[pts.length - 1].day,
+      tradingDays: pts.length,
+      returnPct,
+      benchReturnPct: benchRet,
+      excessReturnPct: benchRet == null ? null : returnPct - benchRet,
+      maxDrawdownPct: maxDrawdown([baseEq, ...pts.map((p) => p.equity)]),
+      trades: tr.length,
+      sells: sells.length,
+      winRate: sells.length ? (wins / sells.length) * 100 : null,
+      fees: tr.reduce((a, t) => a + t.fee, 0),
+    };
+  };
+  return [mk("樣本內", 0, cut), mk("樣本外", cut, curveEq.length)];
+}
+
 export function runBacktest(input: {
   cfg: StrategyConfig;
   indicators: UserIndicator[];
@@ -93,6 +198,8 @@ export function runBacktest(input: {
   bench: Candle[] | null;
   startDay: string;
   initialCash: number;
+  /** 樣本內／樣本外切點（YYYY-MM-DD）：此日（含）以後算樣本外。不給就不分段 */
+  splitDay?: string;
 }): BacktestResult {
   const { cfg, indicators, initialCash } = input;
   // 至少要有開始日之前 30 根（指標暖機）與開始日之後 2 根，才拿來回測
@@ -112,6 +219,7 @@ export function runBacktest(input: {
   const bench = input.bench?.filter((c) => c.close > 0 && c.open > 0) ?? null;
   const benchStartOpen = bench && calendar.length ? bench.find((c) => c.time >= calendar[0])?.open ?? null : null;
   const holdDays: number[] = [];
+  const limitBlocked: BacktestResult["limitBlocked"] = { buys: 0, sells: 0, events: [] };
 
   for (let t = 0; t < calendar.length; t++) {
     const day = calendar[t];
@@ -119,16 +227,39 @@ export function runBacktest(input: {
     if (t > 0) {
       const prevDay = calendar[t - 1];
       const decisions = new Map<string, Candidate>();
+      // 台股今天開盤鎖死漲停（買不到）／跌停（賣不掉）的股票：key → 方向
+      const locked = new Map<string, "up" | "down">();
       usable.forEach((s, k) => {
         const pi = index[k].get(prevDay);
         const ti = index[k].get(day);
         if (pi == null || ti == null) return; // 前一天或今天沒交易（停牌）就不動
         const decision = evaluateStrategy(cfg, indicators, { symbol: s.symbol, market: s.market, candles: s.candles.slice(0, pi + 1) });
         decisions.set(`${s.market}:${s.symbol}`, { symbol: s.symbol, market: s.market, name: s.name, price: s.candles[ti].open, decision });
+        if (s.market === "TW") {
+          const lk = lockedLimit(s.candles[pi].close, s.candles[ti]);
+          if (lk) locked.set(`${s.market}:${s.symbol}`, lk);
+        }
       });
-      const held = new Map([...decisions].filter(([key]) => state.positions.some((p) => `${p.market}:${p.symbol}` === key)));
+      const heldAll = new Map([...decisions].filter(([key]) => state.positions.some((p) => `${p.market}:${p.symbol}` === key)));
       const before = new Map(state.positions.map((p) => [`${p.market}:${p.symbol}`, p.buyDay]));
-      const r = runSimDay(state, cfg, day, held, [...decisions.values()]);
+      // 鎖死的單成交不了：買單不送、賣單當天不處理（持股留著，明天重新判斷＝順延到下一個可成交日）
+      const held = new Map([...heldAll].filter(([key]) => locked.get(key) !== "down"));
+      const cands = [...decisions.values()].filter((c) => locked.get(`${c.market}:${c.symbol}`) !== "up" || heldAll.has(`${c.market}:${c.symbol}`));
+      const r = runSimDay(state, cfg, day, held, cands);
+      if (locked.size) {
+        // 沒鎖死會成交多少單？跟實際比，差的就是被擋的筆數（含被擋之後現金改買別檔的連動，只計被鎖死那幾檔）
+        const ideal = runSimDay(state, cfg, day, heldAll, [...decisions.values()]);
+        const done = new Set(r.trades.map((x) => `${x.side}:${x.market}:${x.symbol}`));
+        for (const x of ideal.trades) {
+          const key = `${x.market}:${x.symbol}`;
+          const lk = locked.get(key);
+          if (!lk || done.has(`${x.side}:${key}`)) continue;
+          if (x.side === "buy" && lk === "up") limitBlocked.buys++;
+          else if (x.side === "sell" && lk === "down") limitBlocked.sells++;
+          else continue;
+          limitBlocked.events.push({ day, symbol: x.symbol, side: x.side, limit: lk });
+        }
+      }
       state = r.state;
       for (const tr of r.trades) {
         trades.push({ ...tr, day });
@@ -171,6 +302,9 @@ export function runBacktest(input: {
     cur.realized += t.pnl ?? 0;
     per.set(k, cur);
   }
+  const benchEnd = benchPct(end);
+  const { informationRatio, trackingErrorPct } = excessStats(curveEq, calendar, initialCash, bench, benchStartOpen);
+  const segments = input.splitDay ? buildSegments(input.splitDay, curveEq, trades, initialCash, benchPct) : undefined;
   return {
     start,
     end,
@@ -180,7 +314,12 @@ export function runBacktest(input: {
     totalReturnPct,
     cagrPct: (Math.pow(Math.max(finalEquity, 0) / initialCash, 1 / years) - 1) * 100,
     maxDrawdownPct: maxDrawdown(curveEq.map((c) => c.equity)),
-    benchReturnPct: benchPct(end),
+    benchReturnPct: benchEnd,
+    excessReturnPct: benchEnd == null ? null : totalReturnPct - benchEnd,
+    informationRatio,
+    trackingErrorPct,
+    limitBlocked,
+    ...(segments ? { segments } : {}),
     curve: curveEq.map((c) => ({ day: c.day, pct: (c.equity / initialCash - 1) * 100, bench: benchPct(c.day) })),
     trades,
     stats: {
@@ -190,6 +329,7 @@ export function runBacktest(input: {
       winRate: sells.length ? (wins / sells.length) * 100 : null,
       avgHoldDays: holdDays.length ? holdDays.reduce((a, b) => a + b, 0) / holdDays.length : null,
       fees: trades.reduce((a, t) => a + t.fee, 0),
+      costPct: (trades.reduce((a, t) => a + t.fee, 0) / initialCash) * 100,
       realized: sells.reduce((a, t) => a + (t.pnl ?? 0), 0),
     },
     perStock: [...per.values()].sort((a, b) => b.realized - a.realized),

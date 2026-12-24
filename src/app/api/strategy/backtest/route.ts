@@ -11,10 +11,10 @@ export const maxDuration = 300;
 
 const YEARS = [1, 2, 3] as const;
 
-/** 策略回測：{ strategyId, symbols: string[], years: 1|2|3, initialCash } → 回測結果（見 lib/strategy/backtest.ts） */
+/** 策略回測：{ strategyId, symbols: string[], years: 1|2|3, initialCash, splitDay?: "YYYY-MM-DD" } → 回測結果（見 lib/strategy/backtest.ts） */
 export const POST = (req: NextRequest) =>
   handle(req, async (o) => {
-    const b = await body<{ strategyId?: string; symbols?: unknown; years?: unknown; initialCash?: unknown }>(req);
+    const b = await body<{ strategyId?: string; symbols?: unknown; years?: unknown; initialCash?: unknown; splitDay?: unknown }>(req);
     await prefetchStrategyTables(o.userId);
     const [strategies, indicators] = await Promise.all([listStrategies(o.userId), listIndicators(o.userId)]);
     const strategy = strategies.find((s) => s.id === b.strategyId);
@@ -31,7 +31,9 @@ export const POST = (req: NextRequest) =>
     if (!latest) throw new StrategyError("抓不到歷史日K（資料來源暫時忙碌），請稍後再試");
     const start = new Date(`${latest}T00:00:00Z`);
     start.setUTCFullYear(start.getUTCFullYear() - years);
-    const result = runBacktest({ cfg: strategy.config, indicators, series, bench, startDay: start.toISOString().slice(0, 10), initialCash });
+    // 選填：樣本內／樣本外切點（YYYY-MM-DD，此日起算樣本外）；格式不對就當沒給
+    const splitDay = typeof b.splitDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.splitDay) ? b.splitDay : undefined;
+    const result = runBacktest({ cfg: strategy.config, indicators, series, bench, startDay: start.toISOString().slice(0, 10), initialCash, splitDay });
     const check = backtestWarning(result, symbols.length);
     return { strategy: { id: strategy.id, name: strategy.name }, years, symbols, ...check, result: { ...result, trades: result.trades.slice(-300) } };
   });
