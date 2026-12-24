@@ -30,6 +30,22 @@
   /* Taiwan/greater-China market convention: red = up, green = down. */
   --price-up: #e34948;
   --price-down: #008300;
+  /* 2026-12-24 糖果圓潤風（使用者要求「畫面多些動態可愛一些」）：糖果色只當點綴／填色，
+     不拿來當文字顏色，也不取代紅漲綠跌（--price-up/--price-down 語意不變）。
+     *-soft＝大面積淡底色，上面放 --text-primary 對比 >12:1。 */
+  --candy-pink: #ff8fb1;
+  --candy-peach: #ffb38a;
+  --candy-lemon: #ffd25e;
+  --candy-mint: #5fd4a8;
+  --candy-sky: #7cc4ff;
+  --candy-lilac: #b9a3ff;
+  --candy-pink-soft: #ffe6ee;
+  --candy-mint-soft: #dcf6ec;
+  --candy-sky-soft: #e2f1ff;
+  --candy-lemon-soft: #fff3cf;
+  --candy-lilac-soft: #eee8ff;
+  --shadow-soft: 0 1px 2px rgba(70, 50, 110, 0.06), 0 6px 18px -8px rgba(70, 50, 110, 0.16);
+  --shadow-lift: 0 2px 4px rgba(70, 50, 110, 0.08), 0 14px 28px -10px rgba(70, 50, 110, 0.24);
 }
 
 @theme inline {
@@ -45,6 +61,12 @@
   --color-highlight-bg: var(--highlight-bg);
   --color-price-up: var(--price-up);
   --color-price-down: var(--price-down);
+  /* 糖果圓潤風：全站 rounded-md/lg/xl 一起放大（Tailwind v4 的 rounded-* 讀這些變數），
+     不用逐頁改 className。 */
+  --radius-md: 0.625rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.375rem;
+  --radius-2xl: 1.75rem;
   /* "Noto Sans TC" (loaded via <link> in layout.tsx) first: a user reported
      the previous system-font stack reading too thin/faint on a TV viewed
      from across a room. Noto Sans TC is an even-stroke-width, high-x-height
@@ -81,6 +103,19 @@
     /* Brightened from the light-mode #008300 — that green's contrast against
        the dark surfaces here is ~3.9:1, under WCAG's 4.5:1 text threshold. */
     --price-down: #00b300;
+    --candy-pink: #f27aa3;
+    --candy-peach: #f09a6a;
+    --candy-lemon: #e8c04a;
+    --candy-mint: #3fc495;
+    --candy-sky: #5aaeef;
+    --candy-lilac: #a08cf5;
+    --candy-pink-soft: #3a2331;
+    --candy-mint-soft: #17342b;
+    --candy-sky-soft: #172a3e;
+    --candy-lemon-soft: #383019;
+    --candy-lilac-soft: #2a2442;
+    --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 22px -10px rgba(0, 0, 0, 0.7);
+    --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 32px -10px rgba(0, 0, 0, 0.8);
   }
 }
 
@@ -106,6 +141,19 @@
   /* Brightened from the light-mode #008300 — that green's contrast against
      the dark surfaces here is ~3.9:1, under WCAG's 4.5:1 text threshold. */
   --price-down: #00b300;
+  --candy-pink: #f27aa3;
+  --candy-peach: #f09a6a;
+  --candy-lemon: #e8c04a;
+  --candy-mint: #3fc495;
+  --candy-sky: #5aaeef;
+  --candy-lilac: #a08cf5;
+  --candy-pink-soft: #3a2331;
+  --candy-mint-soft: #17342b;
+  --candy-sky-soft: #172a3e;
+  --candy-lemon-soft: #383019;
+  --candy-lilac-soft: #2a2442;
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 22px -10px rgba(0, 0, 0, 0.7);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 32px -10px rgba(0, 0, 0, 0.8);
 }
 
 /* Tailwind v4 emits utility classes inside `@layer utilities`, and
@@ -255,5 +303,139 @@ body {
   .sticky-scroll {
     overflow: visible;
     max-height: none;
+  }
+}
+
+/* ───────────── 2026-12-24 糖果圓潤風：背景、卡片陰影、微動畫 ─────────────
+   原則：只加柔和陰影與淡入，不改任何元件的版面尺寸；所有動畫在
+   prefers-reduced-motion: reduce 時關閉（見本段最後）。 */
+
+/* 頁面底色加兩團很淡的糖果色光暈（只在頁面最上方，不影響文字對比）。 */
+body {
+  background:
+    radial-gradient(60rem 26rem at 8% -6rem, color-mix(in srgb, var(--candy-pink-soft) 75%, transparent), transparent 70%),
+    radial-gradient(52rem 24rem at 96% -4rem, color-mix(in srgb, var(--candy-sky-soft) 80%, transparent), transparent 70%),
+    var(--page-plane);
+  background-repeat: no-repeat;
+}
+
+/* 全站卡片（圓角＋邊框＋surface-1 底色的區塊）統一加柔和陰影，滑過時陰影加深。
+   放在 @layer components：元件自己寫的 shadow-* utility 仍然優先。
+   刻意不用 transform 浮起——transform 會讓卡片裡 position:fixed 的子元素（彈窗、遮罩）
+   改以卡片為定位基準而跑位；要浮起的新卡片自己加 .candy-lift。 */
+@layer components {
+  :is(.rounded-lg, .rounded-xl, .rounded-2xl).border:is([class~="bg-(--surface-1)"], [class~="bg-(--surface-2)"]) {
+    box-shadow: var(--shadow-soft);
+    transition: box-shadow 0.25s ease;
+  }
+  :is(.rounded-lg, .rounded-xl, .rounded-2xl).border:is([class~="bg-(--surface-1)"], [class~="bg-(--surface-2)"]):hover {
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+/* 新的儀表／吉祥物卡片：滑過時微浮起（卡片內沒有 fixed 子元素才可以用）。 */
+.candy-lift {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+.candy-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}
+
+/* 頁面區塊淡入：main 底下第一、二層依序淡入上浮。fill-mode 只用 backwards，
+   動畫結束後不殘留 transform（殘留會改變 fixed／sticky 子元素的定位基準）。 */
+@keyframes candy-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.page-fade > *,
+.page-fade > * > * {
+  animation: candy-fade-up 0.45s ease-out backwards;
+}
+.page-fade > * > :nth-child(2) { animation-delay: 0.05s; }
+.page-fade > * > :nth-child(3) { animation-delay: 0.1s; }
+.page-fade > * > :nth-child(4) { animation-delay: 0.15s; }
+.page-fade > * > :nth-child(5) { animation-delay: 0.2s; }
+.page-fade > * > :nth-child(n + 6) { animation-delay: 0.25s; }
+
+/* 吉祥物：待機呼吸、眨眼、依情緒的動作；儀表指針從最左邊甩到分數位置。 */
+@keyframes mascot-breathe {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-2px) scale(1.02, 0.98); }
+}
+@keyframes mascot-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-7px); }
+  60% { transform: translateY(-5px); }
+}
+@keyframes mascot-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px) rotate(-2deg); }
+  40% { transform: translateX(2px) rotate(2deg); }
+  60% { transform: translateX(-1.5px) rotate(-1deg); }
+  80% { transform: translateX(1.5px) rotate(1deg); }
+}
+@keyframes mascot-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes mascot-ping {
+  0% { opacity: 0.9; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(1.8); }
+}
+@keyframes mascot-twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+@keyframes bubble-pop {
+  0% { opacity: 0; transform: scale(0.85) translateY(4px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes needle-sweep {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(var(--needle-angle, 0deg)); }
+}
+.mascot-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.mascot-anim-breathe { animation: mascot-breathe 3.2s ease-in-out infinite; }
+.mascot-anim-bounce { animation: mascot-bounce 1.1s ease-in-out infinite; }
+.mascot-anim-shake { animation: mascot-shake 0.6s ease-in-out infinite; }
+.mascot-eye { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.5s ease-in-out infinite; }
+.mascot-ping { transform-box: fill-box; transform-origin: center; animation: mascot-ping 1.8s ease-out infinite; }
+.mascot-twinkle { transform-box: fill-box; transform-origin: center; animation: mascot-twinkle 1.4s ease-in-out infinite; }
+.mascot-bubble { animation: bubble-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.gauge-needle {
+  transform-box: view-box;
+  transform-origin: 100px 100px;
+  transform: rotate(var(--needle-angle, 0deg));
+  transition: transform 0.9s cubic-bezier(0.34, 1.3, 0.64, 1);
+  animation: needle-sweep 1.1s cubic-bezier(0.34, 1.3, 0.64, 1) backwards;
+}
+
+/* 使用者在系統設定「減少動態效果」：本站新加的動畫全部關掉（既有的載入轉圈不受影響）。 */
+@media (prefers-reduced-motion: reduce) {
+  .page-fade > *,
+  .page-fade > * > *,
+  .mascot-anim-breathe,
+  .mascot-anim-bounce,
+  .mascot-anim-shake,
+  .mascot-eye,
+  .mascot-ping,
+  .mascot-twinkle,
+  .mascot-bubble,
+  .gauge-needle {
+    animation: none !important;
+  }
+  .gauge-needle,
+  .candy-lift {
+    transition: none !important;
+  }
+  .candy-lift:hover {
+    transform: none;
   }
 }
