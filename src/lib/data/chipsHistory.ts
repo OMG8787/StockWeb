@@ -1,4 +1,5 @@
 import { cached, mapWithConcurrency, peekCached, writeCached } from "./cache";
+import { dayDataTtl } from "./marketHistory";
 import { datedSnapshot, getForeignHoldingsBatch } from "./foreignHoldings";
 import { fetchTpexJson } from "./tpex";
 import { fetchTwseInstitutionalTradingAll, fetchTwseMarginTradingAll } from "./twse";
@@ -28,7 +29,13 @@ export const MAX_HISTORY_DAYS = 20;
 export const RATIO_DAYS = 6;
 const HISTORY_FETCH_CONCURRENCY = 3;
 const HISTORY_RETRY_ATTEMPTS = 3;
-const DATED_TABLE_TTL_MS = 7 * 24 * 60 * 60_000;
+/**
+ * 逐日法人／融資表的快取時間：已收盤的日子 7 天、資料日是今天的只 1 小時（證交所當天先出初版、之後可能修正；
+ * 2026-12-23 大盤法人曾因此被當定稿快取 7 天）。跟 marketHistory.ts 共用 dayDataTtl，不另訂一套。
+ */
+function datedTableTtl(yyyymmdd: string): number {
+  return dayDataTtl(`${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`);
+}
 /** 每檔彙整結果（全部天數都齊才寫）：key 含最後一個交易日，跨日自然換 key */
 const SYMBOL_SUMMARY_TTL_MS = 12 * 60 * 60_000;
 const NOT_PUBLISHED_RETRY_MS = 10 * 60_000;
@@ -133,12 +140,12 @@ async function loadTpexInsti(yyyymmdd: string): Promise<Record<string, InstiRow>
 }
 
 function instiTableKey(exchange: TwHistoryExchange, yyyymmdd: string): string {
-  return `chips-history:insti:${exchange}:${yyyymmdd}:v1`;
+  return `chips-history:insti:${exchange}:${yyyymmdd}:v2`;
 }
 
 function instiTable(exchange: TwHistoryExchange, yyyymmdd: string): Promise<Record<string, InstiRow>> {
   const key = instiTableKey(exchange, yyyymmdd);
-  return cached(key, DATED_TABLE_TTL_MS, () =>
+  return cached(key, datedTableTtl(yyyymmdd), () =>
     withRetry(key, () => (exchange === "TWSE" ? loadTwseInsti(yyyymmdd) : loadTpexInsti(yyyymmdd)))
   );
 }
@@ -181,8 +188,8 @@ async function loadTpexMargin(yyyymmdd: string): Promise<Record<string, MarginRo
 }
 
 function marginTable(exchange: TwHistoryExchange, yyyymmdd: string): Promise<Record<string, MarginRow>> {
-  const key = `chips-history:margin:${exchange}:${yyyymmdd}:v1`;
-  return cached(key, DATED_TABLE_TTL_MS, () =>
+  const key = `chips-history:margin:${exchange}:${yyyymmdd}:v2`;
+  return cached(key, datedTableTtl(yyyymmdd), () =>
     withRetry(key, () => (exchange === "TWSE" ? loadTwseMargin(yyyymmdd) : loadTpexMargin(yyyymmdd)))
   );
 }
@@ -244,7 +251,7 @@ export async function getTwChipsHistory(
 ): Promise<TwChipsDay[]> {
   const dates = tradingDates.slice(-MAX_HISTORY_DAYS);
   if (dates.length === 0) return [];
-  const summaryKey = `chips-history:symbol:${symbol}:${dates[dates.length - 1]}:${dates.length}:v1`;
+  const summaryKey = `chips-history:symbol:${symbol}:${dates[dates.length - 1]}:${dates.length}:v2`;
   const hit = await peekCached<TwChipsDay[]>(summaryKey).catch(() => undefined);
   if (hit) return hit;
 
@@ -271,7 +278,9 @@ export async function getTwChipsHistory(
     }
   }
   const all = mapWithConcurrency(tasks, HISTORY_FETCH_CONCURRENCY, (task) => task().catch(() => undefined)).then(async () => {
-    if (isComplete(days)) await writeCached(summaryKey, days, SYMBOL_SUMMARY_TTL_MS).catch(() => undefined);
+    // 最後一天是今天時，彙整結果跟當天的表一樣只快取 1 小時（避免把初版數字鎖 12 小時）
+    const ttl = Math.min(SYMBOL_SUMMARY_TTL_MS, datedTableTtl(dates[dates.length - 1].replace(/-/g, "")));
+    if (isComplete(days)) await writeCached(summaryKey, days, ttl).catch(() => undefined);
   });
   if (deadlineMs == null) {
     await all;
