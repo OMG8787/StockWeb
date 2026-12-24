@@ -241,7 +241,40 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     returns: "warnPct（2）、discountPct（-2）、count、items[{symbol、name、price、nav（估計淨值）、premiumPct（正＝溢價、負＝折價）、asOf、level（premium|discount|normal）、message}]、note",
     note: "海外、債券、期貨型 ETF 的估計淨值可能落後，折溢價僅供參考。資料取不到回 503。",
   },
-  { group: G[4], method: "GET", path: "/api/indices", title: "大盤與主要指數" },
+  {
+    group: G[4], method: "GET", path: "/api/indices", title: "大盤與主要指數；加 scope=global 另附各國指數",
+    query: "scope=global（選填）", example: "/api/indices?scope=global",
+    returns: "indices；scope=global 時另有 global（各國指數，欄位同 /api/global/markets 的 items）、missing、note",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/global/markets", title: "全球市場：各國股市、加密貨幣、原物料、匯率、殖利率、VIX",
+    returns: "items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark}]、missing、note、generatedAt",
+    note: "約延遲 15 分鐘。利多利空是固定的一般關係對照，不是預測；變動小於平常波動一半時是「影響不大」。",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/global/series", title: "全球市場走勢疊圖資料（區間起點以來的漲跌幅）",
+    query: "keys=逗號分隔的 key，1～6 個（必填，見 /api/global/markets）、range=1m|3m|6m|1y（預設 3m）", example: "/api/global/series?keys=btc,gold,taiex&range=6m",
+    returns: "range、dates[]、series[{key、name、isRate、values[]}]、missing",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/global/macro", title: "總體經濟：通膨、央行利率、公債殖利率、就業、經濟成長、PMI",
+    returns: "items[{key、name、group（inflation|rate|bond|job|growth）、value、unit、date（資料所屬期間）、prev、change、meaning（一般解讀）、frequency、source、history[]、note?}]、missing、unavailable（沒有免費來源的項目）、generatedAt",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/global/calendar", title: "總經行事曆：美國重要數據公布與四大央行利率決議（台北時間）",
+    returns: "today、items[{date、time（null＝時間不固定）、title、kind（數據公布|利率決議）、importance（1～3）、status（未公布|已公布|等待更新）、values[{name、actual、prev、surprise}]}]、missing、unavailable",
+    note: "涵蓋過去 14 天到未來 35 天。沒有免費的市場預期值，surprise 是跟前一期比較。",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/global/linkage", title: "跨資產連動判斷：近 1 週誰動了、常見的連鎖反應有沒有出現",
+    returns: "window、items[{id、title、trigger、steps[{name、change、expected、result（符合|相反|變動不大）、why}]、verdict、confirmed、good[]、bad[]}]、quiet（變動不大而不判斷的市場）、macro[]、generatedAt",
+    note: "confirmed＝true 才代表每一步都成立；固定規則計算，不用 AI。",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/market/fund-flow", title: "資金流向結論：方向、理由、風險、部位做法",
+    returns: "stance（保守|中性|偏積極）、headline、directions[{kind（現金|類股|避險）、text}]、reasons[]、risks[]、position、note、generatedAt",
+    note: "跟今日建議用同一個大盤條件：加權指數跌破 60 日均線、暫停新推薦時一定是保守。",
+  },
   { group: G[4], method: "GET", path: "/api/taifex-futures", title: "台指期近月（day＝日盤、night＝夜盤；quote＝夜盤，舊欄位）" },
   { group: G[4], method: "GET", path: "/api/sectors", title: "產業類股名稱清單（漲跌幅、市值、家數請用 /api/market/sector-heatmap）", query: "market=TW|US" },
   {
@@ -363,6 +396,16 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "31b2b235476a",
+    items: [
+      "新增「全球市場」：GET /api/global/markets（各國股市、加密貨幣、原物料、匯率、殖利率、VIX，附各期間變化與對台股的影響）、GET /api/global/series（最多 6 個市場的走勢疊圖）、GET /api/global/macro（總體經濟）、GET /api/global/calendar（總經行事曆，台北時間）、GET /api/global/linkage（跨資產連動判斷）。網頁在 /global，首頁有精簡版。",
+      "新增 GET /api/market/fund-flow：資金流向結論（方向、理由、風險、部位做法），跟今日建議用同一個大盤條件。",
+      "GET /api/indices 可加 scope=global 另附各國指數。",
+      "GET /api/indicators/market 的每個儀表新增 impact：目前對什麼偏多或偏空、理由。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "72eedba09b55",

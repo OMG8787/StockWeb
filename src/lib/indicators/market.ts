@@ -29,6 +29,7 @@ import {
   taipeiStamp,
   usageScore,
 } from "./score";
+import { gaugeImpact } from "@/lib/global/fundFlow";
 import type { Gauge, GaugeComponent, MarketDashboard } from "./types";
 
 /**
@@ -419,7 +420,10 @@ export async function getMarketDashboard(): Promise<MarketDashboard> {
     withBudget(getIndices(), [] as IndexQuote[], 8000),
   ]);
   const taiex = indices.find((i) => i.symbol === "TAIEX");
-  const gauges = [...heavy, indexGauge(taiex)];
+  const gauges = [...heavy, indexGauge(taiex)].map((g) => {
+    const impact = gaugeImpact(g);
+    return impact ? { ...g, impact } : g;
+  });
   const fear = gauges.find((g) => g.key === "fear")?.score ?? null;
   return {
     market: "TW",

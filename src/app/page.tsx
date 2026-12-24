@@ -12,6 +12,7 @@ import LiveMoversBoard from "@/components/LiveMoversBoard";
 import TaifexFuturesCard from "@/components/TaifexFuturesCard";
 import RadarMascot from "@/components/mascot/RadarMascot";
 import MarketDashboardSection from "@/components/gauges/MarketDashboardSection";
+import { FundFlowSection, GlobalStripSection } from "@/components/global/GlobalHomeSections";
 import { DashboardSkeleton } from "@/components/gauges/MarketDashboardView";
 import { getIndices, getTaifexDayFutures, getTaifexNightFutures, isMacroConfigured, searchStocks } from "@/lib/data";
 
@@ -123,6 +124,12 @@ export default function HomePage() {
             <MarketDashboardSection />
           </Suspense>
         </div>
+        <Suspense fallback={<div className="mt-4"><BlockSkeleton height="h-40" /></div>}>
+          <FundFlowSection />
+        </Suspense>
+        <Suspense fallback={<div className="mt-4"><BlockSkeleton height="h-56" /></div>}>
+          <GlobalStripSection />
+        </Suspense>
         {/* 總經卡片放在分頁外面（台股/美股分頁都看得到），用 Suspense 串流、不擋首屏；
             沒設定 FRED_API_KEY 時整塊不渲染，首頁跟以前一樣。 */}
         {isMacroConfigured() && (

@@ -62,6 +62,11 @@ export default function GaugeCard({ gauge, compact = false }: { gauge: Gauge; co
       )}
 
       {!compact && <p className="mt-2 text-[13px] leading-snug text-(--text-secondary)">{gauge.summary}</p>}
+      {!compact && gauge.impact && (
+        <p className="mt-1.5 text-[13px] leading-snug">
+          <b>{gauge.impact.tone}</b>（{gauge.impact.target}）：{gauge.impact.text}
+        </p>
+      )}
 
       {gauge.components && gauge.components.length > 0 && (
         <details className="group mt-2 text-[13px]">

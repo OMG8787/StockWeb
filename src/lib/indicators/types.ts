@@ -30,6 +30,13 @@ export interface GaugeComponent {
   text: string;
 }
 
+/** 這個儀表目前對什麼偏多或偏空（global/fundFlow.ts gaugeImpact，固定規則） */
+export interface GaugeImpact {
+  tone: "利多" | "利空" | "中性";
+  target: string;
+  text: string;
+}
+
 export interface Gauge {
   key: GaugeKey;
   /** 顯示名稱，例如「恐懼指數」。 */
@@ -48,6 +55,8 @@ export interface Gauge {
   frequency: "即時" | "每日" | "每週";
   /** 資料來源簡稱，例如「期交所」「集保結算所」「本站計算」。 */
   source: string;
+  /** 利多利空（只有市場儀表板有） */
+  impact?: GaugeImpact;
   /** 組成項目（合成指標才有）。 */
   components?: GaugeComponent[];
 }

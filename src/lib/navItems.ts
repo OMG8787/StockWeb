@@ -38,6 +38,7 @@ export const NAV_ITEMS: NavItem[] = [
     children: [
       { href: "/highlights", label: "🔥 每日焦點", desc: "漲跌幅榜、成交量榜、技術訊號共振股" },
       { href: "/market", label: "🗺 市場熱度", desc: "類股熱力圖、類股輪動 RRG、三大法人買賣超排行" },
+      { href: "/global", label: "🌏 全球市場", desc: "各國股市、原物料、加密貨幣、匯率、總經與連動判斷" },
       { href: "/calendar", label: "📅 事件行事曆", desc: "除權息、法說會、財報期限、處置／注意股" },
     ],
   },

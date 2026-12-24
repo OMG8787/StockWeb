@@ -28,6 +28,13 @@
      wrong with it there. */
   --highlight-bg: var(--accent-soft);
   /* Taiwan/greater-China market convention: red = up, green = down. */
+  /* 疊圖線色（順序固定，明暗兩組都驗過色盲與對比） */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
   --price-up: #e34948;
   --price-down: #008300;
   /* 2026-12-24 糖果圓潤風（使用者要求「畫面多些動態可愛一些」）：糖果色只當點綴／填色，
@@ -99,6 +106,12 @@
        itself (verified via WCAG luminance formula), i.e. a subtle tint
        rather than a loud fill — while text on it still clears 8.5:1+. */
     --highlight-bg: #17253c;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
     --price-up: #e66767;
     /* Brightened from the light-mode #008300 — that green's contrast against
        the dark surfaces here is ~3.9:1, under WCAG's 4.5:1 text threshold. */
@@ -137,6 +150,12 @@
      file has a documented history of the two blocks drifting apart when only
      one gets updated. */
   --highlight-bg: #17253c;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
   --price-up: #e66767;
   /* Brightened from the light-mode #008300 — that green's contrast against
      the dark surfaces here is ~3.9:1, under WCAG's 4.5:1 text threshold. */
