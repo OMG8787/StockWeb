@@ -85,7 +85,7 @@ function Body({ ev }: { ev: StockEvents }) {
           <Item label="借券賣出餘額">
             {lots(ev.sbl.balance)}（{md(ev.sbl.date)}，較前日 {ev.sbl.change >= 0 ? "+" : "−"}
             {lots(Math.abs(ev.sbl.change))}
-            {ev.sbl.changePct !== undefined ? `，${ev.sbl.changePct >= 0 ? "+" : ""}${ev.sbl.changePct}%` : ""}）
+            {ev.sbl.changePct !== undefined && Math.abs(ev.sbl.changePct) >= 0.1 ? `，${ev.sbl.changePct > 0 ? "+" : ""}${ev.sbl.changePct}%` : ""}）
           </Item>
         )}
       </dl>
