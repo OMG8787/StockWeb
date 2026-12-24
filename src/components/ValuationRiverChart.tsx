@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { River } from "@/lib/valuation/river";
 
 interface Props {
@@ -9,7 +9,8 @@ interface Props {
   asOf: string;
 }
 
-const W = 640;
+/** 量到容器寬度前（伺服器端）先用的寬度；之後依實際像素寬重畫，手機上座標文字才不會被縮到看不清。 */
+const DEFAULT_W = 640;
 const H = 260;
 const PAD = { l: 44, r: 8, t: 10, b: 22 };
 
@@ -20,6 +21,18 @@ export default function ValuationRiverChart({ per, yld, asOf }: Props) {
   const [kind, setKind] = useState<"per" | "yield">(per.lines.length > 0 ? "per" : "yield");
   const river = kind === "per" ? per : yld;
   const pts = river.points;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(DEFAULT_W);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next > 0) setW(next);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const unit = kind === "per" ? "倍" : "%";
 
   const content = (() => {
@@ -87,7 +100,7 @@ export default function ValuationRiverChart({ per, yld, asOf }: Props) {
           </button>
         ))}
       </div>
-      <div className="min-w-0 overflow-hidden">{content}</div>
+      <div ref={boxRef} className="min-w-0 overflow-hidden">{content}</div>
       {last && river.lines.length > 0 && (
         <ul className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-(--text-secondary) sm:grid-cols-2">
           {river.lines.map((l, k) => (
@@ -99,8 +112,8 @@ export default function ValuationRiverChart({ per, yld, asOf }: Props) {
         </ul>
       )}
       <p className="text-xs text-(--text-muted)">
-        黑線＝每月月底收盤價；由淺到深的色帶＝若市場給{kind === "per" ? "歷史最低到最高本益比" : "歷史最高到最低殖利率"}（單位{unit}）時的股價區間，右側清單是 {last?.date.slice(0, 7) ?? asOf.slice(0, 7)} 各線價位。
-        帶由近 5 年逐日{kind === "per" ? "本益比" : "殖利率"}的最{kind === "per" ? "低" : "高"}、20／40／60／80 百分位、最{kind === "per" ? "高" : "低"}值推算。
+        粗線＝每月月底收盤價；由淺到深的色帶＝若市場給{kind === "per" ? "歷史最低到最高本益比" : "歷史最高到最低殖利率"}（單位{unit}）時的股價區間，下方清單是 {last?.date.slice(0, 7) ?? asOf.slice(0, 7)} 各線價位。
+        帶由近 5 年逐日{kind === "per" ? "本益比" : "殖利率"}的最{kind === "per" ? "低" : "高"}、20／40／60／80 百分位、最{kind === "per" ? "高" : "低"}值推算。超出圖框的帶貼齊上下緣顯示。
       </p>
     </div>
   );
