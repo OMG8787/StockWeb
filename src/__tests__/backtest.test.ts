@@ -61,6 +61,10 @@ describe("策略回測", () => {
     expect(r.skipped).toEqual(["DDD"]);
     expect(r.benchReturnPct).not.toBeNull();
     expect(r.benchReturnPct!).toBeGreaterThan(0);
+    // 0050 最後一天缺根（盤中／Yahoo 空白）：用前一根收盤，不可整個變 null
+    const r2 = runBacktest({ cfg, indicators: [upIfAbove5, belowMa], series, bench: bench.slice(0, -1), startDay: bench[40].time, initialCash: 100_000 });
+    expect(r2.benchReturnPct).not.toBeNull();
+    expect(r2.benchReturnPct!).toBeCloseTo((bench[58].close / bench[40].open - 1) * 100, 6);
     const chip: UserIndicator = { id: "c", name: "外資買超", typeId: "inst_streak", params: {} };
     expect(unsupportedIndicators({ ...cfg, buy: { ids: ["ma", "c"], match: 0 } }, [upIfAbove5, chip])).toEqual(["外資買超"]);
   });

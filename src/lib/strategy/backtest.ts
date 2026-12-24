@@ -107,8 +107,10 @@ export function runBacktest(input: {
   const trades: BacktestTrade[] = [];
   const lastClose = new Map<string, number>();
   const curveEq: Array<{ day: string; equity: number }> = [];
-  const benchIdx = input.bench ? new Map(input.bench.map((c, i) => [c.time, i])) : null;
-  const benchStartOpen = input.bench && calendar.length ? input.bench[benchIdx!.get(calendar[0]) ?? -1]?.open ?? null : null;
+  // 0050 某天缺根（當天盤中、Yahoo 整根空白）時不能讓基準整個變 null（Muse 12/24 回報 benchReturnPct=null）：
+  // 起點取回測首日（含）以後第一根的開盤、每天取當天（含）以前最近一根的收盤。
+  const bench = input.bench?.filter((c) => c.close > 0 && c.open > 0) ?? null;
+  const benchStartOpen = bench && calendar.length ? bench.find((c) => c.time >= calendar[0])?.open ?? null : null;
   const holdDays: number[] = [];
 
   for (let t = 0; t < calendar.length; t++) {
@@ -153,9 +155,13 @@ export function runBacktest(input: {
   const end = calendar[calendar.length - 1] ?? input.startDay;
   const years = Math.max(1 / 365, (Date.parse(end) - Date.parse(start)) / (365.25 * 86_400_000));
   const benchPct = (day: string) => {
-    if (!input.bench || !benchStartOpen) return null;
-    const i = benchIdx!.get(day);
-    return i == null ? null : (input.bench[i].close / benchStartOpen - 1) * 100;
+    if (!bench || !benchStartOpen) return null;
+    let lo = 0, hi = bench.length - 1, i = -1; // 最後一根 time <= day（bench 舊到新）
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (bench[mid].time <= day) { i = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return i < 0 || bench[i].time < calendar[0] ? null : (bench[i].close / benchStartOpen - 1) * 100;
   };
   const per = new Map<string, { symbol: string; name: string; sells: number; realized: number }>();
   for (const t of sells) {
