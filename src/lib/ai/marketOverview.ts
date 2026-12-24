@@ -1,5 +1,6 @@
 import type { IndexQuote, MacroSnapshot, TaifexFuturesQuote } from "@/lib/data";
 import { describeTaifexNightFutures } from "@/lib/data";
+import { getMarketStatus } from "@/lib/marketStatus";
 import { describeMacroSnapshot } from "./macroText";
 import { describeMarketHistory } from "./marketHistoryText";
 
@@ -33,15 +34,27 @@ export function formatIndexLine(i: Pick<IndexQuote, "name" | "price" | "change" 
   return `${i.name}：${i.price}（${points}${sign}${i.changePercent}%）`;
 }
 
+/**
+ * 台股試撮（08:30～09:00）時 MIS 的加權指數＝上一交易日收盤、漲跌 0，AI 會寫成「收在 37271.13（+0%）」
+ * （2026-12-24 Muse FB5aa78ca0…：08:31 的快報開盤後還掛著這句）。試撮時明講「尚未開盤、這是上一交易日收盤」。
+ */
+export function formatIndexLineAt(i: Pick<IndexQuote, "name" | "price" | "change" | "changePercent" | "market">, now: Date = new Date()): string {
+  if (i.market === "TW" && getMarketStatus("TW", now) === "pre-market") {
+    return `${i.name}：${i.price}（今天 08:30～09:00 試撮中、尚未開盤；這是上一交易日的收盤價，不是今天的漲跌）`;
+  }
+  return formatIndexLine(i);
+}
+
 export function buildMarketOverviewText(
   indices: IndexQuote[],
   taifexFutures: TaifexFuturesQuote | null,
-  macro: MacroSnapshot | null
+  macro: MacroSnapshot | null,
+  now: Date = new Date()
 ): string {
   const indexLines =
     indices.length === 0
       ? "（大盤指數目前無法取得）"
-      : indices.map(formatIndexLine).join("\n");
+      : indices.map((i) => formatIndexLineAt(i, now)).join("\n");
   // 台指期夜盤跟前面的加權指數/道瓊等現貨指數不同，是「盤後衍生性商品」，
   // 一定要附帶交易中/已收盤狀態跟資料時間，不能讓 AI 誤把它講成即時現貨指數。
   const macroText = describeMacroSnapshot(macro);

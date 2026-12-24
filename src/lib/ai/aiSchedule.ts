@@ -22,8 +22,8 @@ const halfHours = (from: string, to: string): string[] => {
 export const ACTION_BRIEF_SLOTS_TRADING: readonly string[] = ["08:30", ...halfHours("09:00", "13:30"), "13:35", "14:35", "21:35"];
 /** 週末：沒有盤中變化，只在早上與晚上各重寫一次（明日／下個交易日操作建議）。 */
 export const ACTION_BRIEF_SLOTS_HOLIDAY: readonly string[] = ["08:30", "21:35"];
-/** 今日快報：交易日 08:20、10:30、12:30、13:40、21:40、23:30。 */
-export const DAILY_BRIEF_SLOTS_TRADING: readonly string[] = ["08:20", "10:30", "12:30", "13:40", "21:40", "23:30"];
+/** 今日快報：交易日 08:20、09:10（開盤後重寫，2026-12-24 試撮快報掛到 10:30 被回報）、10:30、12:30、13:40、21:40、23:30。 */
+export const DAILY_BRIEF_SLOTS_TRADING: readonly string[] = ["08:20", "09:10", "10:30", "12:30", "13:40", "21:40", "23:30"];
 /** 週末快報：早晚各一次（美股週五夜盤結果、週末新聞）。 */
 export const DAILY_BRIEF_SLOTS_HOLIDAY: readonly string[] = ["08:20", "21:40"];
 
