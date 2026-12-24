@@ -6,6 +6,9 @@ import { detectMarket, getChart, getEarnings, getFundamentals, getIndices, getQu
 import { getTwChipsHistory, type TwChipsDay } from "@/lib/data/chipsHistory";
 import { getOrderBook } from "@/lib/data/orderBook";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
+import { getMarketDashboard } from "@/lib/indicators/market";
+import { getStockGauges } from "@/lib/indicators/stock";
+import type { Gauge } from "@/lib/indicators/types";
 import { getStockRating, type StockRatingResult } from "@/lib/ai/stockRating";
 import { ratingConfidence } from "@/lib/ai/siteRating";
 import { taipeiNow } from "@/lib/auth/accounts";
@@ -165,7 +168,15 @@ export async function loadContextExtras(ctx: EvalContext, t: Target, needs: Set<
       })().catch(() => null),
     );
   }
+  // 儀表分數：只能從 getMarketDashboard()／getStockGauges() 兩個唯一入口取（它們自己有快取，同一次執行內所有股票共用同一份市場儀表）
+  if (needs.has("marketGauge")) jobs.push(getMarketDashboard().then((d) => (ctx.marketGauges = gaugeScores(d.gauges))).catch(() => (ctx.marketGauges = null)));
+  if (needs.has("stockGauge")) jobs.push(getStockGauges(t.symbol, t.market).then((g) => (ctx.stockGauges = g ? gaugeScores(g.gauges) : null)).catch(() => (ctx.stockGauges = null)));
   await Promise.all(jobs);
+}
+
+/** 儀表 → { key: 分數 }（分數暫缺為 null）。策略條件 market_gauge／stock_gauge 讀這份 */
+export function gaugeScores(gauges: Gauge[]): Record<string, number | null> {
+  return Object.fromEntries(gauges.map((g) => [g.key, g.score]));
 }
 
 /** 策略用到的參數裡最長的天數（均線、區間、N 日…）超過 100 天才需要 1 年日K */

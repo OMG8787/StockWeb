@@ -38,7 +38,7 @@ const memory = new Map<string, SmartListData>();
 const PHASE2_MAX = 60;
 /** 日K只取最近幾根（指標最長 240 日均線，留暖機） */
 const CANDLES_KEEP = 300;
-const EXPENSIVE: IndicatorNeed[] = ["rating", "orderbook"];
+const EXPENSIVE: IndicatorNeed[] = ["rating", "orderbook", "stockGauge"];
 
 export async function getSmartList(userId: string): Promise<SmartListData> {
   if (!kvEnabled || !redis) return memory.get(userId) ?? EMPTY_SMART_DATA;

@@ -220,3 +220,29 @@ describe("日K抓取長度", async () => {
     expect(rangeFor(normalizeStrategyConfig({ mode: "score", weights: { b: 1 } }, ids), list)).toBe("1y");
   });
 });
+
+describe("儀表分數指標（market_gauge／stock_gauge）", () => {
+  const base = { symbol: "2330", market: "TW" as const, candles: [] };
+  it("有分數時依比較方式與門檻判斷", async () => {
+    const { evaluateIndicator } = await import("@/lib/strategy/indicatorCatalog");
+    const ctx = { ...base, marketGauges: { fear: 25, mainForce: 70 }, stockGauges: { recommend: 80, relStrength: 40 } };
+    expect(evaluateIndicator("market_gauge", { gauge: "fear", op: "lt", value: 30 }, ctx)).toMatchObject({ pass: true, detail: "恐懼指數＝25 分" });
+    expect(evaluateIndicator("market_gauge", { gauge: "fear", op: "gt", value: 30 }, ctx).pass).toBe(false);
+    expect(evaluateIndicator("market_gauge", { gauge: "mainForce", op: "gt", value: 60 }, ctx).pass).toBe(true);
+    expect(evaluateIndicator("stock_gauge", { gauge: "recommend", op: "gt", value: 60 }, ctx).pass).toBe(true);
+    expect(evaluateIndicator("stock_gauge", { gauge: "relStrength", op: "gt", value: 50 }, ctx).pass).toBe(false);
+  });
+  it("分數為 null 或整份沒載入：條件不成立並寫資料暫缺", async () => {
+    const { evaluateIndicator } = await import("@/lib/strategy/indicatorCatalog");
+    const ctx = { ...base, marketGauges: { fear: null }, stockGauges: null };
+    expect(evaluateIndicator("market_gauge", { gauge: "fear", op: "lt", value: 30 }, ctx)).toEqual({ pass: false, detail: "恐懼指數資料暫缺" });
+    expect(evaluateIndicator("stock_gauge", { gauge: "recommend", op: "gt", value: 60 }, ctx)).toEqual({ pass: false, detail: "推薦度資料暫缺" });
+    expect(evaluateIndicator("stock_gauge", { gauge: "recommend", op: "gt", value: 60 }, base).detail).toBe("推薦度資料暫缺");
+  });
+  it("回測時列在不能回測的指標", async () => {
+    const { unsupportedIndicators } = await import("@/lib/strategy/backtest");
+    const { DEFAULT_STRATEGY_CONFIG } = await import("@/lib/strategy/engine");
+    const g = { id: "g", name: "恐懼低於 30", typeId: "market_gauge", params: { gauge: "fear", op: "lt", value: 30 } };
+    expect(unsupportedIndicators({ ...DEFAULT_STRATEGY_CONFIG, buy: { ids: ["g"], match: 0 } }, [g])).toEqual(["恐懼低於 30"]);
+  });
+});

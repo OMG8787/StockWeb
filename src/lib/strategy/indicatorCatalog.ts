@@ -34,6 +34,10 @@ export interface EvalContext {
   ratingDetail?: RatingDetail | null;
   /** 即時五檔（只有盤中即時判斷才有：策略疊圖最新一天、即時提醒） */
   orderBook?: OrderBook | null;
+  /** 市場儀表分數（0～100；key＝fear／retail／mainForce／marginUse／shortUse；null＝資料暫缺）。來源只有 getMarketDashboard() */
+  marketGauges?: Record<string, number | null> | null;
+  /** 個股儀表分數（key＝retail／mainForce／marginUse／shortUse／relStrength／recommend）。來源只有 getStockGauges() */
+  stockGauges?: Record<string, number | null> | null;
 }
 
 /** 本站綜合評等的組成（由 stockRating 的結果整理；見 runner.ts buildContext） */
@@ -58,7 +62,7 @@ export type ParamDef =
   | { key: string; label: string; type: "number"; default: number; min: number; max: number; step?: number; unit?: string }
   | { key: string; label: string; type: "select"; default: string; options: Array<{ value: string; label: string }> };
 
-export type IndicatorNeed = "candles" | "fundamentals" | "earnings" | "chips" | "rating" | "orderbook";
+export type IndicatorNeed = "candles" | "fundamentals" | "earnings" | "chips" | "rating" | "orderbook" | "marketGauge" | "stockGauge";
 
 export interface EvalResult {
   /** 條件是否成立；資料不足時為 null（不當成立也不當不成立，策略會略過這檔） */
@@ -92,6 +96,31 @@ const n = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v
 const fmt = (v: number, digits = 2) => (Number.isFinite(v) ? v.toFixed(digits).replace(/\.?0+$/, "") : "—");
 const last = <T,>(a: T[]): T | undefined => a[a.length - 1];
 const NO_DATA: EvalResult = { pass: null, detail: "資料不足" };
+
+/** 儀表分數條件用的選項（value 對應 src/lib/indicators/types.ts 的 GaugeKey） */
+const MARKET_GAUGE_OPTIONS = [
+  { value: "fear", label: "恐懼指數（低＝恐懼、高＝貪婪）" },
+  { value: "retail", label: "散戶指數" },
+  { value: "mainForce", label: "主力動向" },
+  { value: "marginUse", label: "融資使用率" },
+  { value: "shortUse", label: "融券使用率" },
+];
+const STOCK_GAUGE_OPTIONS = [
+  { value: "retail", label: "散戶指數" },
+  { value: "mainForce", label: "主力動向" },
+  { value: "marginUse", label: "融資使用率" },
+  { value: "shortUse", label: "融券使用率" },
+  { value: "relStrength", label: "比較指數（相對大盤強弱）" },
+  { value: "recommend", label: "推薦度" },
+];
+const gaugeLabel = (opts: Array<{ value: string; label: string }>, k: unknown) => (opts.find((o) => o.value === k)?.label ?? String(k)).replace(/（.*）/, "");
+function evalGauge(scores: Record<string, number | null> | null | undefined, opts: Array<{ value: string; label: string }>, p: Record<string, number | string>): EvalResult {
+  const name = gaugeLabel(opts, p.gauge);
+  const v = scores?.[String(p.gauge)];
+  // 分數暫缺：條件視為不成立（pass＝false，不是略過），說明寫「資料暫缺」
+  if (v == null || !Number.isFinite(v)) return { pass: false, detail: `${name}資料暫缺` };
+  return { pass: cmp(v, p.op, n(p.value, 50)), detail: `${name}＝${fmt(v, 0)} 分` };
+}
 
 /** 最近 withinDays 根內，a 由下往上穿越 b（golden）或由上往下（dead）。兩條線依時間對齊。 */
 function crossedWithin(a: IndicatorPoint[], b: IndicatorPoint[], dir: unknown, withinDays: number): boolean | null {
@@ -761,6 +790,36 @@ export const INDICATOR_TYPES: IndicatorType[] = [
       const v = p.side === "ask" ? (b.bidTotal ? b.askTotal / b.bidTotal : Infinity) : b.askTotal ? b.bidTotal / b.askTotal : Infinity;
       return { pass: v >= ratio, detail };
     },
+  },
+  {
+    id: "market_gauge",
+    label: "市場儀表分數（恐懼、散戶、主力、融資券）",
+    group: "本站",
+    description:
+      "首頁市場儀表的 0～100 分數（程式計算、與首頁儀表相同）：恐懼指數（0 極恐懼、100 極貪婪）、散戶指數、主力動向、融資使用率、融券使用率。全市場同一個分數，所有股票共用。只有目前的分數、沒有逐日歷史：模擬倉、提醒、智能清單可用，回測時列為「不能回測的指標」；分數暫缺時條件視為不成立。",
+    params: [
+      { key: "gauge", label: "儀表", type: "select", default: "fear", options: MARKET_GAUGE_OPTIONS },
+      { key: "op", label: "比較", type: "select", default: "lt", options: OP_OPTIONS },
+      { key: "value", label: "門檻（0～100）", type: "number", default: 30, min: 0, max: 100, step: 1, unit: "分" },
+    ],
+    needs: ["marketGauge"],
+    describe: (p) => `${gaugeLabel(MARKET_GAUGE_OPTIONS, p.gauge)}${opText(p.op)} ${fmt(n(p.value, 30), 0)} 分`,
+    evaluate: (ctx, p) => evalGauge(ctx.marketGauges, MARKET_GAUGE_OPTIONS, p),
+  },
+  {
+    id: "stock_gauge",
+    label: "個股儀表分數（散戶、主力、融資券、比較指數、推薦度）",
+    group: "本站",
+    description:
+      "個股頁儀表的 0～100 分數（程式計算、與個股頁相同）：散戶指數、主力動向、融資使用率、融券使用率、比較指數（相對大盤強弱，50＝跟大盤一樣）、推薦度（本站評等換算）。只有目前的分數、沒有逐日歷史：模擬倉、提醒、智能清單可用，回測時列為「不能回測的指標」；分數暫缺（例如美股沒有融資券）時條件視為不成立。",
+    params: [
+      { key: "gauge", label: "儀表", type: "select", default: "recommend", options: STOCK_GAUGE_OPTIONS },
+      { key: "op", label: "比較", type: "select", default: "gt", options: OP_OPTIONS },
+      { key: "value", label: "門檻（0～100）", type: "number", default: 60, min: 0, max: 100, step: 1, unit: "分" },
+    ],
+    needs: ["stockGauge"],
+    describe: (p) => `${gaugeLabel(STOCK_GAUGE_OPTIONS, p.gauge)}${opText(p.op)} ${fmt(n(p.value, 60), 0)} 分`,
+    evaluate: (ctx, p) => evalGauge(ctx.stockGauges, STOCK_GAUGE_OPTIONS, p),
   },
 ];
 
