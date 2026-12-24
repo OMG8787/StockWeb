@@ -417,6 +417,10 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 13:40 台北；10/7～10/16、12/22 已完成的舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
 
+**12/24 14:05 使用者：「繼續做警示推播、河流圖和 ETF 溢價警示，把回報內容優化」（FB1c68f11a44464086）→ 派 2 個 agent（共用規矩＝docs/handoff/2026-12-24-integration.md 末節；時限 150 分，約 16:35 前回報；共用檔 catalog／manual／docs／warm-cache／navItems／PROGRESS 由 main 整合）：**
+  - ⏳ ALERT（Opus）：伺服器端警示規則（價位、漲跌、均線穿越、RSI、法人連買、融資暴增、停損、ETF 溢價）、`runServerAlertsDue()`、觸發紀錄＋評估摘要（保留 30 天）、/api/strategy/alerts/ 底下 API、/strategies/alerts 新區塊、開著網站時跳通知；Web Push 不做（之後要 VAPID 金鑰）。暫存 scratchpad 719904597175\ALERT。
+  - ⏳ VAL（Sonnet）：`src/lib/data/etfPremium.ts`（MIS all_etf.txt，先交介面給 ALERT）、/api/etf-premium、ETF 個股頁折溢價警示（門檻 ±2% 一個常數）；本益比／殖利率河流圖（FinMind TaiwanStockPER 5 年一次抓，備援 BWIBBU／櫃買 peQryStock）、/api/valuation/{symbol}、個股頁卡片。暫存 719904597175\VAL。
+  - main 收到報告後：整合 catalog（新端點＋changelog）、manual、gen-docs、warm-cache 接 runServerAlertsDue、派獨立驗證，再標完成 FB1c68f。
 **12/24 13:50 現況（使用者：「讀取交接紀錄，完成未完成工作並且依照回饋繼續做優化」；沒有 agent 在跑）：** ✅ 11:45 清單第 1～4 項完成：整合（`34766a6`）、chipsHistory 當天表 1 小時（`c44bb99`）、Muse FB888cac／FBed4221 修好（`5af220d` `a6449a2`）；獨立驗證（Sonnet）通過：正式站 market／events 六支 API、本機 /market 三分頁、/calendar、2330 事件卡、導覽下拉、/help 兩章、375／1280 無橫向捲軸；驗證中發現熱力圖報價表失敗時回空 sectors 沒說明 → 已修（`a6449a2`，附 note＋重抓一次）。6 筆回報已標完成（FB888cac、FBed4221、FBae83709e、FBb765c66f、FBd39e6308、FB6ca6454c）。未驗：/api/agent/guide 正式站（服務金鑰 401，只在本機驗）、screen emptyNotes 正式站（要 Muse 帳號，請 Muse 看下次 checkLog）。驗證小瑕疵（未修）：RRG 領先象限標籤重疊。⏳ 背景跑 check-rating-log.py（FB7b7d）。下一步：第 5 項起（12/25 開盤觀察、FB7b7d、FB1c68f117）。
 **12/24 11:45 交接（使用者：「先把紀錄寫交接」；用量 96%，13:20 台北重置；沒有 agent 在跑；工作區只剩 recLedgerMath.ts 換行差異，不要提交）——下一個對話依序做：**
 1. 跑 `py scripts/check-feedback.py 2026-12-24T03:43:57Z`（上次 11:43 檢查：新回饋 0、待處理 7＝FB7b7d、FB0266、5 筆新功能建議）。
