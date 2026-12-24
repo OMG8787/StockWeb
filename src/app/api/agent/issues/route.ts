@@ -2,7 +2,7 @@ import { withCommLog } from "@/lib/archive/commLog";
 import { after } from "next/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { maybeDispatchAutoFix } from "@/lib/autoFix/dispatch";
-import { isAdmin } from "@/lib/auth/permissions";
+import { hasPerm, isAdmin, PERM } from "@/lib/auth/permissions";
 import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
 import {
   AGENT_ISSUE_ACTIONS,
@@ -117,7 +117,7 @@ async function handlePATCH(req: NextRequest) {
     return NextResponse.json({ error: `action 必須是：${AGENT_ISSUE_ACTIONS.join("、")}` }, { status: 400 });
   }
   try {
-    const item = await agentIssueAction(id, { uid: s.uid, account: s.acc, name: s.name }, action, b.note);
+    const item = await agentIssueAction(id, { uid: s.uid, account: s.acc, name: s.name, isAgent: hasPerm(s.perms, [PERM.API]) }, action, b.note);
     const { userId: _u, ...rest } = item;
     void _u;
     return NextResponse.json({ item: rest });

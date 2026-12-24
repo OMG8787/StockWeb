@@ -132,6 +132,10 @@ describe("AI 代理問題回報看板", () => {
     it1 = await agentIssueAction(id, muse, "confirm", "驗證通過");
     expect(it1.confirm).toBe("已確認");
     await expect(agentIssueAction(id, { uid: "U-x", account: "amy", name: "Amy" }, "comment", "hi")).rejects.toThrow("只能處理");
+    // Muse 換帳號後（另一個有 API 串接權限的代理帳號）可以驗證／補充舊帳號的回報，但不能代標完成
+    const museNew = { uid: "U-muse2", account: "musenew", name: "MuseNew", isAgent: true };
+    expect((await agentIssueAction(id, museNew, "comment", "換帳號後複驗")).adminNote).toContain("換帳號後複驗");
+    await expect(agentIssueAction(id, museNew, "done", "x")).rejects.toThrow("只能處理");
   });
 
   it("開發者指派任務給 Muse → Muse 看得到並標完成", async () => {

@@ -260,7 +260,7 @@ export type AgentIssueAction = (typeof AGENT_ISSUE_ACTIONS)[number];
 
 export async function agentIssueAction(
   id: string,
-  actor: { uid: string; account: string; name: string },
+  actor: { uid: string; account: string; name: string; isAgent?: boolean },
   action: AgentIssueAction,
   noteRaw: unknown,
 ): Promise<FeedbackView> {
@@ -269,7 +269,10 @@ export async function agentIssueAction(
   if (!row || row.Rating !== "agent") throw new FeedbackError("查無這筆回報", 404);
   const mine = row.UserId === actor.uid;
   const assigned = (row.AssignTo ?? "").toLowerCase() === actor.account.toLowerCase();
-  if (!mine && !assigned) throw new FeedbackError("只能處理自己回報、或指派給自己的項目", 403);
+  // 2026-12-24 Muse 換帳號（Austin→AustinMuse）後，舊帳號回報的項目全部 403 無法 confirm（FB9f086998…）。
+  // AI 代理帳號（有「API 串接」權限）可以驗證、退回、補充任何代理回報；「標記完成」仍限被指派的帳號。
+  const peerAgent = Boolean(actor.isAgent) && action !== "done";
+  if (!mine && !assigned && !peerAgent) throw new FeedbackError("只能處理自己回報、或指派給自己的項目", 403);
   const note = clip(noteRaw, 1000);
   const now = taipeiNow();
   const stamp = `［${now} ${actor.name}］`;
