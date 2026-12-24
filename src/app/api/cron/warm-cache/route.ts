@@ -17,6 +17,7 @@ import {
   searchStocks,
 } from "@/lib/data";
 import { getMarketHistory } from "@/lib/data/marketHistory";
+import { getMarketDashboard } from "@/lib/indicators/market";
 import { getConceptScreen } from "@/lib/data/conceptScreen";
 import { getDailyBrief } from "@/lib/ai/brief";
 import { getActionBrief } from "@/lib/ai/actionBrief";
@@ -147,6 +148,8 @@ export async function GET(req: NextRequest) {
       { label: "taifex night", run: () => getTaifexNightFutures() },
       { label: "taifex day", run: () => getTaifexDayFutures() },
       { label: "market history", slow: true, run: () => getMarketHistory() },
+      // 市場儀表板（恐懼／散戶／主力／融資券，lib/indicators/market.ts）：5 分鐘快取，台股時段每次預熱。
+      { label: "market dashboard", market: "TW", run: () => getMarketDashboard() },
       { label: "chips ratios packs", slow: true, run: () => getChipsRatiosBatch([WARM_PROBE_SYMBOL]).then((m) => m.get(WARM_PROBE_SYMBOL)) },
       { label: "daily brief", slow: true, run: () => getDailyBrief() },
       { label: "action brief", slow: true, run: () => getActionBrief() },

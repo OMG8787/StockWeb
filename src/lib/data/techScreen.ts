@@ -1,4 +1,4 @@
-import { mapWithConcurrency } from "./cache";
+import { mapWithConcurrency, peekCached } from "./cache";
 import type { Market } from "./types";
 import { computeIndicatorState, computeSignals, type IndicatorState, type Signal } from "@/lib/signals";
 import { searchStocks } from "./search";
@@ -80,6 +80,18 @@ export function getLastTechScreenRun(): Record<string, string> {
  *    （「MACD黃金交叉 且 KD黃金交叉」「均線多頭排列 且 RSI<70」…），
  *    而不是靠 AI 看著標籤自己猜。
  */
+/** 技術篩選快取 key（getTechnicalScreen 與 peekTechnicalScreen 共用這一個）。 */
+const techScreenKey = (market: Market) => `tech-screen:${market}:v6`;
+
+/**
+ * 只讀「還新鮮」的技術篩選快照，絕不觸發重算（市場儀表板的寬度組成用：儀表板 5 分鐘更新一次，
+ * 若直接呼叫 getTechnicalScreen 會讓這份最貴的掃描從每 30 分鐘變成每 10 分鐘重算）。沒有就回空陣列。
+ */
+export async function peekTechnicalScreen(market: Market): Promise<TechScreenItem[]> {
+  const hit = await peekCached<TechScreenItem[]>(techScreenKey(market)).catch(() => undefined);
+  return Array.isArray(hit) ? hit : [];
+}
+
 export async function getTechnicalScreen(market: Market): Promise<TechScreenItem[]> {
   return cachedListWithDegradedEmptyTtl(
     // v6（2026-10-07）：盤中用即時價補今天這根日K（liveCandle.ts），指標含盤中最新價，舊快取是前一根為止的數字。
@@ -87,7 +99,7 @@ export async function getTechnicalScreen(market: Market): Promise<TechScreenItem
     // v4（2026-10-07）：MACD 即將交叉門檻回測重校、IndicatorState 新增 macdReading，舊快取沒有也不可沿用。
     // v3（2026-10-07）：KD 預設改券商遞迴版、即將交叉門檻重新校準，舊快取的 KD 數值與名單不可沿用。
     // v2（2026-10-05）：IndicatorState 新增 kdNearCross／macdNearCross（即將交叉），舊快取沒有這兩欄。
-    `tech-screen:${market}:v6`,
+    techScreenKey(market),
     // 收盤後／週末 TTL 拉長到 3 小時（sessionAwareTtl，Active CPU 吃緊）。
     sessionAwareTtl(market, TECH_SCREEN_TTL_MS),
     TECH_SCREEN_DEGRADED_TTL_MS,

@@ -278,3 +278,10 @@ flowchart TD
 - **API 目錄唯一來源**：`lib/agentApi/catalog.ts`（`/api/agent`、`/help/api`、`docs/API使用說明.md` 共用；權限一律用 `routeAccess()` 算）。新增／修改 API 時改這裡並跑 `npx tsx scripts/gen-docs.ts`。提示詞 `lib/agentApi/prompts.ts`、手寫說明 `lib/agentApi/apiGuide.ts`。
 - **問題回報看板**：Feedback 表 rating＝agent（`feedbackStore.ts` 的 `agentIssueAction`／`listAgentIssues`），所以 `check-feedback.py`、`/admin` 都看得到；指派任務 `scripts/agent-task.py`。
 - **新聞**：`AgentNews` 表（`lib/agentApi/newsStore.ts`），寫入時用 `getQuotesBatch()` 取當下報價，比對規則唯一來源 `lib/agentApi/newsCheck.ts`。**尚未接進 AI 問答／評等**——接之前要跑跨模型評測與回測。
+
+## 市場儀表板與個股儀表（2026-12-24）
+
+- 唯一入口：`getMarketDashboard()`（`src/lib/indicators/market.ts`，key `indicators:market:v1`，5 分鐘；大盤指數每次即時組）、`getStockGauges()`（`src/lib/indicators/stock.ts`，key `indicators:stock:v1:{market}:{symbol}`，10 分鐘）。API：`/api/indicators/market`、`/api/indicators/stock/{symbol}`；型別 `src/lib/indicators/types.ts`，刻度與換算全部在 `score.ts`。
+- 沿用的唯一來源：融資／融券使用率＝`chipsRatios.ts` 的 `utilizationPercent()`（個股與全市場加總 `aggregateMarginTotals()` 同一公式）；大戶／散戶（50 張以下）／籌碼集中度（400 張以上）＝`majorHolders.ts` 同一份集保 CSV（hot key `major-holders:TW:v2`）；法人＝`getTwChipsHistory()`、`getMarketHistory()`；加權日K＝`getTaiexDailyCloses()`、`getChart("^TWII")`；推薦度＝`getStockRating()`（只換算分數，不重算評等）；寬度組成只讀新鮮的技術篩選快照 `peekTechnicalScreen()`（不觸發重算）。
+- 新增上游（皆免費免金鑰）：`taifexOpenData.ts`（期交所 OpenAPI 三大法人期貨、每日行情、P/C 比＋官網近 12 個月 P/C）、`marketBreadth.ts`（證交所 MI_INDEX 漲跌家數）。
+- 目前不進 AI 參考資料（改 AI 流程要先跑跨模型評測）。

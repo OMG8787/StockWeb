@@ -3,7 +3,7 @@ import { getMarketHistory, getTaiexDailyCloses } from "@/lib/data/marketHistory"
 import type { DailyClose } from "@/lib/data/marketHistoryStats";
 import { getMarketMarginTotals, type MarketMarginTotals } from "@/lib/data/chipsRatios";
 import { getLatestMarketBreadth, type MarketBreadth } from "@/lib/data/marketBreadth";
-import { getTechnicalScreen, type TechScreenItem } from "@/lib/data/techScreen";
+import { peekTechnicalScreen, type TechScreenItem } from "@/lib/data/techScreen";
 import { getFuturesPositioning, getPutCallHistory, recordRetailRatio, type FuturesPositioning, type PutCallDay } from "@/lib/data/taifexOpenData";
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import type { IndexQuote } from "@/lib/data/types";
@@ -375,8 +375,8 @@ async function loadHeavyGauges(): Promise<Gauge[]> {
     closesP,
     withBudget(getMarketHistory(), null),
     breadthP,
-    // 技術篩選快照由 warm-cache 每 30 分鐘預熱；冷快取時不等它（寬度組成暫缺），不另打大量請求。
-    withBudget(getTechnicalScreen("TW"), [] as TechScreenItem[], 4000),
+    // 技術篩選快照由 warm-cache 每 30 分鐘預熱；只讀新鮮的那份、不觸發重算（沒有就寬度組成暫缺），不另打大量請求。
+    withBudget(peekTechnicalScreen("TW"), [] as TechScreenItem[], 3000),
     withBudget(getPutCallHistory(), [] as PutCallDay[]),
     withBudget(getFuturesPositioning(), null),
     withBudget(getMarketMarginTotals(), null),
@@ -403,7 +403,8 @@ function getHeavyGauges(): Promise<Gauge[]> {
     "indicators:market:v1",
     MARKET_TTL_MS,
     MARKET_DEGRADED_TTL_MS,
-    (gauges) => gauges.some((g) => g.score == null || g.components?.some((c) => c.score == null)),
+    // 只有整個儀表暫缺才算降級（寬度組成要等技術篩選快照，常態會有一段時間暫缺，不因此每分鐘重算）。
+    (gauges) => gauges.some((g) => g.score == null),
     loadHeavyGauges
   );
 }

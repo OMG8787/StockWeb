@@ -375,7 +375,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 9. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 10. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（65 個） {#endpoints}
+## 8. API 一覽（67 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -674,6 +674,29 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 權限：行情瀏覽
 - 網址參數：market
 
+#### `GET /api/indicators/market` — 市場儀表板：恐懼指數、散戶指數、主力動向、融資使用率、券資比、大盤指數（台股）
+
+- 權限：行情瀏覽
+- 範例：
+
+  ```json
+  /api/indicators/market
+  ```
+- 回傳：market、generatedAt、mascot（mood：panic|worried|calm|happy|excited、line 一句話）、gauges[]：每個儀表 key（fear|retail|mainForce|marginUse|shortUse|index）、label、score（0～100，null＝資料暫缺）、level（極低|偏低|中性|偏高|極高；<20／<40／≤60／<80／其餘）、raw（主要原始數字 value、unit、text）、change（較上一期）、summary（程式寫好的一句解說）、asOf（台北日期或時間）、frequency（即時|每日|每週）、source、components[]（合成指標的組成：label、score、text）
+- 💡 分數意義：fear 0＝極度恐懼、100＝極度貪婪（加權相對 125 日均線、20 日波動〔反向〕、上市漲跌家數、前 120 檔站上 20 日均線比例、Put/Call 5 日均成交量比〔反向〕、融資 5 日變化；各組成近 1 年百分位或固定刻度，暫缺的組成不參與平均；指數與寬度背離時 summary 會寫）；retail＝小台／微台散戶多空比（−三大法人淨未平倉÷總未平倉），50＝中性、越高散戶越偏多，是反向指標；mainForce＝三大法人現貨買賣超（單日、5 日）＋外資台指期淨未平倉單日變化，越高越偏買（推估，不是券商分點）；marginUse＝全市場融資餘額÷融資限額；shortUse（大盤）＝券資比；index＝加權指數，score 依當日漲跌幅（±5% 到頂）。盤後資料（法人、期貨、融資券、P/C）約 15:00～22:00 公布，盤中看到的是前一交易日。5 分鐘快取。
+
+#### `GET /api/indicators/stock/{symbol}` — 個股儀表：散戶指數、主力動向、融資／融券使用率、比較指數、推薦度
+
+- 權限：行情瀏覽
+- 網址參數：market=TW|US（可省略，自動判斷）
+- 範例：
+
+  ```json
+  /api/indicators/stock/2330
+  ```
+- 回傳：symbol、name、market、generatedAt、mascot、gauges[]（格式同 /api/indicators/market；key：retail|mainForce|marginUse|shortUse|relStrength|recommend）
+- 💡 retail＝散戶（集保 50 張以下）持股比例、週變化、融資增減；mainForce＝近 5／20 日三大法人買賣超占成交量、千張大戶持股週變化、400 張以上籌碼集中度週變化、融資增減（反向）；marginUse／shortUse＝融資／融券餘額÷限額（同 /api/chips-ratios）；relStrength 比較指數＝近 20、60 日報酬減加權（美股減 S&P 500）同期報酬，50＝跟大盤一樣，summary 附相對 0050；recommend 推薦度＝本站綜合評等換算（建議買進依把握程度 高 90／中 78／低 66，先不要買 5～40），summary 寫評等名稱與現成的歷史勝率。美股只有 relStrength、recommend。集保週資料的「週變化」要本站累積到上一週才有，之前寫「累積中」。查不到報價回 503。10 分鐘快取。
+
 #### `GET /api/news-feed` — 網站新聞牆（系統自動抓的新聞）
 
 - 權限：行情瀏覽
@@ -782,7 +805,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`71607208782c`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`e9a5aa6dad59`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-24
+
+- 新增 GET /api/indicators/market：市場儀表板（恐懼指數、散戶指數〔小台／微台散戶多空比〕、主力動向〔三大法人現貨＋外資台指期〕、全市場融資使用率、券資比、大盤指數），每個儀表都有 0～100 分數、五級、一句解說與組成明細。
+- 新增 GET /api/indicators/stock/{symbol}：個股儀表（散戶指數、主力動向、融資／融券使用率、比較指數〔相對加權／S&P 500，附相對 0050〕、推薦度〔本站評等換算〕）。
+- GET /api/chips-ratios/{symbol} 的 majorHolders 多 retailPercent（50 張以下散戶持股比例）與 concentrationPercent（400 張以上持股比例），上一週有累積到時附 prevRetailPercent、prevConcentrationPercent。
 
 ### 2026-12-24
 
