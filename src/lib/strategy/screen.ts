@@ -51,8 +51,37 @@ async function metricValues(metric: ScreenMetric, items: SearchItem[]): Promise<
   return out;
 }
 
+/**
+ * 依成交量排名需要的「台股當天有成交」全市場清單。全市場報價表偶爾整批抓失敗（冷啟動時沒有舊表可回，
+ * 會拿到空表或只有幾十檔），以前直接當成「0 檔符合」默默回空名單（Muse 12/24 13:00 回報）——
+ * 現在少於 MIN_TRADED_FOR_RANKING 檔就等一下重抓一次，仍不足就丟錯，讓呼叫端在 errors／執行說明寫出原因。
+ */
+const MIN_TRADED_FOR_RANKING = 300;
+const RANKING_RETRY_WAIT_MS = 2_000;
+async function tradedTwUniverse(): Promise<SearchItem[]> {
+  const load = async () => (await searchStocks({ market: "TW", sortBy: "volume", sortDir: "desc" })).filter((i) => i.volume > 0);
+  let items = await load();
+  if (items.length >= MIN_TRADED_FOR_RANKING) return items;
+  await new Promise((r) => setTimeout(r, RANKING_RETRY_WAIT_MS));
+  items = await load();
+  if (items.length >= MIN_TRADED_FOR_RANKING) return items;
+  throw new StrategyError(`全市場即時報價暫時只抓到 ${items.length} 檔（證交所報價表抓取失敗），這次無法依指標排名，下一輪再試`);
+}
+
 /** 執行篩選，回傳股票名單（依篩選順序） */
 export async function runScreen(cfg: ScreenConfig, userId: string): Promise<ScreenedStock[]> {
+  return (await runScreenWithNote(cfg, userId)).list;
+}
+
+/** 同 runScreen，另外回傳「選出 0 檔」時的原因（例如今日建議因大盤跌破 60 日線暫停） */
+async function runScreenWithNote(cfg: ScreenConfig, userId: string): Promise<{ list: ScreenedStock[]; note?: string }> {
+  const list = await runScreenList(cfg, userId);
+  if (list.length > 0 || cfg.source !== "ai") return { list };
+  const brief = await getActionBrief();
+  return { list, note: brief.listCapNote || "今日建議名單目前沒有股票" };
+}
+
+async function runScreenList(cfg: ScreenConfig, userId: string): Promise<ScreenedStock[]> {
   if (cfg.source === "smart") {
     // 我的智能清單：只取目前符合策略的（暫不符合的不當選股來源）
     return (await getSmartList(userId)).entries.filter((e) => e.qualified).map((e) => ({ symbol: e.symbol, market: "TW" as const, name: e.name }));
@@ -66,7 +95,7 @@ export async function runScreen(cfg: ScreenConfig, userId: string): Promise<Scre
     return (brief.listPicks ?? brief.picks).slice(0, alert.aiPickLimit).map((p) => ({ symbol: p.symbol, market: "TW" as const, name: p.name }));
   }
   // 依指標排名：只算當天有成交的台股
-  const items = (await searchStocks({ market: "TW", sortBy: "volume", sortDir: "desc" })).filter((i) => i.volume > 0);
+  const items = await tradedTwUniverse();
   const values = await metricValues(cfg.metric, items);
   const ranked = items
     .filter((i) => values.has(i.symbol))
@@ -81,6 +110,8 @@ export interface SourceResult {
   counts: number[];
   labels: string[];
   errors: Array<{ index: number; message: string }>;
+  /** 沒失敗但選出 0 檔的來源與原因（例如「AI 建議名單：大盤跌破 60 日線，暫停新的建議買進」） */
+  emptyNotes: Array<{ index: number; message: string }>;
 }
 
 /**
@@ -94,10 +125,13 @@ export async function runSources(
   opts: { strategySources?: { sources: StockSource[]; mode: SourceMode } | null } = {},
 ): Promise<SourceResult> {
   const errors: SourceResult["errors"] = [];
+  const emptyNotes: SourceResult["emptyNotes"] = [];
   const lists: ScreenedStock[][] = [];
   for (let i = 0; i < sources.length; i++) {
     try {
-      lists.push(await runOneSource(sources[i], userId, opts));
+      const r = await runOneSource(sources[i], userId, opts);
+      lists.push(r.list);
+      if (r.list.length === 0) emptyNotes.push({ index: i, message: r.note ?? "選出 0 檔" });
     } catch (err) {
       errors.push({ index: i, message: (err as Error).message });
       lists.push([]);
@@ -114,6 +148,7 @@ export async function runSources(
     counts: lists.map((l, i) => (errors.some((e) => e.index === i) ? -1 : l.length)),
     labels: sources.map(describeSource),
     errors,
+    emptyNotes,
   };
 }
 
@@ -121,25 +156,28 @@ async function runOneSource(
   src: StockSource,
   userId: string,
   opts: { strategySources?: { sources: StockSource[]; mode: SourceMode } | null },
-): Promise<ScreenedStock[]> {
+): Promise<{ list: ScreenedStock[]; note?: string }> {
   if (src.source === "all") {
     // 全市場：台股當天有成交的股票，依成交量排序（模擬倉掃描有時間上限，量大的先掃）
-    return (await searchStocks({ market: "TW", sortBy: "volume", sortDir: "desc" }))
-      .filter((i) => i.volume > 0)
-      .map((i) => ({ symbol: i.symbol, market: "TW" as const, name: i.name }));
+    return { list: (await tradedTwUniverse()).map((i) => ({ symbol: i.symbol, market: "TW" as const, name: i.name })) };
   }
   if (src.source === "list") {
     await Promise.race([ensureTwUniverseWarm().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
-    return src.symbols.map((symbol) => {
-      const market = /^[0-9]/.test(symbol) ? ("TW" as const) : ("US" as const);
-      return { symbol, market, name: (market === "TW" ? findInUniverse(symbol, "TW")?.name : undefined) ?? symbol };
-    });
+    return {
+      list: src.symbols.map((symbol) => {
+        const market = /^[0-9]/.test(symbol) ? ("TW" as const) : ("US" as const);
+        return { symbol, market, name: (market === "TW" ? findInUniverse(symbol, "TW")?.name : undefined) ?? symbol };
+      }),
+    };
   }
   if (src.source === "strategy") {
     const st = opts.strategySources;
     if (!st || st.sources.length === 0) throw new StrategyError("所選策略沒有設定股票篩選，「依策略選股」選不出股票");
-    return (await runSources(st.sources, st.mode, userId)).items.map(({ symbol, market, name }) => ({ symbol, market, name }));
+    const r = await runSources(st.sources, st.mode, userId);
+    const list = r.items.map(({ symbol, market, name }) => ({ symbol, market, name }));
+    const why = [...r.errors, ...r.emptyNotes].map((e) => `${r.labels[e.index]}：${e.message}`).join("；");
+    return { list, note: list.length === 0 && why ? why : undefined };
   }
-  return runScreen(src, userId);
+  return runScreenWithNote(src, userId);
 }
 

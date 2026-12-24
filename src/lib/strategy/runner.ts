@@ -205,8 +205,8 @@ export function needsOf(cfg: StrategyConfig, indicators: UserIndicator[]): Set<I
  * 模擬倉的股票範圍（可複選）：每個來源各自產生名單再合併；「依策略選股」展開成策略本身的篩選。
  * 單一來源失敗（例如成交量歷史還沒累積）不影響其他來源，失敗原因寫進執行紀錄。
  */
-async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets: Target[]; errors: string[] }> {
-  if (sim.sources.length === 0) return { targets: [], errors: [] };
+async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets: Target[]; errors: string[]; emptyNotes: string[] }> {
+  if (sim.sources.length === 0) return { targets: [], errors: [], emptyNotes: ["模擬倉沒有設定股票範圍"] };
   const { runSources } = await import("./screen");
   const r = await runSources(sim.sources, sim.sourceMode, sim.userId, {
     strategySources: cfg.screens.length ? { sources: cfg.screens, mode: cfg.screenMode } : null,
@@ -214,8 +214,12 @@ async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets:
   return {
     targets: r.items.map((s) => ({ symbol: s.symbol, market: s.market, name: s.name })),
     errors: r.errors.map((e) => `${r.labels[e.index]}：${e.message}`),
+    emptyNotes: r.emptyNotes.map((e) => `${r.labels[e.index]}：${e.message}`),
   };
 }
+
+/** 名單為空時用來判斷「最新交易日」的代表股（只看日期，不參與判斷） */
+const DAY_PROBE: Target = { symbol: "0050", market: "TW", name: "元大台灣50" };
 
 /** 股票清單冷啟動可能要十幾秒：查名稱最多等 3 秒，查不到就先用代號（不影響判斷與交易） */
 export async function warmUniverseBriefly(): Promise<void> {
@@ -262,10 +266,30 @@ export async function runSim(
   const cache = opts.cache ?? new DataCache(new Set(), mode === "intraday");
   cache.addNeeds(needsOf(cfg, indicators), rangeFor(cfg, indicators));
 
-  const { targets: universe, errors: sourceErrors } = await simTargets(sim, cfg);
+  const { targets: universe, errors: sourceErrors, emptyNotes } = await simTargets(sim, cfg);
   const heldTargets: Target[] = sim.positions.map((p) => ({ symbol: p.symbol, market: p.market, name: p.name }));
   const all = new Map<string, Target>();
   for (const t of [...heldTargets, ...universe]) all.set(`${t.market}:${t.symbol}`, t);
+
+  // 名單為空又沒有持股：照實寫原因（例如今日建議因大盤跌破 60 日線暫停、報價表抓不到），
+  // 不再誤報「抓不到日K」；盤中記一筆 scanned=0 的檢查紀錄、收盤標記今天已執行（Muse 12/24 12:00 回報）
+  if (all.size === 0) {
+    const why = [...sourceErrors.map((e) => `名單來源失敗：${e}`), ...emptyNotes].join("；") || "名單來源沒有選出股票";
+    if (mode === "intraday") {
+      const label = `盤中檢查${opts.slot && opts.slot !== "manual" ? ` ${opts.slot.slice(0, 2)}:${opts.slot.slice(2)}` : "（手動）"}`;
+      const note = `${today} ${label}：股票名單為空，這次不交易（${why}）`;
+      const checkLog = [...sim.checkLog, { day: today, slot: opts.slot ?? "manual", at: taipeiNow().slice(11, 16), scanned: 0, buys: 0, sells: 0, trades: [], note } satisfies SimCheck];
+      await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.cash }, [], { day: today, checkLog, runNote: note });
+      return { simId: sim.id, ran: true, note, trades: 0 };
+    }
+    const probe = await cache.get(DAY_PROBE).catch(() => null);
+    const day = probe?.candles.at(-1)?.time;
+    if (!day) return finish(sim, `股票名單為空，這次不交易（${why}）`, today, false);
+    if (sim.lastRunDay >= day) return { simId: sim.id, ran: false, note: `最新交易日 ${day} 已經執行過，等下一個交易日收盤後再執行`, trades: 0 };
+    const note = `${day} ${mode === "settle" ? "收盤結算（不交易）" : "收盤"}：股票名單為空，這次不交易（${why}）`;
+    await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.cash }, [], { day, runNote: note, markRun: true, indexClose: await taiexClose() });
+    return { simId: sim.id, ran: true, note, trades: 0 };
+  }
 
   // 盤中：先一次批次抓齊報價（不再每檔單抓），再逐檔組日K
   if (mode === "intraday") await Promise.race([cache.primeQuotes([...all.values()]), new Promise((r) => setTimeout(r, QUOTE_PRIME_BUDGET_MS))]);
@@ -317,7 +341,8 @@ export async function runSim(
     (universe.length > 0 && candidates.length / universe.length < LOW_COVERAGE_RATIO
       ? `；掃描覆蓋率 ${Math.round((candidates.length / universe.length) * 100)}%，不到一半，這次結果不可靠`
       : "") +
-    (sourceErrors.length ? `；名單來源失敗：${sourceErrors.join("；")}` : "");
+    (sourceErrors.length ? `；名單來源失敗：${sourceErrors.join("；")}` : "") +
+    (emptyNotes.length ? `；${emptyNotes.join("；")}` : "");
   // 盤中檢查：每次都記一筆紀錄（含沒交易），之後在模擬倉頁查看
   const checkLog =
     mode === "intraday"
