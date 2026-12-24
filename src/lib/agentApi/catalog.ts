@@ -144,7 +144,11 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     returns: "{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因",
     note: "股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。",
   },
-  { group: G[3], method: "GET", path: "/api/strategy/strategies", title: "我的策略列表" },
+  {
+    group: G[3], method: "GET", path: "/api/strategy/strategies", title: "我的策略列表（附自動跑的 3 年歷年回測）",
+    returns: "items[{id、name、summary、note、config、history{status（verified 已回測｜untested 未驗證，排隊或計算中｜unsupported 條件沒有逐日歷史、測不了｜inconclusive 沒有觸發買進）、beatsBoth（樣本內、樣本外都贏 0050）、text、result{ranAt、start、end、symbols、totalReturnPct、cagrPct、maxDrawdownPct、winRate、buys、sells、benchReturnPct、excessReturnPct、costPct、limitBlocked、segments[樣本內｜樣本外]、warning} 或 null}}]",
+    note: "建立或修改策略後系統自動回測：固定 20 檔大型股、3 年、最近 1 年當樣本外，扣手續費與證交稅、漲跌停鎖死不成交。改了條件會重跑，通常幾分鐘內完成，再讀一次這支就有結果。status 不是 verified 的策略一律視為未驗證，不可拿來推薦。",
+  },
   {
     group: G[3], method: "POST", path: "/api/strategy/strategies", title: "建立／修改策略（給 id＝修改）",
     body: "{ id?, name, note?, config: { mode: rules|score, buy:{ids,match}, sell:{ids,match}, weights?, buyScore?, sellScore?, stopLossPct, takeProfitPct, maxHoldDays, positionPct, maxPositions, screens? } }；ids＝參考指標的 id",
@@ -221,6 +225,12 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
 
   // ───────── 行情與個股 ─────────
   { group: G[4], method: "GET", path: "/api/quote/{symbol}", title: "單檔即時報價", query: "market=TW|US（可省略，自動判斷）", example: "/api/quote/2330" },
+  {
+    group: G[4], method: "GET", path: "/api/explain/{symbol}", title: "為什麼這樣判斷：一檔股票目前結論的完整依據",
+    query: "market=TW|US（可省略，自動判斷）", example: "/api/explain/2330",
+    returns: "conclusion（還沒持有的結論）、holding（已持有的結論）、reason、rule、supportCount、againstCount、facets[{name、verdict（支持|中性|不支持|無資料）、detail（觸發條件原文）、source、asOf}]、against[]（反方理由）、marketPause（大盤跌破 60 日線、暫停新推薦時的說明，沒有是 null）、levels{zone、pullbackAdd、exit、noChase}、exitRule、changeWhen（改判條件）、history[{days、n、upRate、avgExcess、enough、text}]（同一種結論過去的表現）、similar（相近條件的過去案例）、note、computedAt",
+    note: "跟今日建議、AI 問答用同一個評等。只有正在持有的模擬部位想看「買進當下」的依據時，改讀 GET /api/sim-portfolio 的 holdings[].basis。enough＝false 代表樣本太少，不能當依據。",
+  },
   { group: G[4], method: "GET", path: "/api/quotes", title: "批次報價", query: "items=TW:2330,TW:2317,US:AAPL" },
   { group: G[4], method: "GET", path: "/api/chart/{symbol}", title: "K 線（日 K 等）", query: "range=today|5d|10d|1m|3m|6m|1y|2y|5y|10y（預設 3m）、market、warmup=1（多抓暖機資料算指標）" },
   { group: G[4], method: "GET", path: "/api/symbol-lookup", title: "用名稱或代號查股票", query: "q=台積電" },
@@ -396,6 +406,16 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "a84c11b912c7",
+    items: [
+      "新增 GET /api/explain/{symbol}：為什麼這樣判斷——各面向的觸發條件原文、資料來源與日期、反方理由、同一種結論過去的表現、出場與改判條件、大盤暫停說明。網頁在個股頁「為什麼這樣判斷」。",
+      "GET /api/strategy/strategies 每個策略新增 history：建立或修改後自動跑 3 年歷年回測（固定 20 檔大型股、最近 1 年樣本外、含交易成本與漲跌停鎖死），附總報酬、年化、最大回撤、勝率、對 0050 的差距；status 不是 verified 就是未驗證。",
+      "POST /api/strategy/alerts/check 的 lines[].track：自訂策略改用歷年回測的結果；未驗證的策略不再算進 verdict 的「另有幾個策略同方向」。",
+      "GET /api/global/markets 修正：Yahoo 日 K 缺最新一天時，1 週～1 年的變化改從最近成交日往回算；期貨的 1 週、1 個月改用同一張合約，不再把換月價差算成漲跌；股市指數附成分股計價幣別。","GET /api/global/macro 的 CPI 年增率改用未經季節調整的指數（跟官方公布的一致），新增 prevDate（前值是哪一期）。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "ba69305b76c3",

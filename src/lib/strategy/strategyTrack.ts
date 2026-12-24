@@ -3,6 +3,7 @@ import { SCOREBOARD_MIN_SAMPLES } from "@/lib/ai/learning/summary";
 import { normalizeParams } from "./indicatorCatalog";
 import type { StrategyConfig, UserIndicator } from "./engine";
 import { STRATEGY_TEMPLATES, type StrategyTemplate } from "./templates";
+import type { HistoryView } from "./historyTest";
 import type { TrackLevel } from "./strategyTrackLabels";
 import { AI_LINE_ID, lineLabel, type AlertLine } from "./alertFormat";
 
@@ -11,7 +12,7 @@ import { AI_LINE_ID, lineLabel, type AlertLine } from "./alertFormat";
  * 只標示與說明，**不改任何評分或訊號**。成績只用現成的真實數字：
  *  - AI 策略（本站評等）：每日學習彙總的「建議買進」20 個交易日成績；
  *  - 由範本建立、條件沒改過的策略：範本的歷史回測（templates.ts evidence）；
- *  - 其他自訂策略：沒有成績，照實說沒有。
+ *  - 其他自訂策略：系統自動跑的 3 年歷年回測（historyTest.ts）；還沒跑完或測不了就標「未驗證」。
  * 綜合判斷以本站評等為準（全站唯一的買賣結論，見操作說明「到底該看誰的建議」）；
  * 沒選 AI 策略時，只採計回測兩段都贏買進持有的策略。
  */
@@ -69,11 +70,13 @@ export function matchTemplate(cfg: StrategyConfig, indicators: UserIndicator[]):
   );
 }
 
-export function strategyTrack(cfg: StrategyConfig, indicators: UserIndicator[]): StrategyTrack {
+export function strategyTrack(cfg: StrategyConfig, indicators: UserIndicator[], history?: HistoryView | null): StrategyTrack {
   const t = matchTemplate(cfg, indicators);
   if (t?.evidence) return { level: t.evidence.good ? "strong" : "weak", text: `回測 ${t.evidence.text}` };
+  if (history?.status === "verified") return { level: history.beatsBoth ? "strong" : "weak", text: history.text };
+  if (history) return { level: "unknown", text: history.text };
   if (t) return { level: "unknown", text: "用到的指標沒有逐日歷史，無法回測；可用模擬倉累積成績" };
-  return { level: "unknown", text: "自訂策略，請到「策略回測」驗證後再依賴它" };
+  return { level: "unknown", text: "未驗證：還沒跑歷年回測" };
 }
 
 /**
@@ -84,13 +87,15 @@ export function signalVerdict(lines: AlertLine[]): string | null {
   if (new Set(lines.map((l) => l.current)).size < 2) return null;
   const others = (want: (l: AlertLine) => boolean) => lines.filter((l) => l.id !== AI_LINE_ID && want(l));
   const weak = others((l) => l.track?.level === "weak");
-  const weakNote = weak.length ? `${weak.map(lineLabel).join("、")}的回測沒有每段期間都贏過買進持有，僅供參考。` : "";
+  const unverified = others((l) => l.track?.level === "unknown");
+  // 未驗證的策略只列出、不算進「幾個策略同方向」（使用者：沒跑過歷年測試的不得列入推薦）
+  const weakNote = `${weak.length ? `${weak.map(lineLabel).join("、")}的回測沒有每段期間都贏過買進持有，僅供參考。` : ""}${unverified.length ? `${unverified.map(lineLabel).join("、")}未驗證，不列入判斷。` : ""}`;
   const ai = lines.find((l) => l.id === AI_LINE_ID);
   if (ai?.current) {
-    const agree = others((l) => l.current === ai.current).length;
-    const total = others(() => true).length;
-    const support = agree > 0 ? `另有 ${agree} 個策略同方向` : `其他 ${total} 個策略沒有同時出現這個訊號`;
-    return `綜合：以本站評等為準，${ai.current === "buy" ? `買進（${ai.summary}）` : "先不要買"}；${support}。${weakNote}`;
+    const verified = others((l) => l.track?.level !== "unknown");
+    const agree = verified.filter((l) => l.current === ai.current).length;
+    const support = agree > 0 ? `；另有 ${agree} 個策略同方向` : verified.length ? `；其他 ${verified.length} 個策略沒有同時出現這個訊號` : "";
+    return `綜合：以本站評等為準，${ai.current === "buy" ? `買進（${ai.summary}）` : "先不要買"}${support}。${weakNote}`;
   }
   const strong = others((l) => l.track?.level === "strong" && l.current !== null);
   const directions = new Set(strong.map((l) => l.current));

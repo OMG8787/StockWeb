@@ -18,6 +18,7 @@ import PriceAlertForm from "@/components/PriceAlertForm";
 import StockGaugesSection from "@/components/gauges/StockGaugesSection";
 import StockEventsCard from "@/components/StockEventsCard";
 import ValuationRiverCard from "@/components/ValuationRiverCard";
+import ExplainCard from "@/components/ExplainCard";
 import EtfPremiumCard from "@/components/EtfPremiumCard";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { DashboardSkeleton } from "@/components/gauges/MarketDashboardView";
@@ -133,6 +134,9 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
       <Suspense fallback={<DashboardSkeleton label="個股儀表" />}>
         <StockGaugesSection symbol={quote.symbol} market={quote.market} />
       </Suspense>
+
+      {/* 2026-12-25 為什麼這樣判斷：點開才讀，內容跟今日建議、AI 問答同一個評等 */}
+      <ExplainCard symbol={quote.symbol} market={quote.market} />
 
       {/* 2026-12-24 事件與風險（處置／注意股、除權息、法說、財報與月營收期限、當沖比、借券賣出）：限台股，Suspense 串流。 */}
       {quote.market === "TW" && quote.board !== "emerging" && (

@@ -18,7 +18,7 @@ const TIMEOUT_MS = 6_000;
 const num = (v: unknown) => (typeof v === "string" && v.trim() === "" ? NaN : Number(v));
 const clean = (rows: Obs[]) => rows.filter((o) => Number.isFinite(o.value) && /^\d{4}-\d{2}-\d{2}$/.test(o.date)).sort((a, b) => b.date.localeCompare(a.date));
 
-const BLS: Record<string, string> = { CPIAUCSL: "CUSR0000SA0", CPILFESL: "CUSR0000SA0L1E", UNRATE: "LNS14000000", PAYEMS: "CES0000000001" };
+const BLS: Record<string, string> = { CPIAUCNS: "CUUR0000SA0", CPILFENS: "CUUR0000SA0L1E", UNRATE: "LNS14000000", PAYEMS: "CES0000000001" };
 
 /** 勞工統計局：月資料，沒公布的月份是 "-" */
 export function parseBls(json: unknown): Table {

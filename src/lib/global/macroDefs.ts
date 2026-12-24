@@ -25,9 +25,10 @@ export interface GlobalMacroDef {
 
 const INFLATION = { upMeans: "通膨升溫，降息空間變小，成長股評價受壓", downMeans: "通膨降溫，降息空間變大，有利股市與債市" };
 
+// CPI 年增率用未經季節調整的指數：勞工統計局公布、新聞報導的年增率都是這個（2026-11：3.68%；季調算出來是 3.73%）
 export const GLOBAL_MACRO: GlobalMacroDef[] = [
-  { key: "cpi", seriesId: "CPIAUCSL", name: "美國 CPI 年增率", group: "inflation", frequency: "每月", unit: "%", transform: "yoy", ...INFLATION },
-  { key: "coreCpi", seriesId: "CPILFESL", name: "美國核心 CPI 年增率", group: "inflation", frequency: "每月", unit: "%", transform: "yoy", ...INFLATION },
+  { key: "cpi", seriesId: "CPIAUCNS", name: "美國 CPI 年增率", group: "inflation", frequency: "每月", unit: "%", transform: "yoy", ...INFLATION },
+  { key: "coreCpi", seriesId: "CPILFENS", name: "美國核心 CPI 年增率", group: "inflation", frequency: "每月", unit: "%", transform: "yoy", ...INFLATION },
   { key: "pce", seriesId: "PCEPI", name: "美國 PCE 年增率", group: "inflation", frequency: "每月", unit: "%", transform: "yoy", ...INFLATION },
   { key: "corePce", seriesId: "PCEPILFE", name: "美國核心 PCE 年增率（聯準會最看重）", group: "inflation", frequency: "每月", unit: "%", transform: "yoy", ...INFLATION },
   { key: "fed", seriesId: "DFEDTARU", name: "美國聯準會利率上限", group: "rate", frequency: "每日", unit: "%", transform: "level", upMeans: "升息，資金成本上升", downMeans: "降息，資金較寬鬆" },

@@ -14,6 +14,7 @@ import { getTaiexBelowMa } from "@/lib/ai/learning/regimeData";
 import { readActionListLog } from "@/lib/ai/actionListLog";
 import type { AiRemovalInfo, AlertLine } from "./alertFormat";
 import { readLearningSummary } from "@/lib/ai/learning/learningStore";
+import { readHistory } from "./historyTest";
 import { aiTrack, signalVerdict, strategyTrack, type StrategyTrack } from "./strategyTrack";
 
 /**
@@ -163,7 +164,8 @@ function currentAiTrack(): Promise<StrategyTrack> {
 /** 每個策略過去的成績（id → 成績） */
 async function tracksFor(userId: string, strategyIds: string[]): Promise<Map<string, StrategyTrack>> {
   const [strategies, indicators] = await Promise.all([listStrategies(userId), listIndicators(userId)]);
-  const out = new Map(strategies.filter((s) => strategyIds.includes(s.id)).map((s) => [s.id, strategyTrack(s.config, indicators)]));
+  const mine = strategies.filter((s) => strategyIds.includes(s.id));
+  const out = new Map(await Promise.all(mine.map(async (s) => [s.id, strategyTrack(s.config, indicators, await readHistory(s.config, indicators))] as const)));
   if (strategyIds.includes(AI_STRATEGY_ID)) out.set(AI_STRATEGY_ID, await currentAiTrack());
   return out;
 }

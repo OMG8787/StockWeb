@@ -24,6 +24,8 @@ export interface AssetDef {
   group: AssetGroup;
   /** 顯示單位（指數是「點」） */
   unit: string;
+  /** 股市指數成分股的計價幣別 */
+  currency?: string;
   /** 數值本身就是百分比（殖利率）：變化用「百分點」，不用漲跌幅 */
   isRate?: boolean;
   /** 上漲／下跌時對台股「通常」的影響（一般關係，不保證每次成立）；不寫＝只當參考 */
@@ -34,25 +36,25 @@ export type Impact = "利多" | "利空" | "有利有弊";
 const follow = (why: string): AssetDef["tw"] => ({ up: ["利多", `${why}走強，通常帶動台股氣氛`], down: ["利空", `${why}走弱，通常拖累台股氣氛`] });
 
 export const ASSETS: AssetDef[] = [
-  { key: "taiex", symbol: "^TWII", name: "台灣加權", group: "equity", unit: "點" },
-  { key: "dji", symbol: "^DJI", name: "美國道瓊", group: "equity", unit: "點", tw: follow("美股") },
-  { key: "spx", symbol: "^GSPC", name: "美國 S&P 500", group: "equity", unit: "點", tw: follow("美股") },
-  { key: "ixic", symbol: "^IXIC", name: "美國那斯達克", group: "equity", unit: "點", tw: follow("美國科技股") },
-  { key: "sox", symbol: "^SOX", name: "美國費城半導體", group: "equity", unit: "點", tw: follow("半導體股（台股權值最大的族群）") },
-  { key: "hsi", symbol: "^HSI", name: "香港恒生", group: "equity", unit: "點" },
-  { key: "n225", symbol: "^N225", name: "日本日經 225", group: "equity", unit: "點" },
-  { key: "ks11", symbol: "^KS11", name: "韓國 KOSPI", group: "equity", unit: "點", tw: follow("同樣以半導體為主的韓股") },
-  { key: "sse", symbol: "000001.SS", name: "中國上證", group: "equity", unit: "點" },
-  { key: "szse", symbol: "399001.SZ", name: "中國深證成指", group: "equity", unit: "點" },
-  { key: "sensex", symbol: "^BSESN", name: "印度 Sensex", group: "equity", unit: "點" },
-  { key: "sti", symbol: "^STI", name: "新加坡海峽時報", group: "equity", unit: "點" },
-  { key: "asx", symbol: "^AXJO", name: "澳洲 ASX 200", group: "equity", unit: "點" },
-  { key: "ftse", symbol: "^FTSE", name: "英國 FTSE 100", group: "equity", unit: "點" },
-  { key: "dax", symbol: "^GDAXI", name: "德國 DAX", group: "equity", unit: "點" },
-  { key: "cac", symbol: "^FCHI", name: "法國 CAC 40", group: "equity", unit: "點" },
-  { key: "stoxx", symbol: "^STOXX50E", name: "歐洲 STOXX 50", group: "equity", unit: "點" },
-  { key: "tsx", symbol: "^GSPTSE", name: "加拿大 TSX", group: "equity", unit: "點" },
-  { key: "bvsp", symbol: "^BVSP", name: "巴西 Bovespa", group: "equity", unit: "點" },
+  { key: "taiex", symbol: "^TWII", name: "台灣加權", group: "equity", unit: "點", currency: "新台幣" },
+  { key: "dji", symbol: "^DJI", name: "美國道瓊", group: "equity", unit: "點", currency: "美元", tw: follow("美股") },
+  { key: "spx", symbol: "^GSPC", name: "美國 S&P 500", group: "equity", unit: "點", currency: "美元", tw: follow("美股") },
+  { key: "ixic", symbol: "^IXIC", name: "美國那斯達克", group: "equity", unit: "點", currency: "美元", tw: follow("美國科技股") },
+  { key: "sox", symbol: "^SOX", name: "美國費城半導體", group: "equity", unit: "點", currency: "美元", tw: follow("半導體股（台股權值最大的族群）") },
+  { key: "hsi", symbol: "^HSI", name: "香港恒生", group: "equity", unit: "點", currency: "港幣" },
+  { key: "n225", symbol: "^N225", name: "日本日經 225", group: "equity", unit: "點", currency: "日圓" },
+  { key: "ks11", symbol: "^KS11", name: "韓國 KOSPI", group: "equity", unit: "點", currency: "韓元", tw: follow("同樣以半導體為主的韓股") },
+  { key: "sse", symbol: "000001.SS", name: "中國上證", group: "equity", unit: "點", currency: "人民幣" },
+  { key: "szse", symbol: "399001.SZ", name: "中國深證成指", group: "equity", unit: "點", currency: "人民幣" },
+  { key: "sensex", symbol: "^BSESN", name: "印度 Sensex", group: "equity", unit: "點", currency: "印度盧比" },
+  { key: "sti", symbol: "^STI", name: "新加坡海峽時報", group: "equity", unit: "點", currency: "新加坡幣" },
+  { key: "asx", symbol: "^AXJO", name: "澳洲 ASX 200", group: "equity", unit: "點", currency: "澳幣" },
+  { key: "ftse", symbol: "^FTSE", name: "英國 FTSE 100", group: "equity", unit: "點", currency: "英鎊" },
+  { key: "dax", symbol: "^GDAXI", name: "德國 DAX", group: "equity", unit: "點", currency: "歐元" },
+  { key: "cac", symbol: "^FCHI", name: "法國 CAC 40", group: "equity", unit: "點", currency: "歐元" },
+  { key: "stoxx", symbol: "^STOXX50E", name: "歐洲 STOXX 50", group: "equity", unit: "點", currency: "歐元" },
+  { key: "tsx", symbol: "^GSPTSE", name: "加拿大 TSX", group: "equity", unit: "點", currency: "加幣" },
+  { key: "bvsp", symbol: "^BVSP", name: "巴西 Bovespa", group: "equity", unit: "點", currency: "巴西里拉" },
 
   { key: "btc", symbol: "BTC-USD", name: "比特幣", group: "crypto", unit: "美元", tw: { up: ["利多", "市場願意冒險，對成長股氣氛偏正面"], down: ["利空", "市場避開風險，對成長股氣氛偏負面"] } },
   { key: "eth", symbol: "ETH-USD", name: "以太坊", group: "crypto", unit: "美元" },

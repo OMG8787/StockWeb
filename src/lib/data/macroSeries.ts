@@ -38,7 +38,7 @@ export const MACRO_SERIES: MacroSeriesDef[] = [
   { key: "us10y", seriesId: "DGS10", label: "美國10年期公債殖利率", shortLabel: "美10年債殖利率", unit: "percent", frequency: "daily" },
   { key: "us2y", seriesId: "DGS2", label: "美國2年期公債殖利率", shortLabel: "美2年債殖利率", unit: "percent", frequency: "daily" },
   { key: "spread10y2y", seriesId: "T10Y2Y", label: "美債10年減2年利差（負值＝殖利率倒掛）", shortLabel: "10年-2年利差", unit: "percent", frequency: "daily" },
-  { key: "cpiYoy", seriesId: "CPIAUCSL", label: "美國CPI年增率（消費者物價較去年同月漲幅，即通膨率）", shortLabel: "CPI年增率", unit: "percent", frequency: "monthly", transform: "yoy" },
+  { key: "cpiYoy", seriesId: "CPIAUCNS", label: "美國CPI年增率（消費者物價較去年同月漲幅，即通膨率）", shortLabel: "CPI年增率", unit: "percent", frequency: "monthly", transform: "yoy" },
   { key: "unemployment", seriesId: "UNRATE", label: "美國失業率", shortLabel: "失業率", unit: "percent", frequency: "monthly" },
   { key: "dollarBroad", seriesId: "DTWEXBGS", label: "美元廣義指數（聯準會編製，2006年1月=100；不是常見的DXY美元指數，數值不能直接比較）", shortLabel: "美元廣義指數", unit: "index", frequency: "daily" },
   { key: "vix", seriesId: "VIXCLS", label: "VIX波動率指數（美股恐慌指數）", shortLabel: "VIX恐慌指數", unit: "index", frequency: "daily" },

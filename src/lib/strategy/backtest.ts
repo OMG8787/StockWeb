@@ -191,7 +191,7 @@ function buildSegments(
   return [mk("樣本內", 0, cut), mk("樣本外", cut, curveEq.length)];
 }
 
-export function runBacktest(input: {
+export interface BacktestInput {
   cfg: StrategyConfig;
   indicators: UserIndicator[];
   series: BacktestSeries[];
@@ -200,7 +200,30 @@ export function runBacktest(input: {
   initialCash: number;
   /** 樣本內／樣本外切點（YYYY-MM-DD）：此日（含）以後算樣本外。不給就不分段 */
   splitDay?: string;
-}): BacktestResult {
+}
+
+export function runBacktest(input: BacktestInput): BacktestResult {
+  const it = backtestSteps(input);
+  for (;;) {
+    const s = it.next();
+    if (s.done) return s.value;
+  }
+}
+
+/** 每幾個交易日讓出一次執行權 */
+const YIELD_EVERY_DAYS = 10;
+
+/** 結果跟 runBacktest 完全相同；算的過程會讓出執行權，不會卡住同一台主機上的其他請求（背景自動回測用，一次要算十幾秒） */
+export async function runBacktestInBackground(input: BacktestInput): Promise<BacktestResult> {
+  const it = backtestSteps(input);
+  for (let i = 1; ; i++) {
+    const s = it.next();
+    if (s.done) return s.value;
+    if (i % YIELD_EVERY_DAYS === 0) await new Promise<void>((r) => setImmediate(r));
+  }
+}
+
+function* backtestSteps(input: BacktestInput): Generator<void, BacktestResult> {
   const { cfg, indicators, initialCash } = input;
   // 至少要有開始日之前 30 根（指標暖機）與開始日之後 2 根，才拿來回測
   const usable = input.series.filter((s) => s.candles.filter((c) => c.time < input.startDay).length >= 30 && s.candles.filter((c) => c.time >= input.startDay).length >= 2);
@@ -276,6 +299,7 @@ export function runBacktest(input: {
     });
     const equity = state.cash + state.positions.reduce((a, p) => a + p.shares * (lastClose.get(`${p.market}:${p.symbol}`) ?? p.avgCost), 0);
     curveEq.push({ day, equity });
+    yield;
   }
 
   const sells = trades.filter((t) => t.side === "sell");

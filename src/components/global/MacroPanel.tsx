@@ -7,6 +7,13 @@ import { LoadState, Panel, useJson } from "./shared";
 const fmt = (v: number, unit: string) => `${v.toLocaleString("zh-TW", { minimumFractionDigits: unit === "萬人" ? 1 : unit === "%" ? 2 : 1, maximumFractionDigits: 3 })}${unit === "萬人" ? " 萬人" : unit}`;
 const period = (d: string, freq: string) => (freq === "每月" ? `${d.slice(0, 7).replace("-", "/")} 月` : d);
 
+/** 前值跟最新一期不相鄰（中間那個月算不出來）時寫明是哪個月，才不會被看成一個月的變化 */
+function gapLabel(i: MacroItem): string {
+  if (i.frequency !== "每月" || !i.prevDate) return "";
+  const n = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
+  return n(i.date) - n(i.prevDate) > 1 ? `（${period(i.prevDate, i.frequency)}）` : "";
+}
+
 function Spark({ item }: { item: MacroItem }) {
   const v = item.history.map((p) => p.value);
   if (v.length < 3) return null;
@@ -37,7 +44,7 @@ export default function MacroPanel() {
                   <dt className="text-[13px] text-(--text-secondary)">{i.name}</dt>
                   <dd className="mt-1 text-xl font-bold">{fmt(i.value, i.unit)}</dd>
                   <dd className="text-xs text-(--text-muted)">
-                    {i.prev == null ? "沒有前值" : `前值 ${fmt(i.prev, i.unit)}`}・{i.group === "rate" && i.frequency !== "每月" ? `資料到 ${i.date}` : period(i.date, i.frequency)}
+                    {i.prev == null ? "沒有前值" : `前值${gapLabel(i)} ${fmt(i.prev, i.unit)}`}・{i.group === "rate" && i.frequency !== "每月" ? `資料到 ${i.date}` : period(i.date, i.frequency)}
                   </dd>
                   <dd className="mt-1"><Spark item={i} /></dd>
                   {i.meaning && <dd className="mt-1 text-[13px]">{i.meaning}</dd>}

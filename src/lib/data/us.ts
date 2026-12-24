@@ -1,4 +1,5 @@
 import { cached, chunk, fetchWithTimeout } from "./cache";
+import { fillTaiexGaps, TAIEX_SYMBOL } from "./taiexOfficial";
 import { sanitizeCandles } from "./candleSanity";
 import type { Candle, ChartRange, Earnings, Fundamentals, Quote } from "./types";
 import { findInUniverse } from "./universe";
@@ -332,6 +333,10 @@ interface YahooQuoteResult {
   currency?: string;
   longName?: string;
   shortName?: string;
+  /** 期貨連續近月目前對應的合約，例如 NG=F → NGG27.NYM */
+  underlyingSymbol?: string;
+  /** REGULAR＝開盤中 */
+  marketState?: string;
 }
 
 interface YahooQuoteResponse {
@@ -348,9 +353,9 @@ interface YahooQuoteResponse {
  */
 const QUOTE_BATCH_CHUNK_SIZE = 50;
 
-export async function fetchUsQuotesBatch(symbols: string[]): Promise<Map<string, Quote>> {
-  const map = new Map<string, Quote>();
-  if (symbols.length === 0) return map;
+/** 批次報價的原始欄位（期貨的實際合約、開收盤狀態等，Quote 沒有的） */
+export async function fetchYahooQuoteRows(symbols: string[]): Promise<YahooQuoteResult[]> {
+  if (symbols.length === 0) return [];
 
   const auth = await getYahooAuth();
   const chunks = chunk(symbols, QUOTE_BATCH_CHUNK_SIZE);
@@ -375,7 +380,12 @@ export async function fetchUsQuotesBatch(symbols: string[]): Promise<Map<string,
       }
     })
   );
-  for (const r of results.flat()) {
+  return results.flat();
+}
+
+export async function fetchUsQuotesBatch(symbols: string[]): Promise<Map<string, Quote>> {
+  const map = new Map<string, Quote>();
+  for (const r of await fetchYahooQuoteRows(symbols)) {
     const prevClose = r.regularMarketPreviousClose ?? r.regularMarketPrice;
     const change = r.regularMarketPrice - prevClose;
     const known = findInUniverse(r.symbol, "US");
@@ -532,8 +542,9 @@ export async function fetchUsCandles(symbol: string, range: ChartRange): Promise
   }
   // Yahoo 用 null 補空的欄位上面已跳過；這裡再用共用的 sanitizeCandles 擋掉
   // NaN/0 等其他不合法值，跟 TWSE/TPEx 同一套標準（見 candleSanity.ts）。
-  const valid = sanitizeCandles(candles);
-  if (valid.length === 0) throw new Error(`No Yahoo candles for ${symbol}`);
+  const clean = sanitizeCandles(candles);
+  if (clean.length === 0) throw new Error(`No Yahoo candles for ${symbol}`);
+  const valid = symbol === TAIEX_SYMBOL ? await fillTaiexGaps(clean) : clean;
   const days = RANGE_DAYS[range];
   return days != null ? valid.slice(-days) : valid;
 }

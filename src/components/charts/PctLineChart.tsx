@@ -61,7 +61,7 @@ export default function PctLineChart({
     [xLabels[i], ...series.map((s) => `${s.key}：${s.values[i] == null ? "—" : fmtPct(s.values[i]!, s.unit)}`), hint ? hint(i) : ""].filter(Boolean).join("\n");
   return (
     <div ref={box}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel} onPointerLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel} onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--gridline)" />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candle } from "@/lib/data/types";
-import { runBacktest, unsupportedIndicators } from "@/lib/strategy/backtest";
+import { runBacktest, runBacktestInBackground, unsupportedIndicators } from "@/lib/strategy/backtest";
 import { DEFAULT_STRATEGY_CONFIG, type StrategyConfig, type UserIndicator } from "@/lib/strategy/engine";
 
 /** 從 2025-01-01 起每天一根（不管週末，回測只看日K順序） */
@@ -25,6 +25,12 @@ const cfg: StrategyConfig = {
 };
 
 describe("策略回測", () => {
+  it("背景版跟一般版結果逐值相同", async () => {
+    const closes = Array.from({ length: 120 }, (_, i) => 100 + Math.sin(i / 6) * 12 + i * 0.2);
+    const series = [{ symbol: "2330", market: "TW" as const, name: "測試", candles: candles(closes) }];
+    const input = { cfg, indicators: [upIfAbove5, belowMa], series, bench: series[0].candles, startDay: series[0].candles[40].time, initialCash: 1_000_000, splitDay: series[0].candles[90].time };
+    expect(await runBacktestInBackground(input)).toEqual(runBacktest(input));
+  });
   it("訊號隔日開盤成交、淨值依收盤計算、不偷看未來", () => {
     // 前 40 天盤整 100，之後連續上漲；開盤價＝前一天收盤＋0.5
     const closes = [...Array.from({ length: 40 }, () => 100), ...Array.from({ length: 20 }, (_, i) => 101 + i)];

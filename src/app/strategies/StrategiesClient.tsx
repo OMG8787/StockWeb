@@ -3,9 +3,10 @@
 import TemplateGallery from "@/components/strategy/TemplateGallery";
 import AiStrategyPanel from "@/components/strategy/AiStrategyPanel";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LabTabs from "@/components/strategy/LabTabs";
 import { api, runBusy, useList, type Indicator, type Strategy, type StrategyConfig } from "@/components/strategy/api";
+import StrategyHistory from "@/components/strategy/StrategyHistory";
 import SourcePicker from "@/components/strategy/SourcePicker";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
 
@@ -145,6 +146,19 @@ export default function StrategiesClient() {
       setBusy(false);
     }
   }
+
+  // 有策略正在自動跑歷年回測時，每 20 秒更新一次結果（最多 15 次，切到別的分頁就停）
+  const pending = !!st.items?.some((s) => s.history?.status === "untested");
+  const { reload } = st;
+  useEffect(() => {
+    if (!pending) return;
+    let left = 15;
+    const t = setInterval(() => {
+      if (left-- <= 0) return clearInterval(t);
+      if (!document.hidden) void reload();
+    }, 20_000);
+    return () => clearInterval(t);
+  }, [pending, reload]);
 
   const c = draft?.config;
 
@@ -313,7 +327,7 @@ export default function StrategiesClient() {
         {st.items?.length === 0 && <p className="text-sm text-(--text-muted)">還沒有策略。</p>}
         <div className="grid gap-2">
           {st.items?.map((s) => (
-            <div key={s.id} className={`${cardCls} !p-4 text-sm`}>
+            <div key={s.id} className={`${cardCls} min-w-0 !p-4 text-sm`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-medium">{s.name}</div>
@@ -329,6 +343,7 @@ export default function StrategiesClient() {
                   </button>
                 </div>
               </div>
+              {s.history && <StrategyHistory history={s.history} />}
               {rowMsg[s.id] && (
                 <p className="mt-2 rounded-md border border-(--price-up) px-3 py-2 text-xs text-(--price-up)" role="alert">
                   ⚠️ 不能刪除：{rowMsg[s.id]}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseFredCsv } from "@/lib/data/fred";
 import { parseBls, parseTreasury } from "@/lib/data/officialMacro";
 import { ASSETS } from "@/lib/global/assets";
-import { alignSeries, changeOf, computeChanges, correlation, direction, indexPrevClose, twImpact } from "@/lib/global/calc";
+import { alignSeries, changeOf, computeChanges, correlation, direction, indexPrevClose, twImpact, withLatest } from "@/lib/global/calc";
 import { buildCalendar, CENTRAL_BANKS, RELEASES, toTaipei } from "@/lib/global/calendar";
 import { buildFundFlow, gaugeImpact } from "@/lib/global/fundFlow";
 import { buildLinkage } from "@/lib/global/linkage";
@@ -165,11 +165,24 @@ describe("免金鑰官方總經來源", () => {
     const d = (period: string, value: string) => ({ year: "2026", period, value });
     const t = parseBls({ Results: { series: [{ seriesID: "LNS14000000", data: [d("M09", "4.1"), d("M10", "-"), d("M11", "4.0"), d("M13", "4.2")] }] } });
     expect(t.UNRATE).toEqual([{ date: "2026-11-01", value: 4 }, { date: "2026-09-01", value: 4.1 }]);
-    expect(t.CPIAUCSL).toEqual([]);
+    expect(t.CPIAUCNS).toEqual([]);
   });
   it("財政部：依欄名取 2 年與 10 年、算利差", () => {
     const t = parseTreasury('Date,"1 Mo","2 Yr","10 Yr"\n12/22/2026,4.3,4.85,5.02\n12/23/2026,4.35,4.86,5.03\n');
     expect(t.DGS10[0]).toEqual({ date: "2026-12-23", value: 5.03 });
     expect(t.T10Y2Y).toEqual([{ date: "2026-12-23", value: 0.17 }, { date: "2026-12-22", value: 0.17 }]);
+  });
+});
+
+describe("日 K 缺最新一天", () => {
+  // 2026-12-25 驗證抓到：Yahoo 日 K 停在 12/23、報價已是 12/24，「1 週」從 12/16 起算而不是 12/17
+  const h = { dates: ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-23"], closes: [100, 110, 108, 105] };
+  it("用最近成交日往回算", () => {
+    expect(computeChanges(h, 109).w1).toBe(9);
+    expect(computeChanges(withLatest(h, "2026-12-24", 109), 109).w1).toBe(-0.91);
+  });
+  it("同一天就更新最後一根，較舊的成交不動", () => {
+    expect(withLatest(h, "2026-12-23", 106).closes).toEqual([100, 110, 108, 106]);
+    expect(withLatest(h, "2026-12-22", 106)).toBe(h);
   });
 });

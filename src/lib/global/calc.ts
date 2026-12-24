@@ -81,6 +81,17 @@ export function indexPrevClose(h: History, tradeDay: string, quoted: number | nu
   return stale ? h.closes[last] : quoted;
 }
 
+/**
+ * 把最近成交補進日 K。Yahoo 有時整根缺最新一天（2026-12-25 驗證抓到：加權缺 12/24，「1 週」變成從 12/16 起算，
+ * 顯示 +3.18%，實際 −0.59%），各區間要以最近成交日往回算。
+ */
+export function withLatest<T extends History>(h: T, tradeDay: string, price: number): T {
+  const last = h.dates.at(-1);
+  if (!last || tradeDay < last || !(price > 0)) return h;
+  if (tradeDay === last) return { ...h, closes: [...h.closes.slice(0, -1), price] };
+  return { ...h, dates: [...h.dates, tradeDay], closes: [...h.closes, price] };
+}
+
 /** 平常一天變動多少（近 n 個交易日變化的標準差；單位同 changeOf） */
 export function typicalDailyMove(h: History, isRate?: boolean, n = 60): number | null {
   const c = h.closes.slice(-(n + 1));

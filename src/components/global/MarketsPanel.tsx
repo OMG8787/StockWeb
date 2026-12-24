@@ -80,7 +80,7 @@ export default function MarketsPanel({ groups, title, defaultKeys }: { groups: A
                   <th scope="row" className="sticky left-0 whitespace-nowrap bg-(--surface-1) py-2 pr-3 text-left font-medium">{i.name}</th>
                   <td className="whitespace-nowrap px-2 py-2 text-right">
                     {fmtPrice(i)}
-                    <span className="block text-xs text-(--text-muted)">{i.isRate ? "" : i.unit || i.currency}</span>
+                    <span className="block text-xs text-(--text-muted)">{i.isRate ? "" : i.group === "equity" ? `${i.unit}・${i.currency}` : i.unit || i.currency}</span>
                   </td>
                   {PERIODS.map((p) => (
                     <td key={p.id} className={`whitespace-nowrap px-2 py-2 text-right ${pctTextClass(valueOf(i, p.id))}`}>{fmtChange(valueOf(i, p.id)).replace(i.isRate ? "%" : "", "")}</td>

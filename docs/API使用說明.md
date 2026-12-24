@@ -390,7 +390,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（92 個） {#endpoints}
+## 8. API 一覽（93 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -557,9 +557,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因
 - 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。
 
-#### `GET /api/strategy/strategies` — 我的策略列表
+#### `GET /api/strategy/strategies` — 我的策略列表（附自動跑的 3 年歷年回測）
 
 - 權限：模擬倉與策略
+- 回傳：items[{id、name、summary、note、config、history{status（verified 已回測｜untested 未驗證，排隊或計算中｜unsupported 條件沒有逐日歷史、測不了｜inconclusive 沒有觸發買進）、beatsBoth（樣本內、樣本外都贏 0050）、text、result{ranAt、start、end、symbols、totalReturnPct、cagrPct、maxDrawdownPct、winRate、buys、sells、benchReturnPct、excessReturnPct、costPct、limitBlocked、segments[樣本內｜樣本外]、warning} 或 null}}]
+- 💡 建立或修改策略後系統自動回測：固定 20 檔大型股、3 年、最近 1 年當樣本外，扣手續費與證交稅、漲跌停鎖死不成交。改了條件會重跑，通常幾分鐘內完成，再讀一次這支就有結果。status 不是 verified 的策略一律視為未驗證，不可拿來推薦。
 
 #### `POST /api/strategy/strategies` — 建立／修改策略（給 id＝修改）
 
@@ -726,6 +728,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/quote/2330
   ```
+
+#### `GET /api/explain/{symbol}` — 為什麼這樣判斷：一檔股票目前結論的完整依據
+
+- 權限：行情瀏覽
+- 網址參數：market=TW|US（可省略，自動判斷）
+- 範例：
+
+  ```json
+  /api/explain/2330
+  ```
+- 回傳：conclusion（還沒持有的結論）、holding（已持有的結論）、reason、rule、supportCount、againstCount、facets[{name、verdict（支持|中性|不支持|無資料）、detail（觸發條件原文）、source、asOf}]、against[]（反方理由）、marketPause（大盤跌破 60 日線、暫停新推薦時的說明，沒有是 null）、levels{zone、pullbackAdd、exit、noChase}、exitRule、changeWhen（改判條件）、history[{days、n、upRate、avgExcess、enough、text}]（同一種結論過去的表現）、similar（相近條件的過去案例）、note、computedAt
+- 💡 跟今日建議、AI 問答用同一個評等。只有正在持有的模擬部位想看「買進當下」的依據時，改讀 GET /api/sim-portfolio 的 holdings[].basis。enough＝false 代表樣本太少，不能當依據。
 
 #### `GET /api/quotes` — 批次報價
 
@@ -1043,7 +1057,15 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`ba69305b76c3`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`a84c11b912c7`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-25
+
+- 新增 GET /api/explain/{symbol}：為什麼這樣判斷——各面向的觸發條件原文、資料來源與日期、反方理由、同一種結論過去的表現、出場與改判條件、大盤暫停說明。網頁在個股頁「為什麼這樣判斷」。
+- GET /api/strategy/strategies 每個策略新增 history：建立或修改後自動跑 3 年歷年回測（固定 20 檔大型股、最近 1 年樣本外、含交易成本與漲跌停鎖死），附總報酬、年化、最大回撤、勝率、對 0050 的差距；status 不是 verified 就是未驗證。
+- POST /api/strategy/alerts/check 的 lines[].track：自訂策略改用歷年回測的結果；未驗證的策略不再算進 verdict 的「另有幾個策略同方向」。
+- GET /api/global/markets 修正：Yahoo 日 K 缺最新一天時，1 週～1 年的變化改從最近成交日往回算；期貨的 1 週、1 個月改用同一張合約，不再把換月價差算成漲跌；股市指數附成分股計價幣別。
+- GET /api/global/macro 的 CPI 年增率改用未經季節調整的指數（跟官方公布的一致），新增 prevDate（前值是哪一期）。
 
 ### 2026-12-25
 

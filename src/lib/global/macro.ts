@@ -28,6 +28,8 @@ export interface MacroItem {
   /** 資料所屬期間（月資料是該月 1 日） */
   date: string;
   prev: number | null;
+  /** 前值所屬期間；中間缺月時跟最新一期不相鄰 */
+  prevDate?: string | null;
   change: number | null;
   /** 這次變化的一般解讀；持平是空字串 */
   meaning: string;
@@ -73,7 +75,7 @@ export function toItem(d: Pick<GlobalMacroDef, "key" | "name" | "group" | "frequ
   const quiet = !change || ((d.group === "inflation" || d.group === "bond") && Math.abs(change) < 0.05);
   return {
     key: d.key, name: d.name, group: d.group, groupName: MACRO_GROUPS[d.group], unit: d.unit, frequency: d.frequency, source,
-    value: last.value, date: last.date, prev: prev?.value ?? null, change,
+    value: last.value, date: last.date, prev: prev?.value ?? null, prevDate: prev?.date ?? null, change,
     meaning: quiet ? "" : last.value < 0 && d.negativeMeans ? d.negativeMeans : change > 0 ? d.upMeans : d.downMeans,
     history: series.slice(-POINTS[d.frequency]),
   };
@@ -170,5 +172,5 @@ async function load(): Promise<GlobalMacroResult> {
 }
 
 export function getGlobalMacro(): Promise<GlobalMacroResult> {
-  return cachedWithDegradedPredicate("global:macro:v5", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
+  return cachedWithDegradedPredicate("global:macro:v6", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
 }

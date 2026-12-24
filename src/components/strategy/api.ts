@@ -1,5 +1,6 @@
 "use client";
 
+import type { HistoryView } from "@/lib/strategy/historyTest";
 import type { SimCheck } from "@/lib/strategy/simSlots";
 import { useCallback, useEffect, useState } from "react";
 
@@ -58,6 +59,8 @@ export interface Strategy {
   config: StrategyConfig;
   summary: string;
   note: string;
+  /** 系統自動跑的歷年回測 */
+  history?: HistoryView;
 }
 
 export interface SimPosition {
