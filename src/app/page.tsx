@@ -10,7 +10,7 @@ import SimPortfolioCard from "@/components/simPortfolio/SimPortfolioCard";
 import LiveIndices from "@/components/LiveIndices";
 import LiveMoversBoard from "@/components/LiveMoversBoard";
 import TaifexFuturesCard from "@/components/TaifexFuturesCard";
-import { getIndices, getTaifexNightFutures, isMacroConfigured, searchStocks } from "@/lib/data";
+import { getIndices, getTaifexDayFutures, getTaifexNightFutures, isMacroConfigured, searchStocks } from "@/lib/data";
 
 export const revalidate = 0;
 
@@ -19,7 +19,11 @@ export const revalidate = 0;
 // （全市場報價表冷快取時）拖住整頁，連不需要資料的標題區、快報、關注清單都出不來。
 // 改成大盤指數、焦點排行各自用 Suspense 串流：首屏先出，兩塊資料各自到齊就各自補上。
 async function HomeIndices() {
-  const [indices, taifexFutures] = await Promise.all([getIndices(), getTaifexNightFutures()]);
+  const [indices, taifexNight, taifexDay] = await Promise.all([
+    getIndices(),
+    getTaifexNightFutures(),
+    getTaifexDayFutures().catch(() => null),
+  ]);
   const twIndices = indices.filter((i) => i.market === "TW");
   const usIndices = indices.filter((i) => i.market === "US");
   return (
@@ -27,7 +31,7 @@ async function HomeIndices() {
       tw={
         <div className="space-y-3">
           <LiveIndices market="TW" initialIndices={twIndices} />
-          <TaifexFuturesCard initialQuote={taifexFutures} />
+          <TaifexFuturesCard initialNight={taifexNight} initialDay={taifexDay} />
         </div>
       }
       us={<LiveIndices market="US" initialIndices={usIndices} />}

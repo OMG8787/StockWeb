@@ -4,7 +4,7 @@ import type { IndexQuote, Market, TaifexFuturesQuote } from "./types";
 import { fetchTwseQuote } from "./twse";
 import { reconcileTaiexQuote } from "./twOffHoursQuote";
 import { fetchUsQuote } from "./us";
-import { fetchTaifexNightFutures } from "./taifex";
+import { fetchTaifexFutures, type TaifexSession } from "./taifex";
 import { QUOTE_TTL_MS, quoteTtlMs } from "./quote";
 import { LIVE_SWR_MS, liveRevalidateWaitMs, liveSwrOptions } from "./swrPolicy";
 
@@ -165,9 +165,13 @@ export async function getIndices(): Promise<IndexQuote[]> {
  *  沒有好，且下一次夜盤一開盤，這個快照就會被真正即時的資料蓋過去，不會有
  *  「用太舊的快照騙過使用者」的風險。 */
 const TAIFEX_LAST_KNOWN_TTL_MS = 24 * 60 * 60_000;
-const TAIFEX_LAST_KNOWN_KEY = "taifex:tx-night:last-known";
-/** 這個 instance 上次寫進 TAIFEX_LAST_KNOWN_KEY 的快照 asOf（避免同一份快照重複寫）。 */
-let lastWrittenTaifexAsOf: string | undefined;
+/** 即時快取與「最後一次成功快照」的 key（夜盤沿用原本的 key，部署後不用重抓）。 */
+const TAIFEX_KEYS: Record<TaifexSession, { live: string; lastKnown: string }> = {
+  night: { live: "taifex:tx-night", lastKnown: "taifex:tx-night:last-known" },
+  day: { live: "taifex:tx-day", lastKnown: "taifex:tx-day:last-known" },
+};
+/** 這個 instance 上次寫進 last-known 的快照 asOf（避免同一份快照重複寫）。 */
+const lastWrittenTaifexAsOf: Partial<Record<TaifexSession, string>> = {};
 
 /**
  * 台指期（TX，大台指）夜盤近月合約報價——見 lib/data/taifex.ts 開頭的完整資料源
@@ -198,18 +202,28 @@ let lastWrittenTaifexAsOf: string | undefined;
  * 成功抓到過一次（例如網站剛部署的第一刻）才會落到最後的 null。
  */
 export async function getTaifexNightFutures(): Promise<TaifexFuturesQuote | null> {
+  return getTaifexFutures("night");
+}
+
+/** 台指期日盤（08:45~13:45）近月報價；非日盤時段回最後一次日盤收盤（status 強制 closed），規則同夜盤。 */
+export async function getTaifexDayFutures(): Promise<TaifexFuturesQuote | null> {
+  return getTaifexFutures("day");
+}
+
+async function getTaifexFutures(session: TaifexSession): Promise<TaifexFuturesQuote | null> {
+  const keys = TAIFEX_KEYS[session];
   const live = await cachedWithDegradedNullTtl<TaifexFuturesQuote>(
-    "taifex:tx-night",
+    keys.live,
     QUOTE_TTL_MS,
     INDEX_DEGRADED_TTL_MS,
     async () => {
       for (let attempt = 0; ; attempt++) {
         try {
-          return await fetchTaifexNightFutures();
+          return await fetchTaifexFutures(session);
         } catch (err) {
           if (attempt >= INDEX_FETCH_RETRIES) {
             console.warn(
-              `[taifex-night] 連續 ${attempt + 1} 次抓取失敗，改讀最後一次成功快照：`,
+              `[taifex-${session}] 連續 ${attempt + 1} 次抓取失敗，改讀最後一次成功快照：`,
               err instanceof Error ? err.message : err
             );
             return null;
@@ -229,14 +243,14 @@ export async function getTaifexNightFutures(): Promise<TaifexFuturesQuote | null
     // 2026-10-04：同一份快照（同一個 asOf）只寫一次。原本每次呼叫都寫——首頁每次
     // 渲染＋夜盤時段每位訪客每 30 秒輪詢都多一個 Upstash SET 指令（免費額度每月 50 萬），
     // 但快照內容只有在 live 快取更新時才會變。
-    if (live.asOf !== lastWrittenTaifexAsOf) {
-      lastWrittenTaifexAsOf = live.asOf;
-      void writeCached(TAIFEX_LAST_KNOWN_KEY, live, TAIFEX_LAST_KNOWN_TTL_MS).catch(() => undefined);
+    if (live.asOf !== lastWrittenTaifexAsOf[session]) {
+      lastWrittenTaifexAsOf[session] = live.asOf;
+      void writeCached(keys.lastKnown, live, TAIFEX_LAST_KNOWN_TTL_MS).catch(() => undefined);
     }
     return live;
   }
 
-  const lastKnown = await peekCached<TaifexFuturesQuote>(TAIFEX_LAST_KNOWN_KEY);
+  const lastKnown = await peekCached<TaifexFuturesQuote>(keys.lastKnown);
   if (!lastKnown) return null;
-  return { ...lastKnown, status: "closed" };
+  return { ...lastKnown, session, status: "closed" };
 }

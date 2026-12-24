@@ -49,13 +49,12 @@ const NIGHT_SESSION_START_HOUR = 15;
 // 固定查夜盤（盤後交易時段）。日盤的台股大盤已經有加權指數（twse.ts 的 t00）涵蓋，
 // 這個函式的用途明確是「現貨收盤後到隔天開盤前」這段資訊真空期的市場情緒指標，
 // 不需要另外查日盤這組。
-const NIGHT_SESSION_BODY = JSON.stringify({
-  MarketType: "1",
-  SymbolType: "F",
-  KindID: "1",
-  CID: "",
-  ExpireMonth: "",
-});
+/** 交易所 getQuoteList 的 MarketType：0＝一般交易時段（日盤 08:45~13:45）、1＝盤後交易時段（夜盤）。
+ *  2026-12-24 實測：同一時間日盤回 TXFA7-F（交易中、參考價＝前一日結算價），夜盤回 TXFA7-M（TC 已收盤）。 */
+export type TaifexSession = "day" | "night";
+const SESSION_MARKET_TYPE: Record<TaifexSession, string> = { day: "0", night: "1" };
+const sessionBody = (session: TaifexSession) =>
+  JSON.stringify({ MarketType: SESSION_MARKET_TYPE[session], SymbolType: "F", KindID: "1", CID: "", ExpireMonth: "" });
 
 interface RawQuoteRow {
   SymbolID: string;
@@ -104,14 +103,14 @@ function toNumber(raw: string | undefined): number | null {
  * 日曆日期要補 +1 天。這個函式只服務固定查夜盤的 fetchTaifexNightFutures，
  * 不適用於日盤（日盤 08:45~13:45 不跨日，也沒有這個問題）。
  */
-function buildAsOf(dateStr: string, timeStr: string, hasTime: boolean): string {
+function buildAsOf(dateStr: string, timeStr: string, hasTime: boolean, crossesMidnight = true): string {
   if (dateStr.length !== 8) return "";
   let year = Number(dateStr.slice(0, 4));
   let month = Number(dateStr.slice(4, 6));
   let day = Number(dateStr.slice(6, 8));
   if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return "";
 
-  if (hasTime && Number(timeStr.slice(0, 2)) < NIGHT_SESSION_START_HOUR) {
+  if (crossesMidnight && hasTime && Number(timeStr.slice(0, 2)) < NIGHT_SESSION_START_HOUR) {
     // 用 UTC 日期運算純粹是為了借它處理跨月/跨年/閏年的進位，跟時區無關
     // （這裡的 Y/M/D 自始至終都是台北的日曆日期）。
     const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
@@ -131,13 +130,18 @@ function buildAsOf(dateStr: string, timeStr: string, hasTime: boolean): string {
  * 或其他數字頂替，比照全站「抓不到就顯示資料暫缺」的原則。
  */
 export async function fetchTaifexNightFutures(): Promise<TaifexFuturesQuote | null> {
+  return fetchTaifexFutures("night");
+}
+
+/** 近月台指期報價，session 指定日盤或夜盤（規則同上：沒有成交價一律回 null）。 */
+export async function fetchTaifexFutures(session: TaifexSession): Promise<TaifexFuturesQuote | null> {
   const res = await fetch(QUOTE_LIST_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json;charset=UTF-8",
       Referer: "https://mis.taifex.com.tw/futures/",
     },
-    body: NIGHT_SESSION_BODY,
+    body: sessionBody(session),
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`TAIFEX getQuoteList HTTP ${res.status}`);
@@ -174,7 +178,8 @@ export async function fetchTaifexNightFutures(): Promise<TaifexFuturesQuote | nu
   const dateStr = nearMonth.CDate ?? "";
   const timeStr = (nearMonth.CTime ?? "").padStart(6, "0");
   const hasTime = timeStr !== "000000" && Boolean(nearMonth.CTime);
-  const asOf = buildAsOf(dateStr, timeStr, hasTime);
+  // 日盤 08:45~13:45 不跨日，CDate 就是當天，不做跨午夜補日
+  const asOf = buildAsOf(dateStr, timeStr, hasTime, session === "night");
 
   return {
     contractLabel,
@@ -184,6 +189,7 @@ export async function fetchTaifexNightFutures(): Promise<TaifexFuturesQuote | nu
     volume,
     status: classifyStatus(nearMonth.Status ?? ""),
     asOf,
+    session,
   };
 }
 

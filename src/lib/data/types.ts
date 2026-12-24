@@ -192,6 +192,8 @@ export interface TaifexFuturesQuote {
    *  不是本站抓取當下的系統時間——確保使用者能自行判斷資料新鮮度，不會被誤導成
    *  「這一定是即時的」。 */
   asOf: string;
+  /** day＝日盤（一般交易時段）、night＝夜盤（盤後交易時段）。舊快照沒有這個欄位＝夜盤。 */
+  session?: "day" | "night";
 }
 
 export interface Fundamentals {
