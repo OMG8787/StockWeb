@@ -385,7 +385,7 @@ async function buildDataCards(): Promise<NewsItem[]> {
     for (const s of twMomentum.slice(0, DATA_CARD_COUNT_PER_MARKET)) {
       cards.push({
         title: `${s.name}(${s.symbol}) 現價 ${s.price}（${s.changePercent >= 0 ? "+" : ""}${s.changePercent}%）：${s.signals.map((sig) => sig.label).join("、")}`,
-        source: "StockRadar 技術訊號（真實數據，非新聞）",
+        source: "AI投資雷達 技術訊號（真實數據，非新聞）",
         pubDate: now,
         link: `/stock/${s.symbol}?market=TW`,
       });
@@ -393,7 +393,7 @@ async function buildDataCards(): Promise<NewsItem[]> {
     for (const s of usMomentum.slice(0, DATA_CARD_COUNT_PER_MARKET)) {
       cards.push({
         title: `${s.name}(${s.symbol}) ${s.price}（${s.changePercent >= 0 ? "+" : ""}${s.changePercent}%）: ${s.signals.map((sig) => sig.label).join(", ")}`,
-        source: "StockRadar 技術訊號（真實數據，非新聞）",
+        source: "AI投資雷達 技術訊號（真實數據，非新聞）",
         pubDate: now,
         link: `/stock/${s.symbol}?market=US`,
       });

@@ -128,7 +128,7 @@ describe("gas/Archive.gs 紀錄庫", () => {
     expect(st.percent).toBeGreaterThan(0);
     expect(st.lastBackup).toBeNull();
     const b = env.call({ op: "backup" }).data;
-    expect(b.url).toContain("https://drive/股情雷達紀錄庫備份_");
+    expect(b.url).toContain("https://drive/AI投資雷達紀錄庫備份_");
     expect(env.call({ op: "status" }).data.lastBackup.name).toBe(b.name);
     env.g.dailyBackup();
     expect(env.copies()).toBe(1);

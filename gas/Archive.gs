@@ -1,5 +1,5 @@
 // ============================================================
-// 股情雷達「紀錄庫」（Google Apps Script，綁在一份「新的」Google 試算表上）
+// AI投資雷達「紀錄庫」（Google Apps Script，綁在一份「新的」Google 試算表上）
 //
 // 用途（2026-12-22 使用者：「存進歷史數據跟回饋資料…API 使用等紀錄也需要，API 沒有刪除功能所以不能刪除紀錄…
 //        資料庫要有紀錄資料庫用量、備份等能力」）：
@@ -200,7 +200,7 @@ function archiveStatus_() {
 // ============================================================
 function archiveBackup_() {
     const ss = SpreadsheetApp.getActive();
-    const name = '股情雷達紀錄庫備份_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmm');
+    const name = 'AI投資雷達紀錄庫備份_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmm');
     const copy = DriveApp.getFileById(ss.getId()).makeCopy(name);
     const info = { id: copy.getId(), url: copy.getUrl(), name, at: Date.now(), atText: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss') };
     PropertiesService.getScriptProperties().setProperty('LAST_BACKUP', JSON.stringify(info));

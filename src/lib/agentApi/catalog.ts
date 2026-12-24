@@ -243,6 +243,7 @@ export const API_CHANGELOG: ApiChange[] = [
     date: "2026-12-24",
     catalogVersion: "71607208782c",
     items: [
+      "網站改名為「AI投資雷達」（原「股情雷達」），網址與 API 不變；小工具名稱請一併改成「AI投資雷達」。",
       "GET /api/taifex-futures 新增 day（日盤 08:45~13:45）與 night（夜盤）兩個欄位，各有 status（trading／closed／halted）、asOf；原本的 quote 仍是夜盤。",
       "美股／港股／日股報價與日 K：資料源某天的日 K 整根缺漏時（例如 12/22 美股），改用當天小時線補回，漲跌幅不再拿前兩個交易日的收盤當基準；新聞 check 的 changePercent 跟著修正。",
     ],

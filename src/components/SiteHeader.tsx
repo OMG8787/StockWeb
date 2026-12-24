@@ -212,7 +212,7 @@ export default function SiteHeader() {
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-(--accent) text-white font-bold text-sm">
             SR
           </span>
-          <span className="hidden font-semibold text-lg tracking-tight sm:inline">股情雷達</span>
+          <span className="hidden font-semibold text-lg tracking-tight sm:inline">AI投資雷達</span>
         </Link>
 
         <DesktopNav items={navItems} />

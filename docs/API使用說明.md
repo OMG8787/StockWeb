@@ -133,7 +133,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 用途：讓 AI 代理（Muse、ChatGPT、Claude、n8n…）認識網站、確認登入成功
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -158,14 +158,14 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 用途：讓 Muse 實際操作模擬倉與策略，找出輸大盤的原因並回報
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
 完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
-你的角色：股情雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。
+你的角色：AI投資雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。
 
 每個交易日的流程：
 1. GET /api/agent 確認權限；GET /api/agent/issues?view=review 與 ?mine=assigned&view=open 先處理待驗證項目。
@@ -186,7 +186,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 用途：排程（例如每天 08:00、12:00、15:00、21:00）讓 Muse 查新聞並寫入
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -209,7 +209,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 用途：排程在每天 08:30、11:00、13:00、15:00、17:00、21:00、24:00、05:00（台北時間）各執行一次
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -232,7 +232,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 用途：研究資料累積一段時間後建立；之後每個交易日 15:00 那次排程順便更新
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -255,7 +255,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 用途：不急的時段（例如週末、夜間）分批執行，每次整理一段期間
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -280,7 +280,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 用途：排程每天一次（例如 08:25，在第一次市場追蹤之前）；之後改 API 不用再另外通知
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -301,14 +301,14 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 用途：讓 Muse 在自己的應用（工具／小工具）裡建立常用操作按鈕：看大盤、今日建議、查個股、模擬倉下單、回報問題
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
 回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
 完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
 
-你的任務：在你的應用的工具（小工具）功能裡，建立一個名為「股情雷達」的小工具，讓我點按鈕就能操作網站。
+你的任務：在你的應用的工具（小工具）功能裡，建立一個名為「AI投資雷達」的小工具，讓我點按鈕就能操作網站。
 
 技術要求：
 1. 每個請求都帶 Authorization: Bearer <金鑰>；有 body 的用 Content-Type: application/json。網站已允許跨網域（CORS），小工具在瀏覽器裡直接 fetch("{{網址}}/api/...") 也可以。只用 Authorization 標頭帶金鑰，不要放進網址、不要用 cookie。
@@ -336,7 +336,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 用途：第一次串接完成後，讓 Muse 把所有功能測一遍（含回報問題、模擬倉、策略、新聞寫入）
 
 ```text
-你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
 - 網站：{{網址}}
 - API 金鑰：{{金鑰}}
 呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
@@ -644,7 +644,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：行情瀏覽
 
-#### `GET /api/taifex-futures` — 台指期（含夜盤）
+#### `GET /api/taifex-futures` — 台指期近月（day＝日盤、night＝夜盤；quote＝夜盤，舊欄位）
 
 - 權限：行情瀏覽
 
@@ -782,7 +782,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`1a4c0a6d0681`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`71607208782c`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-24
+
+- 網站改名為「AI投資雷達」（原「股情雷達」），網址與 API 不變；小工具名稱請一併改成「AI投資雷達」。
+- GET /api/taifex-futures 新增 day（日盤 08:45~13:45）與 night（夜盤）兩個欄位，各有 status（trading／closed／halted）、asOf；原本的 quote 仍是夜盤。
+- 美股／港股／日股報價與日 K：資料源某天的日 K 整根缺漏時（例如 12/22 美股），改用當天小時線補回，漲跌幅不再拿前兩個交易日的收盤當基準；新聞 check 的 changePercent 跟著修正。
 
 ### 2026-12-23
 

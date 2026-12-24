@@ -3,7 +3,7 @@ import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { RESEARCH_KINDS, RESEARCH_KIND_LABEL, RESEARCH_SLOTS, listResearch, type ResearchKind } from "@/lib/agentApi/researchStore";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "研究資料｜股情雷達 StockRadar" };
+export const metadata = { title: "研究資料｜AI投資雷達" };
 
 const IMPACT_LABEL: Record<string, string> = { positive: "🟢 利多", negative: "🔴 利空", neutral: "⚪ 中性", mixed: "🟡 多空交錯" };
 

@@ -14,7 +14,7 @@ export interface AgentPrompt {
 
 const header = (u: string, k: string) =>
   [
-    `你可以透過 HTTP API 操作我的股票網站「股情雷達 StockRadar」。`,
+    `你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。`,
     `- 網站：${u}`,
     `- API 金鑰：${k}`,
     `呼叫方式：每個請求都帶標頭 Authorization: Bearer ${k}；有 body 的請求用 Content-Type: application/json。`,
@@ -52,7 +52,7 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
       [
         header(u, k),
         "",
-        "你的角色：股情雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。",
+        "你的角色：AI投資雷達的模擬倉操作員。目標是找出「照網站的推薦與策略操作，為什麼會輸大盤／輸 0050」，並把每個問題回報給開發者修正。",
         "",
         "每個交易日的流程：",
         "1. GET /api/agent 確認權限；GET /api/agent/issues?view=review 與 ?mine=assigned&view=open 先處理待驗證項目。",
@@ -171,7 +171,7 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
       [
         header(u, k),
         "",
-        "你的任務：在你的應用的工具（小工具）功能裡，建立一個名為「股情雷達」的小工具，讓我點按鈕就能操作網站。",
+        "你的任務：在你的應用的工具（小工具）功能裡，建立一個名為「AI投資雷達」的小工具，讓我點按鈕就能操作網站。",
         "",
         "技術要求：",
         `1. 每個請求都帶 Authorization: Bearer <金鑰>；有 body 的用 Content-Type: application/json。網站已允許跨網域（CORS），小工具在瀏覽器裡直接 fetch("${u}/api/...") 也可以。只用 Authorization 標頭帶金鑰，不要放進網址、不要用 cookie。`,

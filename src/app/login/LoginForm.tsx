@@ -25,7 +25,7 @@ function readLastAccount(): string {
   }
 }
 
-const TITLES: Record<Mode, string> = { login: "登入股情雷達", register: "申請帳號", forgot: "忘記密碼" };
+const TITLES: Record<Mode, string> = { login: "登入AI投資雷達", register: "申請帳號", forgot: "忘記密碼" };
 
 export default function LoginForm() {
   const searchParams = useSearchParams();

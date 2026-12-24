@@ -102,7 +102,7 @@ jobs:
             --allowedTools "Read,Glob,Grep,Edit,Write,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git pull:*),Bash(git push origin claude/relaxed-curie-c69kp0),Bash(npm run build),Bash(npm test:*),Bash(npx tsc:*),Bash(npx vitest:*),Bash(python3 scripts/check-feedback.py:*),Bash(python3 scripts/resolve-feedback.py:*),Bash(curl:*)"
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git reset --hard:*),Bash(rm:*)"
           prompt: |
-            你是 StockWeb（股票網站「股情雷達」）的自動維護者。所有說明、commit 訊息、處理說明一律用繁體中文（台灣用語）。
+            你是 StockWeb（股票網站「AI投資雷達」）的自動維護者。所有說明、commit 訊息、處理說明一律用繁體中文（台灣用語）。
 
             【任務】處理網站上「AI 代理（Muse 等）回報、狀態為待處理」的問題。待處理回報 ID：${{ needs.check.outputs.issue_ids }}
             取得內容：`python3 scripts/check-feedback.py`（或 curl 帶 `Authorization: Bearer $SERVICE_API_KEY` 呼叫 $STOCKWEB_SITE/api/agent/issues?view=open）。
