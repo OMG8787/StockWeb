@@ -248,6 +248,16 @@ describe("推薦度只來自 getStockRating（唯一評等來源）", () => {
     expect(rec.level).toBeNull();
     expect(g!.gauges.map((x) => x.key)).toEqual(["retail", "mainForce", "marginUse", "shortUse", "relStrength", "recommend"]);
   });
+  it("即時報價抓不到時用股票清單補名稱，儀表照算；清單也沒有才回 null", async () => {
+    vi.mocked(getQuote).mockResolvedValue(null);
+    vi.mocked(getChart).mockResolvedValue({ symbol: "AAPL", market: "US", range: "3m", candles: candles(Array.from({ length: 61 }, (_, i) => 100 + i)) });
+    vi.mocked(getStockRating).mockResolvedValue(null);
+    const g = await getStockGauges("AAPL", "US");
+    expect(g?.symbol).toBe("AAPL");
+    expect(g?.name).toBeTruthy();
+    expect(g!.gauges.map((x) => x.key)).toEqual(["relStrength"]);
+    expect(await getStockGauges("ZZZZQ", "US")).toBeNull();
+  });
   it("部分儀表暫缺算降級（只短快取），全部有分數才正常快取", () => {
     const gauge = (key: string, score: number | null, comps?: Array<number | null>) =>
       ({ key, score, components: comps?.map((c) => ({ label: "", score: c, text: "" })) }) as never;

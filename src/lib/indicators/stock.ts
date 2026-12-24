@@ -2,7 +2,7 @@ import { getQuote } from "@/lib/data/quote";
 import { getChart } from "@/lib/data/chart";
 import { getChipsRatios } from "@/lib/data/chipsRatios";
 import { getTwChipsHistory, type TwChipsDay } from "@/lib/data/chipsHistory";
-import { ensureTwUniverseWarm } from "@/lib/data/universe";
+import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "@/lib/data/symbols";
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import type { Candle, ChipsRatios, Market } from "@/lib/data/types";
@@ -314,8 +314,22 @@ export function recommendGauge(rating: StockRatingResult | null, summary: Learni
 // 組裝
 // ---------------------------------------------------------------------------
 
-async function loadStockGauges(symbol: string, marketHint: Market | undefined): Promise<StockGauges | null> {
-  const quote = await getQuote(symbol, marketHint);
+/**
+ * 儀表只需要報價的名稱／市場／板別。即時報價暫時抓不到時（2026-12-24 正式站實測上市報價曾整段 503），
+ * 改用官方股票清單補名稱與板別，籌碼／日K類儀表照算（推薦度由 getStockRating 自己決定，報價缺就是暫缺）；
+ * 清單也查不到才回 null。
+ */
+async function resolveIdentity(symbol: string, market: Market): Promise<{ symbol: string; name: string; market: Market; board?: string } | null> {
+  const quote = await getQuote(symbol, market).catch(() => null);
+  if (quote) return { symbol: quote.symbol, name: quote.name, market: quote.market, board: quote.board };
+  if (market === "TW") await withBudget(ensureTwUniverseWarm(), undefined, 3000);
+  const entry = findInUniverse(symbol, market);
+  if (!entry) return null;
+  return { symbol: entry.symbol, name: entry.name, market, board: entry.exchange === "Emerging" ? "emerging" : undefined };
+}
+
+async function loadStockGauges(symbol: string, market: Market): Promise<StockGauges | null> {
+  const quote = await resolveIdentity(symbol, market);
   if (!quote) return null;
   const isTw = quote.market === "TW";
   const benchSymbol = isTw ? "^TWII" : "^GSPC";
