@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { runSmartListsDue } from "@/lib/strategy/smartList";
+import { runServerAlertsDue } from "@/lib/strategy/serverAlerts";
 import { runRecLedgerDaily } from "@/lib/ai/recLedger";
 import { runIntradaySimChecks } from "@/lib/strategy/simIntraday";
 import {
@@ -176,6 +177,8 @@ export async function GET(req: NextRequest) {
       { label: "rec ledger daily", run: () => runRecLedgerDaily() },
       // 我的智能清單：每個帳號自己設定的兩個時間到了就依策略掃描全市場（smartList.ts；沒到時間立刻略過）
       { label: "smart lists", run: () => runSmartListsDue() },
+      // 伺服器警示：盤中每 5 分鐘、法人與融資資料公布後各一次檢查使用者設的規則（serverAlerts.ts；時段外立刻略過、不碰資料庫）
+      { label: "server alerts", run: () => runServerAlertsDue() },
       // 策略庫「盤中型」模擬倉：10:00／11:30／13:00 用即時價檢查並記錄（simIntraday.ts；窗口外立刻略過）
       { label: "strategy sims intraday", run: () => runIntradaySimChecks() },
       { label: "sim portfolio", run: () => runSimPortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },

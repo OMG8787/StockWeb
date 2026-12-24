@@ -1,6 +1,6 @@
-# 專案盤點（project-scan.py 產生，2026-12-24T14:09:02）
+# 專案盤點（project-scan.py 產生，2026-12-24T14:22:23）
 
-原始碼 554、測試 133、腳本 51、設定 29、文件 62、資源 7、其他 6；語言：.ts 537, .tsx 148, .mjs 2；依賴邊 2535。
+原始碼 557、測試 138、腳本 51、設定 29、文件 64、資源 7、其他 6；語言：.ts 544, .tsx 149, .mjs 2；依賴邊 2570。
 
 ## 入口與啟動方式
 - npm run dev: next dev
@@ -18,7 +18,7 @@
 - src/lib/data/twse.ts：882 行
 - src/components/WatchlistTable.tsx：882 行
 - src/lib/ai/ask.ts：873 行
-- src/lib/strategy/indicatorCatalog.ts：856 行
+- src/lib/strategy/indicatorCatalog.ts：857 行
 - src/components/StockChart.tsx：759 行
 - src/lib/auth/accounts.ts：700 行
 - src/lib/simPortfolio/rules.ts：685 行
@@ -34,7 +34,7 @@
 - 2 個檔：src/components/SoldTable.tsx, src/components/WatchlistTable.tsx
 
 ## 被引用最多的模組（改到要走 cds-blast-radius）
-- src/lib/data/types.ts：被 94 個檔引用
+- src/lib/data/types.ts：被 95 個檔引用
 - src/lib/data/index.ts：被 84 個檔引用
 - src/lib/pollingSchedule.ts：被 65 個檔引用
 - src/lib/ai/siteRating.ts：被 55 個檔引用
@@ -51,7 +51,7 @@
 - big-file：src/lib/data/twse.ts — 882 行 > 800
 - big-file：src/components/WatchlistTable.tsx — 882 行 > 800
 - big-file：src/lib/ai/ask.ts — 873 行 > 800
-- big-file：src/lib/strategy/indicatorCatalog.ts — 856 行 > 800
+- big-file：src/lib/strategy/indicatorCatalog.ts — 857 行 > 800
 - cycle：src/lib/auth/redisStore.ts, src/lib/auth/store.ts, src/lib/data/durableKv.ts, src/lib/data/kv.ts — 4 個檔互相依賴
 - cycle：src/lib/data/emerging.ts, src/lib/data/tpex.ts, src/lib/data/twse.ts, src/lib/data/universe.ts, src/lib/data/us.ts — 5 個檔互相依賴
 - cycle：src/lib/ai/ratingStability.ts, src/lib/ai/siteRating.ts — 2 個檔互相依賴

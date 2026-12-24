@@ -375,7 +375,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 9. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 10. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（73 個） {#endpoints}
+## 8. API 一覽（81 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -606,6 +606,49 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/strategy/alerts/check` — 依目前設定檢查一次所有提醒名單
 
 - 權限：模擬倉與策略
+- 回傳：items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、lines[{id、name、current（buy|sell|null＝觀察）、summary、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at
+- 💡 綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。
+
+#### `GET /api/strategy/alerts/server` — 伺服器警示：我的規則、每條最近一次檢查結果、可用的規則種類
+
+- 權限：模擬倉與策略
+- 回傳：rules[{id、symbol、name、kind、params、enabled、rearm、note、summary（規則的一句話）、checks[{symbol、status、detail（例如「現價 1,045，還沒跌破 1,000」）、value、checkedAt、firedAt、dataDate}]}]、lastEval、lastHitAt、kinds[{kind、label、timing（intraday|insti|margin）、when、params[{key、label、type、default、min、max、unit、options}]}]、limits
+- 💡 規則存在帳號裡，由伺服器檢查，不用開著網頁：盤中型 09:00～13:40 約每 5 分鐘一次；法人連買 16:00 起、融資暴增 21:30 起，等當天資料公布後檢查一次。目前沒有手機推播，觸發結果要讀 /api/strategy/alerts/server/hits。
+
+#### `POST /api/strategy/alerts/server` — 新增或修改一條伺服器警示規則
+
+- 權限：模擬倉與策略
+- body：{ id?（帶了＝修改，沒帶的欄位沿用原本的）, symbol（台股代號；停損規則可填 * 代表所有填了成本的持股）, kind, params, enabled?, rearm?（盤中型：條件解除後再成立會再通知，同一天最多 3 次）, note? }
+- 範例：
+
+  ```json
+  {"symbol":"2330","kind":"ma_cross_down","params":{"period":20}}
+  ```
+- 回傳：rule
+- 💡 kind：price_above、price_below（price 元）、change_above、change_below（pct %）、ma_cross_up、ma_cross_down（period 日）、rsi_above、rsi_below（period、value）、insti_buy_streak（who、days）、margin_surge（days 最多 5、pct）、stop_loss（低於成本 pct %）、etf_premium（pct、dir：both|premium|discount）。每個帳號最多 30 條；參數超出範圍回 400 並說明。
+
+#### `DELETE /api/strategy/alerts/server` — 刪除一條伺服器警示規則
+
+- 權限：模擬倉與策略
+- 網址參數：id=SA…
+
+#### `POST /api/strategy/alerts/server/run` — 伺服器警示：立即檢查一次我所有啟用的規則
+
+- 權限：模擬倉與策略
+- 回傳：result{at、rules、evaluated、fired、hits[]、failed[{symbol、reason}]、note}
+- 💡 用最新一筆資料判斷（休市時是上一個交易日；當天法人／融資還沒公布時用前一個交易日，hits 的 dataDate 是資料日）；同一條規則同一個資料日不會重複觸發。排程正在檢查時回 409，1 分鐘後再試。
+
+#### `GET /api/strategy/alerts/server/hits` — 伺服器警示的觸發紀錄（保留 35 天）
+
+- 權限：模擬倉與策略
+- 網址參數：from、to（YYYY-MM-DD，台北日期）、symbol、limit（預設 100、最多 500）；或 since=<ISO 時間> 只拿之後的新觸發
+- 回傳：hits[{at、atUtc、day、ruleId、symbol、name、kind、value、threshold、dataDate、message、rule、source（cron|manual）}]；帶 since 時另有 hasRules、lastHitAt、nextPollSec（建議幾秒後再問）
+
+#### `GET /api/strategy/alerts/server/runs` — 伺服器警示的檢查紀錄（查為什麼沒觸發、哪檔資料抓不到）
+
+- 權限：模擬倉與策略
+- 網址參數：from、to（YYYY-MM-DD）、limit（預設 50、最多 300）
+- 回傳：runs[{at、day、source、timing、rules、evaluated、fired、failed[{symbol、reason}]、note}]
 
 #### `GET /api/strategy/orderbook` — 即時五檔（台股，最多 20 檔）
 
@@ -643,6 +686,30 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：行情瀏覽
 - 網址參數：q、market、sectors、minPrice、maxPrice、minVolume、maxVolume、minTurnover、volumeTrends、etf、sortBy、sortDir、limit、offset、withChips
+- 回傳：items、total、offset、snapshot；quotesDegraded＝true 時代表全市場報價表這次只抓到一部分，結果不完整（items 是空的也不代表沒有符合的股票），稍後再查
+
+#### `GET /api/valuation/{symbol}` — 本益比／殖利率河流圖：現在的估值在自己近 5 年的哪個位置（台股個股）
+
+- 權限：行情瀏覽
+- 範例：
+
+  ```json
+  /api/valuation/2330
+  ```
+- 回傳：symbol、name、source（finmind|exchange）、asOf、historyDays、historyStart、conclusion（一句結論）、notes[]、per 與 yield 各為 {kind、lines[6 條 {multiple、label}，價格由低到高]、points[最多 60 個月 {date、close、base（隱含 EPS 或每股股利）、bands[6 個價格]}]、current{value、percentile、level（便宜|偏便宜|中間|偏貴|昂貴）}|null、skippedMonths（虧損或沒配息而不畫的月份）}
+- 💡 百分位是跟這檔股票自己的過去比，不是買賣建議；高速成長或景氣循環股容易長期偏離。美股、ETF 回 400，查無代號 404，興櫃或資料暫時取不到 503。
+
+#### `GET /api/etf-premium` — ETF 即時估計淨值與折溢價（溢價 2% 以上警示）
+
+- 權限：行情瀏覽
+- 網址參數：symbols=0050,00878（最多 100 檔；不帶＝全部，依折溢價絕對值由大到小）
+- 範例：
+
+  ```json
+  /api/etf-premium?symbols=0050,00878
+  ```
+- 回傳：warnPct（2）、discountPct（-2）、count、items[{symbol、name、price、nav（估計淨值）、premiumPct（正＝溢價、負＝折價）、asOf、level（premium|discount|normal）、message}]、note
+- 💡 海外、債券、期貨型 ETF 的估計淨值可能落後，折溢價僅供參考。資料取不到回 503。
 
 #### `GET /api/indices` — 大盤與主要指數
 
@@ -867,7 +934,14 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`f809ca48b17e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`db1f1e57f28a`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-24
+
+- 新增「伺服器警示」：GET／POST／DELETE /api/strategy/alerts/server（12 種規則：價格、漲跌幅、均線、RSI、法人連買、融資暴增、停損、ETF 折溢價）、POST …/server/run（立即檢查）、GET …/server/hits（觸發紀錄）、GET …/server/runs（檢查紀錄）。伺服器自動檢查，不用開著網頁；目前沒有手機推播。
+- 新增 GET /api/valuation/{symbol}（本益比／殖利率河流圖與近 5 年百分位）、GET /api/etf-premium（ETF 估計淨值與折溢價，溢價 2% 以上警示）。
+- POST /api/strategy/alerts/check 的 items 新增 verdict（訊號不一致時的一句綜合判斷）、lines[].track（這個策略的歷史成績）。
+- GET /api/search 新增 quotesDegraded：全市場報價表只抓到一部分時為 true，空清單不代表沒有符合的股票。
 
 ### 2026-12-24
 
