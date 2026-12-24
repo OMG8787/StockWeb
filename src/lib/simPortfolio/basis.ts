@@ -12,7 +12,7 @@ export const FACET_SOURCES: Record<string, string> = {
   籌碼面: "證交所 T86／櫃買三大法人買賣超（收盤後公布，盤中用前一交易日）",
   基本面: "證交所／櫃買本益比、股價淨值比、殖利率",
   財報面: "公開資訊觀測站月營收與每股盈餘",
-  消息面: "重大訊息與新聞標題（只列參考，不計入支持數）",
+  持股結構面: "集保戶股權分散表（大戶持股比例，每週公布）",
 };
 
 export interface SimBuyBasis {
@@ -50,7 +50,9 @@ const filledBuy = (t: SimTrade, h: SimHolding) => t.side === "buy" && t.status !
 /** 一句話買進理由（列表用）：第一次買進當時的評等與理由；紀錄已滾掉回 null */
 export function buyReason(h: SimHolding, trades: readonly SimTrade[]): string | null {
   const first = trades.filter((t) => filledBuy(t, h)).sort((a, b) => a.at.localeCompare(b.at))[0];
-  return first ? `${first.day} 以 ${first.price} 買進，當時評等「${first.ratingLabel}」：${first.reason}` : null;
+  if (!first) return null;
+  // 列表只放重點（哪些面向支持）；價位、短線風險、大盤提示在完整依據裡
+  return `${first.day} 以 ${first.price} 買進，當時評等「${first.ratingLabel.replace(/（.*$/, "")}」：${first.reason.split("；")[0].replace(/，現價.*$/, "")}`;
 }
 
 export function buildBasis(h: SimHolding, price: number, trades: readonly SimArchivedTrade[], decisions: readonly SimDecisionRecord[]): SimHoldingBasis {

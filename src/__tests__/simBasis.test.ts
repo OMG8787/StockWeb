@@ -25,6 +25,8 @@ describe("模擬持股判斷依據", () => {
     expect(b.latest?.why).toBe("新");
     expect(b.stillValid).toBe(true);
     expect(buyReason(h, trades)).toBe("2026-11-24 以 292 買進，當時評等「建議買進」：支持 4/5");
+    const long = t({ ratingLabel: "建議買進（現價 293.5 可分批買）", reason: "支持面向 2/5（技術面、財報面）、不支持 1 項（籌碼面），現價 293.5 可分批買；短線風險：漲多" });
+    expect(buyReason(h, [long])).toBe("2026-11-24 以 292 買進，當時評等「建議買進」：支持面向 2/5（技術面、財報面）、不支持 1 項（籌碼面）");
     expect(buyReason(h, [])).toBeNull();
   });
   it("跌到出場價或評等轉出場＝訊號不成立", () => {
