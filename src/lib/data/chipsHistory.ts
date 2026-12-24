@@ -132,8 +132,12 @@ async function loadTpexInsti(yyyymmdd: string): Promise<Record<string, InstiRow>
   return rows;
 }
 
+function instiTableKey(exchange: TwHistoryExchange, yyyymmdd: string): string {
+  return `chips-history:insti:${exchange}:${yyyymmdd}:v1`;
+}
+
 function instiTable(exchange: TwHistoryExchange, yyyymmdd: string): Promise<Record<string, InstiRow>> {
-  const key = `chips-history:insti:${exchange}:${yyyymmdd}:v1`;
+  const key = instiTableKey(exchange, yyyymmdd);
   return cached(key, DATED_TABLE_TTL_MS, () =>
     withRetry(key, () => (exchange === "TWSE" ? loadTwseInsti(yyyymmdd) : loadTpexInsti(yyyymmdd)))
   );
@@ -278,4 +282,19 @@ export async function getTwChipsHistory(
   clearTimeout(timer);
   // 複製一份：背景還在跑的工作之後會繼續改 days，不能影響已經回傳出去的結果。
   return days.map((d) => ({ ...d }));
+}
+
+/**
+ * 單一交易日、單一交易所的三大法人整包表（市場熱度頁「法人雙榜」用，見 data/institutionalRank.ts）。
+ * 跟 getTwChipsHistory 共用同一份依日期快取（同 key、同 TTL、同重試／未公布處理），不另抓一份。
+ * yyyymmdd：YYYYMMDD。每檔 [外資(含外資自營商), 投信, 自營商] 買賣超股數。
+ * 當天還沒公布或抓不到會丟錯（呼叫端自行略過那天）。
+ */
+export function getTwInstiDayTable(exchange: TwHistoryExchange, yyyymmdd: string): Promise<Record<string, [number, number, number]>> {
+  return instiTable(exchange, yyyymmdd);
+}
+
+/** 同上，但只讀快取、不打上游（呼叫端用來判斷要不要在請求之間間隔，避免證交所限流）。 */
+export async function peekTwInstiDayTable(exchange: TwHistoryExchange, yyyymmdd: string): Promise<Record<string, [number, number, number]> | undefined> {
+  return peekCached<Record<string, InstiRow>>(instiTableKey(exchange, yyyymmdd)).catch(() => undefined);
 }
