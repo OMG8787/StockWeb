@@ -11,6 +11,7 @@ import { canSeePath } from "@/lib/auth/permissions";
 import { DesktopNav, MobileNav } from "./SiteNav";
 import { NAV_ITEMS } from "@/lib/navItems";
 import { useProfile } from "@/lib/auth/useProfile";
+import RadarMascot from "./mascot/RadarMascot";
 
 interface SymbolSuggestion {
   symbol: string;
@@ -209,9 +210,8 @@ export default function SiteHeader() {
       {/* 手機只留 SR 標誌、間距縮小，搜尋框才夠寬（390px 時原本只剩約 80px，提示字被截成「代號或」） */}
       <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center gap-2 sm:gap-4">
         <Link href="/" prefetch={false} className="flex items-center gap-2 shrink-0">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-(--accent) text-white font-bold text-sm">
-            SR
-          </span>
+          {/* 2026-12-24 改名「AI投資雷達」：原本的 SR 方塊換成小尺寸雷達小精靈（頁首沒有市場資料，固定平靜表情）。 */}
+          <RadarMascot mood="calm" size="xs" />
           <span className="hidden font-semibold text-lg tracking-tight sm:inline">AI投資雷達</span>
         </Link>
 

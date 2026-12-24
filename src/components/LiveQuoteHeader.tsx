@@ -1,5 +1,7 @@
 "use client";
 
+import CountUpNumber from "./gauges/CountUpNumber";
+import { decimalsOf } from "./gauges/gaugeMath";
 import { useState, type ReactNode } from "react";
 import type { Quote } from "@/lib/data";
 import { formatChange, formatPercent, formatPrice, formatTaipeiDateTime, formatTaipeiTime, formatVolume, priceDirectionClass } from "@/lib/format";
@@ -52,7 +54,16 @@ export default function LiveQuoteHeader({ initialQuote, afterPrice }: { initialQ
   return (
     <>
       <div className="mt-3 flex flex-wrap items-baseline gap-3">
-        <span className="text-4xl font-bold tabular-nums">{formatPrice(quote.price, quote.currency)}</span>
+        {/* 報價更新時數字跳動＋輕閃（漲紅跌綠）；最後文字一律是 formatPrice 的結果。 */}
+        <span className="text-4xl font-bold tabular-nums">
+          <CountUpNumber
+            value={quote.price}
+            from={quote.price}
+            decimals={decimalsOf(formatPrice(quote.price, quote.currency))}
+            finalText={formatPrice(quote.price, quote.currency)}
+            flash
+          />
+        </span>
         <span className={`text-lg font-semibold tabular-nums ${priceDirectionClass(quote.change)}`}>
           {quote.change > 0 ? "▲" : quote.change < 0 ? "▼" : "–"} {formatChange(quote.change, quote.currency)} (
           {formatPercent(quote.changePercent)})

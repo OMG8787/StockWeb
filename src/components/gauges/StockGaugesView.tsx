@@ -1,5 +1,5 @@
 import type { Gauge, StockGauges } from "@/lib/indicators/types";
-import RadarMascot from "@/components/mascot/RadarMascot";
+import LiveMascot from "@/components/mascot/LiveMascot";
 import GaugeCard from "./GaugeCard";
 import { GaugeGrid, formatTaipeiTime } from "./MarketDashboardView";
 
@@ -31,7 +31,7 @@ export default function StockGaugesView({ data, marketReference = [] }: { data: 
         </h2>
         {time && <span className="text-xs text-(--text-muted)">更新於 {time}</span>}
       </div>
-      <RadarMascot mood={data.mascot.mood} line={data.mascot.line} size="sm" className="mt-2" />
+      <LiveMascot mood={data.mascot.mood} line={data.mascot.line} market={data.market} size="sm" className="mt-2" />
       <GaugeGrid gauges={data.gauges} />
       {marketReference.length > 0 && (
         <div className="mt-4">

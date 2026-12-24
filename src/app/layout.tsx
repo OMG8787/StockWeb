@@ -51,7 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <NavigationOverlay />
       <GlossaryHover />
       <BusyOverlay />
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6">{children}</main>
+      <main className="page-fade flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6">{children}</main>
       <footer className="border-t border-(--gridline) py-6 text-center text-xs text-(--text-muted)">
         <p>本站資訊為公開資料整理與 AI 生成內容，僅供研究參考，不構成投資建議。</p>
         <p className="mt-1">AI投資雷達 · Demo</p>

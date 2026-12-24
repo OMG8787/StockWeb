@@ -11,7 +11,7 @@ export interface MascotLook {
   body: string;
   /** 臉頰／肚子淡色。 */
   belly: string;
-  eyes: "wide" | "worried" | "dot" | "arc" | "star";
+  eyes: "wide" | "worried" | "dot" | "arc" | "star" | "closed";
   mouth: "o" | "frown" | "smile" | "grin" | "open";
   /** 是否冒汗滴。 */
   sweat: boolean;

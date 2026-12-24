@@ -13,6 +13,7 @@ export default function CountUpNumber({
   decimals = 0,
   from = 0,
   durationMs = 900,
+  flash = false,
   className,
 }: {
   value: number;
@@ -21,6 +22,8 @@ export default function CountUpNumber({
   decimals?: number;
   from?: number;
   durationMs?: number;
+  /** 報價用：數字變大／變小時短暫閃淡紅／淡綠底色（台股紅漲綠跌）。 */
+  flash?: boolean;
   className?: string;
 }) {
   const format = (n: number) =>
@@ -29,11 +32,18 @@ export default function CountUpNumber({
   // null＝不在動畫中，顯示 final。
   const [shown, setShown] = useState<string | null>(null);
   const lastValue = useRef<number>(from);
+  // n 每次遞增當 key，讓同方向連續更新也會重新播放閃爍動畫。
+  const [flashState, setFlashState] = useState<{ dir: "up" | "down"; n: number } | null>(null);
 
   useEffect(() => {
     const start = lastValue.current;
     lastValue.current = value;
     if (start === value || !Number.isFinite(value)) return;
+    let flashRaf = 0;
+    if (flash && Number.isFinite(start)) {
+      const dir = value > start ? "up" : "down";
+      flashRaf = requestAnimationFrame(() => setFlashState((f) => ({ dir, n: (f?.n ?? 0) + 1 })));
+    }
     if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
     let done = false;
@@ -52,18 +62,25 @@ export default function CountUpNumber({
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(flashRaf);
       // 開發模式 StrictMode 會「掛載→清除→再掛載」一次：還原起點，第二次掛載才會照樣跳動。
       if (!done) lastValue.current = start;
       setShown(null);
     };
     // format 只依 decimals，避免每次渲染重啟動畫
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, durationMs, decimals]);
+  }, [value, durationMs, decimals, flash]);
 
   return (
     <span className={`tabular-nums ${className ?? ""}`}>
       <span className="sr-only">{final}</span>
-      <span aria-hidden>{shown ?? final}</span>
+      <span
+        aria-hidden
+        key={flashState?.n ?? 0}
+        className={flashState ? (flashState.dir === "up" ? "price-flash-up" : "price-flash-down") : undefined}
+      >
+        {shown ?? final}
+      </span>
     </span>
   );
 }

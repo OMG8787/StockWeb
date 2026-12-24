@@ -20,7 +20,7 @@ export default function MarketTabs({
 
   return (
     <div>
-      <div className="mb-3 inline-flex rounded-md border border-(--gridline) bg-(--surface-2) p-0.5">
+      <div className="mb-3 inline-flex rounded-full border border-(--gridline) bg-(--surface-2) p-1">
         <TabButton active={market === "TW"} onClick={() => setMarket("TW")}>
           {twLabel}
         </TabButton>
@@ -40,7 +40,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
         active ? "bg-(--accent) text-white" : "text-(--text-secondary) hover:bg-(--page-plane)"
       }`}
     >

@@ -10,6 +10,7 @@ import SimPortfolioCard from "@/components/simPortfolio/SimPortfolioCard";
 import LiveIndices from "@/components/LiveIndices";
 import LiveMoversBoard from "@/components/LiveMoversBoard";
 import TaifexFuturesCard from "@/components/TaifexFuturesCard";
+import RadarMascot from "@/components/mascot/RadarMascot";
 import { getIndices, getTaifexDayFutures, getTaifexNightFutures, isMacroConfigured, searchStocks } from "@/lib/data";
 
 export const revalidate = 0;
@@ -59,35 +60,43 @@ function BlockSkeleton({ height }: { height: string }) {
 export default function HomePage() {
   return (
     <div className="space-y-10">
-      <section className="rounded-xl border border-(--gridline) bg-(--surface-1) p-6 sm:p-10">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+      <section
+        className="relative overflow-hidden rounded-2xl border border-(--gridline) bg-(--surface-1) p-6 sm:p-10"
+        style={{
+          backgroundImage:
+            "radial-gradient(28rem 16rem at 100% 0%, var(--candy-lilac-soft), transparent 70%), radial-gradient(24rem 14rem at 0% 100%, var(--candy-mint-soft), transparent 70%)",
+        }}
+      >
+        {/* 雷達小精靈（裝飾；沒有市場資料，固定平靜表情、不說話）。手機隱藏，避免擠壓標題。 */}
+        <RadarMascot mood="calm" size="lg" className="absolute right-6 top-6 hidden sm:inline-flex sm:right-10 sm:top-8" />
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight sm:pr-32">
           用最快的方式看懂台股與美股
         </h1>
-        <p className="mt-2 max-w-2xl text-(--text-secondary)">
+        <p className="mt-2 max-w-2xl text-(--text-secondary) sm:pr-32">
           即時查詢個股報價、互動走勢圖表，搭配 AI 問答與篩選排行（可用功能依帳號權限而定）。
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link
             href="/stock/2330"
-            className="rounded-md bg-(--accent) px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+            className="rounded-full bg-(--accent) px-4 py-2 text-sm font-medium text-white shadow-sm transition-transform hover:-translate-y-0.5 hover:opacity-90"
           >
             試試看：台積電 2330
           </Link>
           <Link
             href="/stock/AAPL?market=US"
-            className="rounded-md border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium hover:bg-(--page-plane)"
+            className="rounded-full border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium transition-transform hover:-translate-y-0.5 hover:bg-(--page-plane)"
           >
             試試看：Apple AAPL
           </Link>
           <Link
             href="/search"
-            className="rounded-md border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium hover:bg-(--page-plane)"
+            className="rounded-full border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium transition-transform hover:-translate-y-0.5 hover:bg-(--page-plane)"
           >
             前往搜尋 / 篩選
           </Link>
           <Link
             href="/highlights"
-            className="rounded-md border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium hover:bg-(--page-plane)"
+            className="rounded-full border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium transition-transform hover:-translate-y-0.5 hover:bg-(--page-plane)"
           >
             每日焦點榜單
           </Link>

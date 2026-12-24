@@ -1,5 +1,5 @@
 import type { Gauge, MarketDashboard } from "@/lib/indicators/types";
-import RadarMascot from "@/components/mascot/RadarMascot";
+import LiveMascot from "@/components/mascot/LiveMascot";
 import GaugeCard from "./GaugeCard";
 
 /** 把 ISO 時間轉成台北「MM/DD HH:mm」（產生時間小字用）。 */
@@ -33,7 +33,7 @@ export default function MarketDashboardView({ data }: { data: MarketDashboard })
         </h2>
         {time && <span className="text-xs text-(--text-muted)">更新於 {time}</span>}
       </div>
-      <RadarMascot mood={data.mascot.mood} line={data.mascot.line} size="md" className="mt-2" />
+      <LiveMascot mood={data.mascot.mood} line={data.mascot.line} market="TW" size="md" className="mt-2" />
       <GaugeGrid gauges={data.gauges} />
       <p className="mt-3 text-xs text-(--text-muted)">
         各指標由公開資料以固定規則換算成 0～100 分，僅描述市場現況，不是買賣建議；「主力動向」是用免費公開資料推估，不是券商分點進出資料。

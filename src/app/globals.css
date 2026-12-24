@@ -393,6 +393,22 @@ body {
   0%, 100% { opacity: 0.2; transform: scale(0.7); }
   50% { opacity: 1; transform: scale(1.1); }
 }
+@keyframes mascot-zzz {
+  0% { opacity: 0; transform: translate(0, 4px); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(6px, -10px); }
+}
+/* 報價更新輕閃：漲淡紅、跌淡綠（台股慣例），0.9 秒淡出。 */
+@keyframes flash-up {
+  from { background-color: color-mix(in srgb, var(--price-up) 28%, transparent); }
+  to { background-color: transparent; }
+}
+@keyframes flash-down {
+  from { background-color: color-mix(in srgb, var(--price-down) 28%, transparent); }
+  to { background-color: transparent; }
+}
+.price-flash-up { border-radius: 0.375rem; animation: flash-up 0.9s ease-out; }
+.price-flash-down { border-radius: 0.375rem; animation: flash-down 0.9s ease-out; }
 @keyframes bubble-pop {
   0% { opacity: 0; transform: scale(0.85) translateY(4px); }
   100% { opacity: 1; transform: none; }
@@ -408,6 +424,7 @@ body {
 .mascot-eye { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.5s ease-in-out infinite; }
 .mascot-ping { transform-box: fill-box; transform-origin: center; animation: mascot-ping 1.8s ease-out infinite; }
 .mascot-twinkle { transform-box: fill-box; transform-origin: center; animation: mascot-twinkle 1.4s ease-in-out infinite; }
+.mascot-zzz { transform-box: fill-box; animation: mascot-zzz 2.4s ease-in-out infinite; }
 .mascot-bubble { animation: bubble-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
 .gauge-needle {
   transform-box: view-box;
@@ -428,6 +445,9 @@ body {
   .mascot-ping,
   .mascot-twinkle,
   .mascot-bubble,
+  .mascot-zzz,
+  .price-flash-up,
+  .price-flash-down,
   .gauge-needle {
     animation: none !important;
   }

@@ -6,6 +6,7 @@ import { mascotLook, type MascotLook } from "./mascotMoods";
  * - mood 與 line 一律來自資料層（MarketDashboard／StockGauges 的 mascot），畫面不自己編台詞、不自己判斷心情。
  * - 純 SVG＋CSS 動畫（globals.css 的 mascot-*），沒有 hooks，伺服器元件與用戶端元件都能用。
  * - 系統設定「減少動態效果」時動畫全部關閉（globals.css 最後一段）。
+ * - sleeping＝休市／收盤後的閉眼睡覺待機（畫面依 getMarketStatus 判斷，見 LiveMascot；不是第六種 MascotMood）。
  */
 const INK = "#2b2540";
 const SIZE_PX = { xs: 32, sm: 56, md: 84, lg: 112 } as const;
@@ -14,15 +15,18 @@ export default function RadarMascot({
   mood,
   line,
   size = "md",
+  sleeping = false,
   className = "",
 }: {
   mood: MascotMood | null | undefined;
+  sleeping?: boolean;
   /** 台詞泡泡文字（資料層的 mascot.line）；省略就不顯示泡泡。 */
   line?: string | null;
   size?: keyof typeof SIZE_PX;
   className?: string;
 }) {
-  const look = mascotLook(mood);
+  const base = mascotLook(mood);
+  const look: MascotLook = sleeping ? { ...base, ...SLEEP_OVERRIDE, label: `${base.label}・收盤睡覺中` } : base;
   const px = SIZE_PX[size];
   const figure = <MascotSvg look={look} px={px} />;
   if (!line) return <span className={`inline-flex shrink-0 ${className}`}>{figure}</span>;
@@ -43,6 +47,9 @@ export default function RadarMascot({
     </div>
   );
 }
+
+/** 睡覺：閉眼、小嘴、慢慢呼吸、不冒汗不閃星星（身體顏色仍依資料層心情）。 */
+const SLEEP_OVERRIDE = { eyes: "closed", mouth: "smile", sweat: false, sparkle: false, motion: "breathe" } as const;
 
 function MascotSvg({ look, px }: { look: MascotLook; px: number }) {
   const motionClass =
@@ -98,6 +105,12 @@ function MascotSvg({ look, px }: { look: MascotLook; px: number }) {
           <path d="M90 46 C86 53 86 57 90 58 C94 57 94 53 90 46 Z" fill="#a9dcff" stroke={INK} strokeOpacity="0.3" strokeWidth="1.2" />
         )}
       </g>
+      {look.eyes === "closed" && (
+        <g fill={INK} fontWeight="700" fontFamily="sans-serif">
+          <text className="mascot-zzz" x="92" y="40" fontSize="14">z</text>
+          <text className="mascot-zzz" style={{ animationDelay: "0.8s" }} x="102" y="28" fontSize="11">z</text>
+        </g>
+      )}
       {look.sparkle && (
         <g fill="var(--candy-lemon)" stroke={INK} strokeOpacity="0.3" strokeWidth="1">
           <path className="mascot-twinkle" d={star(12, 40, 6)} />
@@ -116,6 +129,14 @@ function star(cx: number, cy: number, r: number): string {
 }
 
 function Eyes({ kind }: { kind: MascotLook["eyes"] }) {
+  if (kind === "closed") {
+    return (
+      <g fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round">
+        <path d="M40 65 Q47 71 54 65" />
+        <path d="M66 65 Q73 71 80 65" />
+      </g>
+    );
+  }
   if (kind === "arc") {
     return (
       <g fill="none" stroke={INK} strokeWidth="3.2" strokeLinecap="round">

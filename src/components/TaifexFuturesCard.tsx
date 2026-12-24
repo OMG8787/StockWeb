@@ -6,6 +6,7 @@ import { formatPercent, formatPrice, priceDirectionClass } from "@/lib/format";
 import { getPollDecision, getTaifexPollDecision, IDLE_CHECK_MS, mergePollDecisions } from "@/lib/pollingSchedule";
 import { useLivePolling } from "@/lib/useLivePolling";
 import { livePollInit } from "@/lib/livePoll";
+import CountUpNumber from "./gauges/CountUpNumber";
 
 /**
  * 首頁「大盤指數」下方的台指期（近月合約）小卡：日盤、夜盤各一列。刻意跟 LiveIndices/IndexCard
@@ -46,7 +47,7 @@ export default function TaifexFuturesCard({
   const label = (day ?? night)?.contractLabel ?? "台指期（近月）";
 
   return (
-    <div className="rounded-lg border border-(--gridline) bg-(--surface-1) p-4">
+    <div className="candy-lift rounded-xl border border-(--gridline) bg-(--surface-1) p-4">
       <p className="text-sm text-(--text-secondary)">{label}</p>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <SessionRow name="日盤" quote={day} />
@@ -81,7 +82,9 @@ function SessionRow({ name, quote }: { name: "日盤" | "夜盤"; quote: TaifexF
         </span>
       </div>
       {/* formatPrice 的 "USD" 分支給 2 位小數，跟 IndexCard 對指數點位的用法一致（期貨點位不套用 TWD 股價規則）。 */}
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{formatPrice(quote.price, "USD")}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">
+        <CountUpNumber value={quote.price} from={quote.price} decimals={2} flash finalText={formatPrice(quote.price, "USD")} />
+      </p>
       <p className={`mt-1 text-sm font-medium tabular-nums ${priceDirectionClass(quote.change)}`}>
         {quote.change > 0 ? "▲" : quote.change < 0 ? "▼" : "–"} {formatPrice(Math.abs(quote.change), "USD")} (
         {formatPercent(quote.changePercent)})

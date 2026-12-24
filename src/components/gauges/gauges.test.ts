@@ -88,6 +88,12 @@ describe("RadarMascot", () => {
     const html = renderToStaticMarkup(createElement(RadarMascot, { mood: "happy", line: "測試台詞" }));
     expect(html).toContain("測試台詞");
   });
+  it("收盤睡覺：閉眼＋zzz，心情名稱加註睡覺中", () => {
+    const html = renderToStaticMarkup(createElement(RadarMascot, { mood: "panic", sleeping: true }));
+    expect(html).toContain("很慌張・收盤睡覺中");
+    expect(html).toContain("mascot-zzz");
+    expect(html).not.toContain("mascot-anim-shake");
+  });
 });
 
 describe("儀表板組合", () => {
