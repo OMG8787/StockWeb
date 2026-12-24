@@ -23,7 +23,7 @@ import {
 import type { AttentionStock, DayTradeStat, DisposalStock, EventWarning, ExDividendEvent, FilingDeadline, InvestorConference, SblShortStat, StockRiskFlag, TwBoard } from "./types";
 
 export type * from "./types";
-export { disposalLabel } from "./risk";
+export { disposalLabel, taipeiTodayIso } from "./risk";
 
 /** 目前生效中或即將開始的處置股＋最近一個公布日的注意股（上市＋上櫃）。 */
 export async function getRiskLists(): Promise<{ today: string; disposals: DisposalStock[]; attention: AttentionStock[]; partial: boolean }> {

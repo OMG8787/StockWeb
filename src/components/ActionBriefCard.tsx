@@ -13,6 +13,8 @@ import { clientRefreshMs } from "@/lib/autoRefresh";
 import { useBriefStance } from "./ActionBriefHeading";
 import MarkdownLite from "./MarkdownLite";
 import WatchlistButton from "./WatchlistButton";
+import StockRiskBadge from "./StockRiskBadge";
+import { useStockRiskFlags } from "@/lib/useStockRiskFlags";
 import { actionBriefTimeLabel } from "@/lib/ai/aiSchedule";
 
 /**
@@ -31,6 +33,8 @@ export default function ActionBriefCard() {
   // 每檔現價（代號 → 新的「現價 X（±Y%，HH:MM）」片段）：盤中用既有批次報價 API 每 30 秒更新，名單文字本身不重抓。
   const [livePrices, setLivePrices] = useState<Record<string, string>>({});
   const symbols = brief ? [...brief.picks.map((p) => p.symbol), ...(brief.notChaseSymbol ? [brief.notChaseSymbol] : [])] : [];
+  // 名單裡的處置／注意股加警示標籤（只標示，不改選股、評等、排序）
+  const risk = useStockRiskFlags(symbols);
   useLivePolling({
     restartKey: symbols.join(","),
     decide: (now, settledDayKey) => {
@@ -83,7 +87,12 @@ export default function ActionBriefCard() {
         {failed ? (
           <p className="text-(--text-muted)">{title}目前無法取得，請稍後再試。</p>
         ) : brief ? (
-          <MarkdownLite text={shownText} stocks={starStocks} stockPrefix={(s) => <WatchlistButton symbol={s.symbol} market="TW" name={s.name} />} />
+          <MarkdownLite text={shownText} stocks={starStocks} stockPrefix={(s) => (
+              <>
+                <WatchlistButton symbol={s.symbol} market="TW" name={s.name} />
+                {risk && <StockRiskBadge flag={risk.flags[s.symbol.toUpperCase()]} today={risk.today} className="mr-1" />}
+              </>
+            )} />
         ) : (
           <BriefSkeleton lines={4} />
         )}

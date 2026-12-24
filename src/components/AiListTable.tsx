@@ -5,6 +5,8 @@ import WatchlistButton from "@/components/WatchlistButton";
 import { AiTagBadges, type AiHoldRow, type AiPickRow } from "@/components/AiListsContext";
 import { formatPercent, formatPrice, priceDirectionClass } from "@/lib/format";
 import { useTwQuotes } from "@/lib/useTwQuotes";
+import { useStockRiskFlags, type RiskFlagsResult } from "@/lib/useStockRiskFlags";
+import StockRiskBadge from "@/components/StockRiskBadge";
 
 /**
  * 「我的關注」裡的兩份 AI 名單（AI 模擬持股、AI 建議清單）的表格。每一列最前面有 ★：
@@ -16,7 +18,7 @@ const th = "py-2 pr-2 text-left text-xs font-medium text-(--text-muted)";
 const thR = "py-2 pr-2 text-right text-xs font-medium text-(--text-muted)";
 
 /** hide：這張表本身就是持股（或建議）名單，不用再標同一種；另一種（例如持股表裡這檔 AI 也建議）才標出來 */
-function NameCell({ symbol, name, hide }: { symbol: string; name: string; hide: "held" | "picked" }) {
+function NameCell({ symbol, name, hide, risk }: { symbol: string; name: string; hide: "held" | "picked"; risk: RiskFlagsResult | null }) {
   return (
     <td className="py-2 pr-2">
       <Link href={`/stock/${symbol}?market=TW`} prefetch={false} className="block whitespace-nowrap font-medium hover:text-(--accent)">
@@ -26,12 +28,14 @@ function NameCell({ symbol, name, hide }: { symbol: string; name: string; hide: 
           <AiTagBadges symbol={symbol} market="TW" hide={hide} />
         </span>
       </Link>
+      {risk && <StockRiskBadge flag={risk.flags[symbol.toUpperCase()]} today={risk.today} className="mt-0.5" />}
     </td>
   );
 }
 
 export function AiHoldingsTable({ rows }: { rows: AiHoldRow[] }) {
   const quotes = useTwQuotes(rows.map((r) => r.symbol));
+  const risk = useStockRiskFlags(rows.map((r) => r.symbol));
   if (rows.length === 0) {
     return <p className="py-8 text-center text-sm text-(--text-muted)">AI 模擬組合目前沒有持股（交易日 09:30、11:00、12:30 依本站評等自動買進）。</p>;
   }
@@ -64,7 +68,7 @@ export function AiHoldingsTable({ rows }: { rows: AiHoldRow[] }) {
                 <td className="py-2 pr-1">
                   <WatchlistButton symbol={r.symbol} market="TW" name={r.name} />
                 </td>
-                <NameCell symbol={r.symbol} name={r.name} hide="held" />
+                <NameCell symbol={r.symbol} name={r.name} hide="held" risk={risk} />
                 <td className="py-2 pr-2 text-right tabular-nums">{formatPrice(price, "TWD")}</td>
                 <td className={`py-2 pr-2 text-right tabular-nums ${change != null ? priceDirectionClass(change) : "text-(--text-muted)"}`}>{change != null ? formatPercent(change) : "—"}</td>
                 <td className="py-2 pr-2 text-right tabular-nums">{r.shares.toLocaleString()}</td>
@@ -87,6 +91,7 @@ export function AiHoldingsTable({ rows }: { rows: AiHoldRow[] }) {
 
 export function AiPicksTable({ rows }: { rows: AiPickRow[] }) {
   const quotes = useTwQuotes(rows.map((r) => r.symbol));
+  const risk = useStockRiskFlags(rows.map((r) => r.symbol));
   if (rows.length === 0) {
     return <p className="py-8 text-center text-sm text-(--text-muted)">AI 建議清單目前是空的（還沒有符合條件的建議買進）。</p>;
   }
@@ -110,7 +115,7 @@ export function AiPicksTable({ rows }: { rows: AiPickRow[] }) {
                 <td className="py-2 pr-1">
                   <WatchlistButton symbol={r.symbol} market="TW" name={r.name} />
                 </td>
-                <NameCell symbol={r.symbol} name={r.name} hide="picked" />
+                <NameCell symbol={r.symbol} name={r.name} hide="picked" risk={risk} />
                 <td className="whitespace-nowrap py-2 pr-2 text-right tabular-nums">{q ? formatPrice(q.price, "TWD") : "—"}</td>
                 <td className={`whitespace-nowrap py-2 pr-2 text-right tabular-nums ${q ? priceDirectionClass(q.changePercent) : "text-(--text-muted)"}`}>{q ? formatPercent(q.changePercent) : "—"}</td>
                 <td className="py-2 pr-2 text-xs leading-relaxed text-(--text-secondary)">

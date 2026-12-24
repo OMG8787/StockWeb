@@ -8,6 +8,8 @@ import { ChipsRatioCells, ChipsRatioHeaderCells } from "../ChipsRatioCells";
 import ChipsColumnsToggle from "../ChipsColumnsToggle";
 import StickyTableScroll from "../StickyTableScroll";
 import WatchlistButton from "../WatchlistButton";
+import StockRiskBadge from "../StockRiskBadge";
+import { useStockRiskFlags, type RiskFlagsResult } from "@/lib/useStockRiskFlags";
 import { ntd, pct, tone } from "./useSimPortfolio";
 
 const th = "py-2 pr-2.5 sm:pr-4 font-medium text-right whitespace-nowrap";
@@ -16,6 +18,7 @@ const td = "py-2.5 pr-2.5 sm:pr-4 text-right tabular-nums whitespace-nowrap";
 /** 模擬組合持股表：沿用全站表格（固定表頭與名稱欄、可左右滑動）與籌碼四欄顯示／隱藏開關（跟關注清單同一個狀態）。 */
 export default function SimPortfolioHoldingsTable({ holdings }: { holdings: SimHoldingView[] }) {
   const showChips = useChipsColumnsVisible();
+  const risk = useStockRiskFlags(holdings.map((h) => h.symbol));
   if (holdings.length === 0) return <p className="py-6 text-center text-sm text-(--text-muted)">目前空手（全部現金）。</p>;
   return (
     <>
@@ -45,7 +48,7 @@ export default function SimPortfolioHoldingsTable({ holdings }: { holdings: SimH
           </thead>
           <tbody>
             {holdings.map((h) => (
-              <Row key={h.symbol} h={h} showChips={showChips} />
+              <Row key={h.symbol} h={h} showChips={showChips} risk={risk} />
             ))}
           </tbody>
         </table>
@@ -55,7 +58,7 @@ export default function SimPortfolioHoldingsTable({ holdings }: { holdings: SimH
   );
 }
 
-function Row({ h, showChips }: { h: SimHoldingView; showChips: boolean }) {
+function Row({ h, showChips, risk }: { h: SimHoldingView; showChips: boolean; risk: RiskFlagsResult | null }) {
   const { rowRef, entry } = useChipsRatioRow(h.symbol, showChips ? "TW" : "US", { webFallback: true });
   return (
     <tr ref={rowRef} className="border-b border-(--gridline) last:border-0 hover:bg-(--page-plane)">
@@ -68,6 +71,7 @@ function Row({ h, showChips }: { h: SimHoldingView; showChips: boolean }) {
           <span className="ml-1.5 text-(--text-muted) tabular-nums">{h.symbol}</span>
         </Link>
         <div className="text-[12px] text-(--text-muted)">{h.buyDay} 買進</div>
+        {risk && <StockRiskBadge flag={risk.flags[h.symbol.toUpperCase()]} today={risk.today} />}
       </td>
       <td className={td}>{h.shares.toLocaleString("en-US")}</td>
       <td className={td}>{h.avgCost}</td>

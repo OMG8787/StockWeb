@@ -16,6 +16,7 @@ import MarketDepthCard from "@/components/MarketDepthCard";
 import LiveQuoteHeader from "@/components/LiveQuoteHeader";
 import PriceAlertForm from "@/components/PriceAlertForm";
 import StockGaugesSection from "@/components/gauges/StockGaugesSection";
+import StockEventsCard from "@/components/StockEventsCard";
 import { DashboardSkeleton } from "@/components/gauges/MarketDashboardView";
 import { getQuote, getFundamentals, getEarnings, getChips, getMarketDepth, getMaterialAnnouncements, detectMarket, normalizeSymbol } from "@/lib/data";
 import type { Market } from "@/lib/data";
@@ -126,6 +127,13 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
       <Suspense fallback={<DashboardSkeleton label="個股儀表" />}>
         <StockGaugesSection symbol={quote.symbol} market={quote.market} />
       </Suspense>
+
+      {/* 2026-12-24 事件與風險（處置／注意股、除權息、法說、財報與月營收期限、當沖比、借券賣出）：限台股，Suspense 串流。 */}
+      {quote.market === "TW" && quote.board !== "emerging" && (
+        <Suspense fallback={<DashboardSkeleton label="事件與風險" />}>
+          <StockEventsCard symbol={quote.symbol} />
+        </Suspense>
+      )}
 
       <FundamentalsCard fundamentals={fundamentals} currency={quote.currency} price={quote.price} />
 

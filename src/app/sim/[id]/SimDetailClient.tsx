@@ -7,6 +7,8 @@ import LabTabs from "@/components/strategy/LabTabs";
 import SimForm from "@/components/strategy/SimForm";
 import { api, runBusy, money, pct, universeLabel, upDownCls, useList, type Sim, type Strategy } from "@/components/strategy/api";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
+import StockRiskBadge from "@/components/StockRiskBadge";
+import { useStockRiskFlags } from "@/lib/useStockRiskFlags";
 
 interface Trade {
   id: string;
@@ -126,6 +128,8 @@ export default function SimDetailClient({ id }: { id: string }) {
     const equity = data.sim.cash + rows.reduce((a, r) => a + r.value, 0);
     return { rows, equity, missingQuotes: rows.filter((r) => r.price == null).length };
   }, [data, quotes]);
+  // 處置／注意股警示（只標示，不影響模擬倉的買賣規則）
+  const risk = useStockRiskFlags((data?.sim.positions ?? []).filter((p) => p.market === "TW").map((p) => p.symbol));
 
   async function act(fn: () => Promise<string>) {
     setBusy(true);
@@ -291,6 +295,7 @@ export default function SimDetailClient({ id }: { id: string }) {
                       <Link href={`/stock/${r.symbol}`} prefetch={false} className="hover:underline">
                         {r.name} <span className="text-xs text-(--text-muted)">{r.symbol}</span>
                       </Link>
+                      {risk && r.market === "TW" && <StockRiskBadge flag={risk.flags[r.symbol.toUpperCase()]} today={risk.today} className="ml-1" />}
                     </td>
                     <td className={td}>{r.shares.toLocaleString()}</td>
                     <td className={td}>{r.avgCost.toFixed(2)}</td>
