@@ -1,6 +1,6 @@
 import type { Candle } from "@/lib/data/types";
 import { INDICATOR_TYPE_MAP } from "./indicatorCatalog";
-import { lockedLimit } from "./twPriceLimit";
+import { isTwEtfCode, lockedLimit } from "./twPriceLimit";
 import { evaluateStrategy, runSimDay, type Candidate, type SimState, type SimTradeInput, type StrategyConfig, type UserIndicator } from "./engine";
 
 /**
@@ -236,7 +236,7 @@ export function runBacktest(input: {
         const decision = evaluateStrategy(cfg, indicators, { symbol: s.symbol, market: s.market, candles: s.candles.slice(0, pi + 1) });
         decisions.set(`${s.market}:${s.symbol}`, { symbol: s.symbol, market: s.market, name: s.name, price: s.candles[ti].open, decision });
         if (s.market === "TW") {
-          const lk = lockedLimit(s.candles[pi].close, s.candles[ti]);
+          const lk = lockedLimit(s.candles[pi].close, s.candles[ti], isTwEtfCode(s.symbol));
           if (lk) locked.set(`${s.market}:${s.symbol}`, lk);
         }
       });

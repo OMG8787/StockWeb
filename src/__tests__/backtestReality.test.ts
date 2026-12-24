@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Candle } from "@/lib/data/types";
 import { informationFromExcess, runBacktest } from "@/lib/strategy/backtest";
 import { DEFAULT_STRATEGY_CONFIG, type StrategyConfig, type UserIndicator } from "@/lib/strategy/engine";
-import { lockedLimit, twLimitPrices } from "@/lib/strategy/twPriceLimit";
+import { isTwEtfCode, lockedLimit, twLimitPrices } from "@/lib/strategy/twPriceLimit";
 
 function day(i: number) {
   return new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
@@ -24,6 +24,14 @@ describe("台股漲跌停價", () => {
     expect(twLimitPrices(9.5)).toEqual({ up: 10.45, down: 8.55 });
     expect(twLimitPrices(1000)).toEqual({ up: 1100, down: 900 });
     expect(twLimitPrices(0)).toBeNull();
+  });
+  it("ETF 升降單位較細：未滿 50 元 0.01、50 元以上 0.05", () => {
+    expect(twLimitPrices(40.6, true)).toEqual({ up: 44.66, down: 36.54 });
+    expect(twLimitPrices(88.6, true)).toEqual({ up: 97.45, down: 79.75 });
+    expect(twLimitPrices(88.6)).toEqual({ up: 97.4, down: 79.8 });
+    expect(isTwEtfCode("0050")).toBe(true);
+    expect(isTwEtfCode("00631L")).toBe(true);
+    expect(isTwEtfCode("2330")).toBe(false);
   });
   it("一價到底且達漲／跌停才算鎖死", () => {
     expect(lockedLimit(100, { open: 110, high: 110, low: 110, close: 110 })).toBe("up");
