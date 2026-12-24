@@ -198,15 +198,14 @@ describe("比較指數與法人占比", () => {
     expect(relativeReturn(s.slice(1), b, 60)?.days).toBe(59);
     expect(relativeReturn(s.slice(0, 30), b, 60)).toBeNull();
   });
-  it("近 n 日法人買賣超÷同期成交量；法人缺的日子不算", () => {
-    const c = candles([10, 10, 10], 1000);
-    const days = [
-      { date: day(0), foreignNet: 100, trustNet: 0, dealerNet: 0 },
-      { date: day(1) },
-      { date: day(2), foreignNet: 50, trustNet: 30, dealerNet: -30 },
-    ];
-    expect(institutionalVolumeRatio(days, c, 2)).toBe(5);
-    expect(institutionalVolumeRatio(days, c, 3)).toBe(7.5);
+  it("近 n 日法人買賣超÷同期成交量；法人缺的日子不算，有資料的日子不到 8 成回 null", () => {
+    const c = candles(Array(10).fill(10), 1000);
+    const days = Array.from({ length: 10 }, (_, i) => (i === 5 ? { date: day(i) } : { date: day(i), foreignNet: 100, trustNet: 30, dealerNet: -30 }));
+    expect(institutionalVolumeRatio(days, c, 5)).toBe(10); // 4/5 天有資料，(100×4)/(1000×4)
+    expect(institutionalVolumeRatio(days, c, 10)).toBe(10);
+    const sparse = days.map((d, i) => (i < 7 ? { date: d.date } : d)); // 只有最近 3 天
+    expect(institutionalVolumeRatio(sparse, c, 3)).toBe(10);
+    expect(institutionalVolumeRatio(sparse, c, 10)).toBeNull();
     expect(institutionalVolumeRatio([{ date: day(1) }], c, 3)).toBeNull();
   });
 });
@@ -256,6 +255,7 @@ describe("推薦度只來自 getStockRating（唯一評等來源）", () => {
     expect(isDegradedStockGauges(null)).toBe(true);
     expect(isDegradedStockGauges({ ...base, gauges: [gauge("relStrength", null), gauge("recommend", 20)] })).toBe(true);
     expect(isDegradedStockGauges({ ...base, gauges: [gauge("mainForce", 50, [null, 40]), gauge("recommend", 20)] })).toBe(true);
+    expect(isDegradedStockGauges({ ...base, gauges: [gauge("mainForce", 50, [60, null]), gauge("recommend", 20)] })).toBe(true);
     expect(isDegradedStockGauges({ ...base, gauges: [gauge("mainForce", 50, [60, 40]), gauge("recommend", 20)] })).toBe(false);
   });
 });

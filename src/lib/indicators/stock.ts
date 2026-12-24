@@ -92,9 +92,12 @@ export function relativeReturn(
   return { stock: round1(stock), bench: round1(bench), diff: round1(stock - bench), days };
 }
 
+/** 法人占比至少要有幾成的日子有資料才算（冷快取時逐日回補常只先回最近幾天，2026-12-24 正式站 6488 的 5 日與 20 日因此算出同一個數字）。 */
+export const INSTITUTIONAL_MIN_COVERAGE = 0.8;
+
 /**
  * 近 n 日三大法人買賣超合計 ÷ 同期成交量 × 100（%）。只算法人資料有抓到、且日K有成交量的日子；
- * 一天都沒有回 null。days 與 candles 都是舊到新。
+ * 有資料的日子少於 n×INSTITUTIONAL_MIN_COVERAGE 回 null。days 與 candles 都是舊到新。
  */
 export function institutionalVolumeRatio(days: TwChipsDay[], candles: Candle[], n: number): number | null {
   const vol = new Map(dailyOnly(candles).map((c) => [c.time, c.volume]));
@@ -106,7 +109,7 @@ export function institutionalVolumeRatio(days: TwChipsDay[], candles: Candle[], 
     volume += v;
     used++;
   }
-  return used > 0 && volume > 0 ? Math.round((net / volume) * 10000) / 100 : null;
+  return used >= Math.ceil(n * INSTITUTIONAL_MIN_COVERAGE) && volume > 0 ? Math.round((net / volume) * 10000) / 100 : null;
 }
 
 /** 融資餘額較前一日增減（%）；查不到回 null。 */
@@ -370,8 +373,9 @@ async function loadStockGauges(symbol: string, marketHint: Market | undefined): 
 export function isDegradedStockGauges(g: StockGauges | null): boolean {
   if (!g) return true;
   if (g.gauges.some((x) => x.score == null)) return true;
+  // 台股主力動向的前兩項（近 5／20 日法人占比）算不出來＝法人逐日資料還在回補，短快取讓下一次補齊。
   const mainForce = g.gauges.find((x) => x.key === "mainForce");
-  return !!mainForce && mainForce.components?.[0]?.score == null;
+  return !!mainForce && (mainForce.components?.[0]?.score == null || mainForce.components?.[1]?.score == null);
 }
 
 /** 個股儀表（唯一入口）；查不到報價回 null。10 分鐘快取（抓不到或部分暫缺只快取 60 秒）。 */
@@ -379,8 +383,8 @@ export async function getStockGauges(symbolInput: string, marketHint?: Market): 
   const symbol = normalizeSymbol(symbolInput);
   const market = marketHint ?? detectMarket(symbol);
   return cachedWithDegradedPredicate<StockGauges | null>(
-    // v2：部分暫缺改短快取（v1 會把暫缺結果快取 10 分鐘）
-    `indicators:stock:v2:${market}:${symbol}`,
+    // v3：法人占比資料不足 8 成改暫缺（v2 會把只回補到幾天的 5 日數字當成 20 日）；v2：部分暫缺改短快取
+    `indicators:stock:v3:${market}:${symbol}`,
     STOCK_TTL_MS,
     STOCK_DEGRADED_TTL_MS,
     isDegradedStockGauges,
