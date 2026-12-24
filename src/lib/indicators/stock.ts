@@ -267,6 +267,12 @@ export function relStrengthGauge(
     };
   });
   const score = averageScores(components);
+  // 分數是各天期平均；短中期方向相反時要講清楚，否則「比大盤弱」配「近 20 日 +10」會像自相矛盾（12/24 6488）
+  const diffs = REL_STRENGTH_DAYS.map((n) => relativeReturn(stock, bench, n)?.diff ?? null);
+  const mixed = diffs.some((d) => d != null && d > 0) && diffs.some((d) => d != null && d < 0);
+  const horizonText = mixed
+    ? `；短中期方向不同：${REL_STRENGTH_DAYS.map((n, i) => (diffs[i] == null ? null : `近 ${n} 日 ${signed(diffs[i]!, 1)}`)).filter(Boolean).join("、")} 個百分點`
+    : "";
   const vsExtra = extra ? relativeReturn(stock, extra.candles, REL_STRENGTH_DAYS[0]) : null;
   const r20 = relativeReturn(stock, bench, REL_STRENGTH_DAYS[0]);
   const last = dailyOnly(stock).at(-1);
@@ -277,7 +283,7 @@ export function relStrengthGauge(
     summary:
       score == null
         ? "資料暫缺"
-        : `${score > 60 ? `比${benchName}強` : score < 40 ? `比${benchName}弱` : `跟${benchName}差不多`}（50＝跟大盤一樣）${
+        : `${score > 60 ? `比${benchName}強` : score < 40 ? `比${benchName}弱` : `跟${benchName}差不多`}（${REL_STRENGTH_DAYS.join("／")} 日平均，50＝跟大盤一樣）${horizonText}${
             vsExtra ? `；近 ${REL_STRENGTH_DAYS[0]} 日相對 ${extra!.name} ${signed(vsExtra.diff, 1)} 個百分點` : ""
           }`,
     asOf: last?.time ?? null,

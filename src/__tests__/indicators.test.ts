@@ -24,7 +24,7 @@ import {
   usageScore,
 } from "@/lib/indicators/score";
 import { breadthDivergenceNote, fearComponents, FEAR_LABEL_BREADTH, FEAR_LABEL_MA20, FEAR_LABEL_MOMENTUM, retailGauge } from "@/lib/indicators/market";
-import { institutionalVolumeRatio, relativeReturn, getStockGauges, isDegradedStockGauges } from "@/lib/indicators/stock";
+import { institutionalVolumeRatio, relativeReturn, relStrengthGauge, getStockGauges, isDegradedStockGauges } from "@/lib/indicators/stock";
 import { buildFuturesPositioning, parsePcRatioHtml } from "@/lib/data/taifexOpenData";
 import { parseMarketBreadth } from "@/lib/data/marketBreadth";
 import { aggregateMarginTotals, getChipsRatios } from "@/lib/data/chipsRatios";
@@ -197,6 +197,17 @@ describe("比較指數與法人占比", () => {
     expect(relativeReturn(s, b, 20)).toEqual({ stock: round1(((160 / 140) - 1) * 100), bench: 0, diff: round1(((160 / 140) - 1) * 100), days: 20 });
     expect(relativeReturn(s.slice(1), b, 60)?.days).toBe(59);
     expect(relativeReturn(s.slice(0, 30), b, 60)).toBeNull();
+  });
+  it("短中期方向相反時摘要講清楚兩個天期（12/24 6488：比大盤弱卻寫近 20 日 +11.8）", () => {
+    // 60 日前 100 → 20 日前 50 → 現在 55：近 20 日 +10%、近 60 日 −45%；基準持平
+    const s = candles(Array.from({ length: 61 }, (_, i) => (i <= 40 ? 100 - (50 * i) / 40 : 50 + ((i - 40) * 5) / 20)));
+    const b = candles(Array(61).fill(100));
+    const g = relStrengthGauge(s, b, "加權指數");
+    expect(g.summary).toContain("比加權指數弱");
+    expect(g.summary).toContain("20／60 日平均");
+    expect(g.summary).toContain("短中期方向不同：近 20 日 +10.0、近 60 日 −45.0 個百分點");
+    const up = relStrengthGauge(candles(Array.from({ length: 61 }, (_, i) => 100 + i)), b, "加權指數");
+    expect(up.summary).not.toContain("短中期方向不同");
   });
   it("近 n 日法人買賣超÷同期成交量；法人缺的日子不算，有資料的日子不到 8 成回 null", () => {
     const c = candles(Array(10).fill(10), 1000);
