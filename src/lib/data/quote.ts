@@ -34,9 +34,9 @@ export function quoteTtlMs(market: Market): number {
  */
 async function fetchTwQuote(symbol: string): Promise<Quote> {
   const exchange = resolveTwExchange(symbol);
-  if (exchange === "TPEx") return fetchListed(symbol, "TPEx");
+  if (exchange === "TPEx") return retryListedOnce(() => fetchListed(symbol, "TPEx"));
   if (exchange === "Emerging") return fetchEmergingQuoteChecked(symbol);
-  if (exchange === "TWSE") return fetchListed(symbol, "TWSE");
+  if (exchange === "TWSE") return retryListedOnce(() => fetchListed(symbol, "TWSE"));
   try {
     return await fetchListed(symbol, "TWSE");
   } catch (err) {
@@ -49,6 +49,27 @@ async function fetchTwQuote(symbol: string): Promise<Quote> {
         throw err;
       }
     }
+  }
+}
+
+/** 第一次失敗後，還來得及（總時限 QUOTE_LOAD_BUDGET_MS 內）就重試的最晚時間點。 */
+export const LISTED_RETRY_DEADLINE_MS = 4_800;
+const LISTED_RETRY_GAP_MS = 300;
+
+/**
+ * 已知上市／上櫃的股票：MIS 偶發逾時或斷線時再試同一個交易所一次。
+ * 2026-12-24 Muse 回報（FB15760597…）：09:20、09:21 /api/quote/0050 兩次 503（main 重現：第一次 5.3 秒後 503、
+ * 下一次 200）——MIS 4 秒逾時一次就放棄。第一次在 LISTED_RETRY_DEADLINE_MS 內失敗才重試，
+ * 兩次加起來（4.8＋0.3＋4 秒）仍在 9 秒總時限內。
+ */
+export async function retryListedOnce<T>(run: () => Promise<T>, now: () => number = Date.now): Promise<T> {
+  const startedAt = now();
+  try {
+    return await run();
+  } catch (err) {
+    if (now() - startedAt > LISTED_RETRY_DEADLINE_MS) throw err;
+    await new Promise((r) => setTimeout(r, LISTED_RETRY_GAP_MS));
+    return run();
   }
 }
 
