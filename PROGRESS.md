@@ -426,7 +426,9 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 **12/24 11:05 使用者「繼續」→ 派 3 個 agent 平行做 Muse 新功能（共用規矩 scratchpad\dispatch-common.md；agent 不碰 catalog.ts／manual.ts／docs／warm-cache／PROGRESS，報告端點規格由 main 統一整合；時限 150 分，約 13:35 前回報）：**
   - ⏳ EVT（Opus medium）：事件行事曆＋注意／處置股（FBae83709e）＋當沖比／借券賣出（FB6ca6454c 後半）：`src/lib/data/events/`、`/api/events/calendar`、`/api/events/stock/{symbol}`、個股頁「事件與風險」、新頁 /calendar、建議清單與模擬組合卡片警示（不改選股）。
   - ⏳ MKT（Opus medium）：類股熱力圖 Treemap＋RRG（FBb765c66f）＋法人買賣超雙榜與連買天數（FBd39e6308 前半）：`/api/market/sector-heatmap`、`sector-rrg`、`institutional-rank`、新頁 /market。
-  - ⏳ STR（Sonnet medium）：策略條件可引用市場／個股儀表（market_gauge、stock_gauge）＋回測漲跌停一價擋單、vs0050 超額／資訊比率／追蹤誤差、樣本內外分段（FB6ca6454c 前半、FB23363efe）。
+  - ✅ STR 完成（`af708e8` `d578371` `e0c40ec`；全套 1037 過、build 過、改前後 3 個模板回測逐值相同）＋main 補 ETF 升降單位（`338c256`）。整合用的端點規格／changelog／手冊草稿存在 scratchpad\integrate-STR.md（**內容摘要**：POST /api/strategy/backtest 新增 splitDay；result 加 excessReturnPct、informationRatio、trackingErrorPct、limitBlocked、stats.costPct、segments；指標類型 market_gauge／stock_gauge（回測列 unsupported））。未驗：375 寬、實際建立 gauge 策略端到端。
+  - **12/24 11:20 用量 93% 收尾中**：EVT（`ef0ae7e` 資料層已推）、MKT（`36b46d0` 資料層＋API 已推，`src/app/market/` 畫面未提交）仍在跑，已通知小步提交、未完成存 patch 到 scratchpad\EVT\、scratchpad\MKT\。**接手時**：先 `git log` 看兩個 agent 最後提交；agent 若已中斷，照派工（scratchpad\dispatch-common.md＋本節 EVT／MKT 描述）重派只做未完成部分；全部完成後 main 做整合（catalog.ts 三份端點＋changelog＋catalogVersion、manual.ts、gen-docs、warm-cache、SiteHeader 加 /market、/calendar），再派獨立驗證，最後把 FBae83709e、FBb765c66f、FBd39e6308、FB6ca6454c、FB23363efe（已完成）相關回報標完成並寫明未做部分（選股器 preset 已有既有條件不另做）。
+  - ⏳ FB7b7d 策略準確度分析：`py scripts/check-rating-log.py` 背景跑過一次（輸出未分析），接手時重跑看「建議買進」對同市值超額與 t 值。
   - main 收到報告後：整合 catalog.ts（新端點＋changelog＋catalogVersion）、manual.ts、gen-docs、warm-cache、SiteHeader 導覽（/market、/calendar），再派獨立驗證；FB1c68f117（警示推播＋河流圖＋ETF 溢價）與 FB7b7d（策略準確度）排在之後。
 
 **12/24 10:45 儀表板兩個 agent 完成、獨立驗證通過（沒有 agent 在跑）：** 使用者原話：「整體畫面需要優化，現在太制式化了我需要畫面多些動態可愛一些，還要增加主力動向功能，然後各種數據還有各數據的散戶指數、恐懼指數、大盤指數、比較指數、推薦度」「融資融卷使用率等」「功能也要新增操作讓API可以撈到新功能」「不要叫做股情雷達，重新命名AI投資雷達，然後需要生產操作說明」。使用者選：主力動向＝免費資料推估（法人＋集保大戶＋融資券；分點要付費不做）、風格＝糖果圓潤＋吉祥物、指標＝大盤總覽＋每檔個股。共用型別 `src/lib/indicators/types.ts`（`92c6e7e`）。
