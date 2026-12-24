@@ -142,14 +142,16 @@ const DIR_OPTIONS = [
 ];
 const dirText = (d: unknown) => (d === "dead" ? "死亡交叉" : "黃金交叉");
 
-const WHO_OPTIONS = [
+/** 法人選項（策略條件與伺服器警示共用；value 對應下面的 netOf） */
+export const WHO_OPTIONS = [
   { value: "foreign", label: "外資" },
   { value: "trust", label: "投信" },
   { value: "dealer", label: "自營商" },
   { value: "total", label: "三大法人合計" },
 ];
-const whoText = (w: unknown) => WHO_OPTIONS.find((o) => o.value === w)?.label ?? "外資";
-function netOf(d: TwChipsDay, who: unknown): number | undefined {
+export const whoText = (w: unknown) => WHO_OPTIONS.find((o) => o.value === w)?.label ?? "外資";
+/** 某天某類法人（或三大法人合計）的買賣超股數；策略條件與伺服器警示共用這一個算法 */
+export function netOf(d: TwChipsDay, who: unknown): number | undefined {
   if (who === "trust") return d.trustNet;
   if (who === "dealer") return d.dealerNet;
   if (who === "total") {

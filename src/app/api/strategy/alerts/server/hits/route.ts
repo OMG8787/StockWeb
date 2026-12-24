@@ -1,0 +1,30 @@
+import type { NextRequest } from "next/server";
+import { handle } from "@/lib/strategy/http";
+import { listAlertHits, readUserAlertRow } from "@/lib/strategy/serverAlertStore";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 伺服器警示的觸發紀錄：?from=&to=（YYYY-MM-DD，台北日期）&symbol=&limit=（預設 100、最多 500）。
+ * ?since=<ISO 時間>：只要這之後的新觸發（網站的通知用）；沒有新觸發時不讀紀錄表，只回 hasRules／lastHitAt。
+ */
+export const GET = (req: NextRequest) =>
+  handle(req, async (o) => {
+    const q = req.nextUrl.searchParams;
+    const since = q.get("since") ?? "";
+    if (since) {
+      const row = await readUserAlertRow(o.userId);
+      const hasRules = row.rules.some((r) => r.enabled);
+      if (!row.lastHitAt || row.lastHitAt <= since) return { hasRules, lastHitAt: row.lastHitAt || null, hits: [] };
+      return { hasRules, lastHitAt: row.lastHitAt, hits: await listAlertHits(o.userId, { sinceUtc: since, limit: 20 }) };
+    }
+    const from = q.get("from") ?? "";
+    const to = q.get("to") ?? "";
+    const hits = await listAlertHits(o.userId, {
+      from: DAY.test(from) ? from : undefined,
+      to: DAY.test(to) ? to : undefined,
+      symbol: q.get("symbol") ?? undefined,
+      limit: Number(q.get("limit")) || 100,
+    });
+    return { hits };
+  });

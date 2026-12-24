@@ -34,7 +34,11 @@ export type TableName =
   // API 金鑰（給 Muse 等 AI 代理、排程程式；只存雜湊）
   | "ApiKeys"
   // AI 代理寫入的新聞（含寫入當下的資料比對結果）
-  | "AgentNews";
+  | "AgentNews"
+  // 伺服器端警示：規則（每個帳號一列）、觸發紀錄（一次觸發一列）、每次評估的摘要（serverAlertStore.ts）
+  | "ServerAlerts"
+  | "AlertHits"
+  | "AlertRuns";
 export type Row = Record<string, string>;
 
 export const TABLE_KEYS: Record<TableName, string> = {
@@ -58,6 +62,9 @@ export const TABLE_KEYS: Record<TableName, string> = {
   VolumeHistory: "ID",
   ApiKeys: "ID",
   AgentNews: "ID",
+  ServerAlerts: "ID",
+  AlertHits: "ID",
+  AlertRuns: "ID",
 };
 
 export type StoreOp =
@@ -382,6 +389,7 @@ export class MemoryStore implements TableStore {
     const empty: Record<TableName, Row[]> = {
       Users: [], Sessions: [], LoginLog: [], Feedback: [], Holdings: [], Indicators: [], Strategies: [], Sims: [], SimTrades: [], SimNav: [],
       RatingLog: [], RatingConfirm: [], Learning: [], SimPortfolio: [], BriefArchive: [], ModelStats: [], Alerts: [], VolumeHistory: [], ApiKeys: [], AgentNews: [],
+      ServerAlerts: [], AlertHits: [], AlertRuns: [],
     };
     // 檔案模式每次都重讀：proxy 與 API 在 next dev 裡是不同的模組實例，不能各自快取
     if (!this.file) return (this.data ??= empty);

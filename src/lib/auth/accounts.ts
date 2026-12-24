@@ -619,6 +619,8 @@ export async function deleteUser(actor: SessionPayload, userId: string): Promise
       : []),
     { op: "deleteWhere", table: "Sims", col: "UserId", values: [userId] },
     { op: "deleteWhere", table: "Alerts", col: "ID", values: [userId] },
+    { op: "deleteWhere", table: "ServerAlerts", col: "ID", values: [userId] },
+    { op: "deleteWhere", table: "AlertHits", col: "UserId", values: [userId] },
     { op: "deleteWhere", table: "ApiKeys", col: "UserId", values: [userId] },
     // 最後才刪帳號本身：前面任何一步失敗，帳號還在，可以再按一次刪除
     { op: "delete", table: "Users", key: userId },
