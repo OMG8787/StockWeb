@@ -31,7 +31,7 @@ export async function getGlobalLinkage(): Promise<LinkageResult & { generatedAt:
 const FUND_FLOW_TTL_MS = 5 * 60_000;
 
 export function getFundFlow(): Promise<FundFlow> {
-  return cached("global:fundflow:v1", FUND_FLOW_TTL_MS, async () => {
+  return cached("global:fundflow:v2", FUND_FLOW_TTL_MS, async () => {
     const [dashboard, trend, rrg, global] = await Promise.all([
       getMarketDashboard(),
       getTaiexBelowMa(WEAK_MARKET_MA_DAYS).catch(() => null),

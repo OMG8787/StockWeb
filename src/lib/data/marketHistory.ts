@@ -148,7 +148,7 @@ function num(raw: string | undefined): number | undefined {
 // ---------- 指數日K ----------
 
 async function loadYahooCloses(symbol: string): Promise<DailyClose[]> {
-  return cached(`mkthist:yahoo:${symbol}:${taipeiToday()}:v1`, CANDLES_TTL_MS, async () => {
+  return cached(`mkthist:yahoo:${symbol}:${taipeiToday()}:v2`, CANDLES_TTL_MS, async () => {
     const candles = await withRetry(() => fetchUsCandles(symbol, "1y"));
     return candles.map((c) => ({ date: c.time.slice(0, 10), close: c.close, high: c.high }));
   });

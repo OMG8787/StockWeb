@@ -11,7 +11,7 @@ const TAIEX_DEGRADED_TTL_MS = 60_000;
 
 /** 加權指數 6 個月日K（一天一次快取，評等與獎勵計算共用；抓不到回空陣列）。 */
 export function getTaiexCandles(): Promise<Candle[]> {
-  return cachedListWithDegradedEmptyTtl<Candle>(`learning:taiex:6m:${taipeiDayKey()}`, TAIEX_CANDLES_TTL_MS, TAIEX_DEGRADED_TTL_MS, async () => {
+  return cachedListWithDegradedEmptyTtl<Candle>(`learning:taiex:6m:v2:${taipeiDayKey()}`, TAIEX_CANDLES_TTL_MS, TAIEX_DEGRADED_TTL_MS, async () => {
     try {
       return await fetchUsCandles(TAIEX_YAHOO_SYMBOL, "6m");
     } catch {
