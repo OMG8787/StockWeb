@@ -17,6 +17,9 @@ import LiveQuoteHeader from "@/components/LiveQuoteHeader";
 import PriceAlertForm from "@/components/PriceAlertForm";
 import StockGaugesSection from "@/components/gauges/StockGaugesSection";
 import StockEventsCard from "@/components/StockEventsCard";
+import ValuationRiverCard from "@/components/ValuationRiverCard";
+import EtfPremiumCard from "@/components/EtfPremiumCard";
+import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { DashboardSkeleton } from "@/components/gauges/MarketDashboardView";
 import { getQuote, getFundamentals, getEarnings, getChips, getMarketDepth, getMaterialAnnouncements, detectMarket, normalizeSymbol } from "@/lib/data";
 import type { Market } from "@/lib/data";
@@ -90,6 +93,9 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
     );
   }
 
+  if (quote.market === "TW") await ensureTwUniverseWarm();
+  const isEtf = quote.market === "TW" && findInUniverse(quote.symbol, "TW")?.kind === "etf";
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-(--gridline) bg-(--surface-1) p-6">
@@ -132,6 +138,18 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
       {quote.market === "TW" && quote.board !== "emerging" && (
         <Suspense fallback={<DashboardSkeleton label="事件與風險" />}>
           <StockEventsCard symbol={quote.symbol} />
+        </Suspense>
+      )}
+
+      {/* 2026-12-24 ETF 估計淨值與折溢價；個股則是本益比／殖利率河流圖（貴不貴的歷史錨），兩者都 Suspense 串流。 */}
+      {isEtf && (
+        <Suspense fallback={<DashboardSkeleton label="估計淨值與折溢價" />}>
+          <EtfPremiumCard symbol={quote.symbol} />
+        </Suspense>
+      )}
+      {quote.market === "TW" && !isEtf && quote.board !== "emerging" && (
+        <Suspense fallback={<DashboardSkeleton label="本益比／殖利率河流圖" />}>
+          <ValuationRiverCard symbol={quote.symbol} />
         </Suspense>
       )}
 

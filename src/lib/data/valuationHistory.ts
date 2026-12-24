@@ -1,0 +1,191 @@
+import { fetchWithTimeout } from "./cache";
+import { cachedWithDegradedNullTtl } from "./degradedCache";
+import { buildRiver, valuationConclusion, type River, type ValuationRow } from "@/lib/valuation/river";
+import { getChart } from "./chart";
+import { ensureTwUniverseWarm, findInUniverse } from "./universe";
+import { normalizeSymbol } from "./symbols";
+
+/**
+ * 個股估值歷史（本益比、殖利率）與河流圖。台股限定、ETF 沒有本益比。
+ * 主要來源：FinMind TaiwanStockPER（免金鑰，一次回 5 年逐日）；失敗時用證交所 BWIBBU／櫃買 peQryStock
+ * 只補最近 FALLBACK_MONTHS 個月（歷史較短，百分位可信度較低，回傳會註明）。
+ * 收盤價用站內日K（getChart 5y，證交所未還原價）——本益比是用當日未還原收盤價算的，兩者同一天才能反推 EPS。
+ */
+
+const FINMIND_URL = "https://api.finmindtrade.com/api/v4/data";
+const HISTORY_YEARS = 5;
+const HISTORY_TTL_MS = 12 * 3600_000;
+const HISTORY_DEGRADED_TTL_MS = 60_000;
+const FALLBACK_MONTHS = 6;
+const FALLBACK_GAP_MS = 2000;
+
+export type ValuationSource = "finmind" | "exchange";
+
+export interface ValuationHistoryRows {
+  rows: ValuationRow[];
+  source: ValuationSource;
+}
+
+function num(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const n = Number(v.replace(/,/g, "").trim());
+  return v.trim() && Number.isFinite(n) ? n : null;
+}
+
+/** FinMind 的 PER 為 0 代表虧損／無資料，一律轉 null。 */
+export function parseFinMindPer(payload: unknown): ValuationRow[] {
+  const data = (payload as { data?: unknown })?.data;
+  if (!Array.isArray(data)) return [];
+  const out: ValuationRow[] = [];
+  for (const r of data as Record<string, unknown>[]) {
+    const date = typeof r?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : null;
+    if (!date) continue;
+    const per = num(r.PER);
+    const y = num(r.dividend_yield);
+    out.push({ date, per: per != null && per > 0 ? per : null, yieldPct: y != null && y > 0 ? y : null });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** "115年12月01日"／"115/12/01" → "2026-12-01" */
+export function rocToIso(s: string): string | null {
+  const m = /^(\d{2,3})\D(\d{1,2})\D(\d{1,2})/.exec(s.trim());
+  if (!m) return null;
+  return `${Number(m[1]) + 1911}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+}
+
+/** 證交所 BWIBBU 個股月表：fields 日期、殖利率、股利年度、本益比、股價淨值比、財報年/季 */
+export function parseTwseBwibbu(payload: unknown): ValuationRow[] {
+  const p = payload as { stat?: string; data?: unknown };
+  if (p?.stat !== "OK" || !Array.isArray(p.data)) return [];
+  const out: ValuationRow[] = [];
+  for (const r of p.data as unknown[][]) {
+    const date = typeof r?.[0] === "string" ? rocToIso(r[0]) : null;
+    if (!date) continue;
+    const y = num(r[1]);
+    const per = num(r[3]);
+    out.push({ date, per: per != null && per > 0 ? per : null, yieldPct: y != null && y > 0 ? y : null });
+  }
+  return out;
+}
+
+/** 櫃買 peQryStock：tables[0].data 日期、本益比、殖利率、股利年度、淨值比、財報季（順序跟證交所不同）。 */
+export function parseTpexPe(payload: unknown): ValuationRow[] {
+  const data = (payload as { tables?: { data?: unknown }[] })?.tables?.[0]?.data;
+  if (!Array.isArray(data)) return [];
+  const out: ValuationRow[] = [];
+  for (const r of data as unknown[][]) {
+    const date = typeof r?.[0] === "string" ? rocToIso(r[0]) : null;
+    if (!date) continue;
+    const per = num(r[1]);
+    const y = num(r[2]);
+    out.push({ date, per: per != null && per > 0 ? per : null, yieldPct: y != null && y > 0 ? y : null });
+  }
+  return out;
+}
+
+function taipeiToday(): string {
+  return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+}
+
+async function fetchFinMind(symbol: string): Promise<ValuationRow[]> {
+  const start = `${Number(taipeiToday().slice(0, 4)) - HISTORY_YEARS}-${taipeiToday().slice(5)}`;
+  const url = `${FINMIND_URL}?dataset=TaiwanStockPER&data_id=${encodeURIComponent(symbol)}&start_date=${start}`;
+  const res = await fetchWithTimeout(url, 15_000);
+  const rows = parseFinMindPer(await res.json());
+  if (rows.length < 30) throw new Error(`FinMind PER ${symbol}: only ${rows.length} rows`);
+  return rows;
+}
+
+async function fetchExchangeRecent(symbol: string, exchange: "TWSE" | "TPEx"): Promise<ValuationRow[]> {
+  const rows: ValuationRow[] = [];
+  const now = new Date(Date.now() + 8 * 3600_000);
+  for (let i = FALLBACK_MONTHS - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+    try {
+      if (exchange === "TWSE") {
+        const res = await fetchWithTimeout(`https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU?date=${y}${m}01&stockNo=${symbol}&response=json`, 8000);
+        rows.push(...parseTwseBwibbu(await res.json()));
+      } else {
+        const res = await fetchWithTimeout(`https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryStock?code=${symbol}&date=${y}/${m}/01&response=json`, 8000);
+        rows.push(...parseTpexPe(await res.json()));
+      }
+    } catch {
+      /* 缺哪個月就少哪個月 */
+    }
+    if (i > 0) await new Promise((r) => setTimeout(r, FALLBACK_GAP_MS));
+  }
+  if (rows.length < 20) throw new Error(`exchange PER ${symbol}: only ${rows.length} rows`);
+  return rows;
+}
+
+export function getValuationRows(symbol: string, exchange: "TWSE" | "TPEx"): Promise<ValuationHistoryRows | null> {
+  return cachedWithDegradedNullTtl<ValuationHistoryRows>(`valuation:rows:${symbol}:v1`, HISTORY_TTL_MS, HISTORY_DEGRADED_TTL_MS, async () => {
+    try {
+      return { rows: await fetchFinMind(symbol), source: "finmind" };
+    } catch (err) {
+      console.error("[valuation] FinMind failed:", symbol, err instanceof Error ? err.message : err);
+    }
+    try {
+      return { rows: await fetchExchangeRecent(symbol, exchange), source: "exchange" };
+    } catch (err) {
+      console.error("[valuation] exchange fallback failed:", symbol, err instanceof Error ? err.message : err);
+      return null;
+    }
+  });
+}
+
+export interface ValuationResult {
+  symbol: string;
+  name: string;
+  source: ValuationSource;
+  /** 最新一筆估值資料日 */
+  asOf: string;
+  historyDays: number;
+  historyStart: string;
+  per: River;
+  yield: River;
+  conclusion: string;
+  notes: string[];
+}
+
+export type ValuationError = { error: "not-tw" | "etf" | "not-found" | "unavailable"; message: string };
+
+export async function getValuation(symbolInput: string): Promise<ValuationResult | ValuationError> {
+  const symbol = normalizeSymbol(symbolInput);
+  await ensureTwUniverseWarm();
+  const entry = findInUniverse(symbol, "TW");
+  if (!entry) return { error: "not-found", message: `找不到台股代碼 ${symbol}` };
+  if (entry.kind === "etf") return { error: "etf", message: "ETF 是一籃子股票，沒有單一的本益比與殖利率河流圖；請改看估計淨值折溢價。" };
+  if (entry.exchange === "Emerging") return { error: "unavailable", message: "興櫃股票沒有每日本益比資料。" };
+  const exchange = entry.exchange === "TPEx" ? "TPEx" : "TWSE";
+
+  const [hist, chart] = await Promise.all([getValuationRows(symbol, exchange), getChart(symbol, "5y", "TW")]);
+  if (!hist || hist.rows.length === 0) return { error: "unavailable", message: "估值歷史資料暫時取不到，請稍後再試。" };
+  if (!chart || chart.candles.length === 0) return { error: "unavailable", message: "日K收盤價暫時取不到，無法推算河流圖，請稍後再試。" };
+
+  const closes = new Map<string, number>(chart.candles.map((c) => [c.time, c.close]));
+  const per = buildRiver("per", hist.rows, closes);
+  const yld = buildRiver("yield", hist.rows, closes);
+  const rows = hist.rows;
+  const notes: string[] = [];
+  if (hist.source === "exchange") notes.push(`免費歷史來源暫時不可用，改用證交所／櫃買近 ${FALLBACK_MONTHS} 個月資料，百分位的參考性較低。`);
+  if (per.skippedMonths > 0) notes.push(`有 ${per.skippedMonths} 個月本益比為負（虧損）或沒有資料，本益比河流不畫這些月份。`);
+  if (yld.skippedMonths > 0) notes.push(`有 ${yld.skippedMonths} 個月沒有配息資料，殖利率河流不畫這些月份。`);
+  if (per.lines.length === 0) notes.push("近年有效的本益比資料太少（可能長期虧損），無法畫本益比河流。");
+  return {
+    symbol,
+    name: entry.name,
+    source: hist.source,
+    asOf: rows[rows.length - 1].date,
+    historyDays: rows.length,
+    historyStart: rows[0].date,
+    per,
+    yield: yld,
+    conclusion: valuationConclusion(per.current, yld.current),
+    notes,
+  };
+}

@@ -13,6 +13,8 @@ export const ETF_PREMIUM_WARN_PCT = 2;
 /** 折價提示門檻（%）：成交價比估計淨值便宜達此值就提示（對買方是好事，但可能反映流動性或淨值延遲）。 */
 export const ETF_DISCOUNT_NOTE_PCT = -2;
 
+export const ETF_PREMIUM_NOTE = "估計淨值由投信即時估算；海外成分 ETF（美股、債券、期貨型）因時差與海外報價延遲，估計淨值可能落後，折溢價僅供參考。";
+
 export type EtfPremiumLevel = "premium" | "discount" | "normal";
 
 export function classifyEtfPremium(premiumPct: number | null | undefined): EtfPremiumLevel {
