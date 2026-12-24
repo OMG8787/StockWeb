@@ -240,6 +240,13 @@ export interface ApiChange {
 
 export const API_CHANGELOG: ApiChange[] = [
   {
+    date: "2026-12-24",
+    catalogVersion: "1a4c0a6d0681",
+    items: [
+      "美股／港股／日股報價與日 K：資料源某天的日 K 整根缺漏時（例如 12/22 美股），改用當天小時線補回，漲跌幅不再拿前兩個交易日的收盤當基準；新聞 check 的 changePercent 跟著修正。",
+    ],
+  },
+  {
     date: "2026-12-23",
     catalogVersion: "1a4c0a6d0681",
     items: [

@@ -92,7 +92,7 @@ function getYahooAuth(): Promise<YahooAuth | null> {
   return cached("yahoo:auth", 50 * 60_000, fetchYahooAuth);
 }
 
-interface YahooChartResult {
+export interface YahooChartResult {
   meta: {
     currency: string;
     symbol: string;
@@ -145,6 +145,81 @@ async function fetchYahooChart(symbol: string, range: ChartRange): Promise<Yahoo
   const data = (await res.json()) as YahooChartResponse;
   const result = data.chart.result?.[0];
   if (!result) throw new Error(data.chart.error?.description ?? `No Yahoo chart data for ${symbol}`);
+  if (emptyDailyBarIndexes(result).length) {
+    try {
+      fillDailyBarsFromHourly(result, await fetchYahooHourlyChart(symbol));
+    } catch {
+      // 補不到就維持原狀（空的那根照舊被跳過），不讓整個報價失敗
+    }
+  }
+  return result;
+}
+
+/** 只檢查最近這段期間的缺漏：小時線 range=1mo 只回得到這麼遠，也避免長區間每次都多打一次。 */
+const EMPTY_BAR_LOOKBACK_SEC = 28 * 86400;
+
+/**
+ * 日 K 裡「時間戳在、但開高低收全是 null」的那幾根（不含正在交易的當天）。
+ * 2026-12-24 Muse 回報（FB5999e7…、FB3bcaed…）：Yahoo 所有美股 12/22 的日 K 整根是空的
+ * （小時線證實當天有交易，NVDA 收 134.91），fetchUsQuote 往回找到 12/21 當昨收 →
+ * NVDA 漲跌幅 −0.49%（實際約 +4.4%）、新聞比對假背離；歷史 K 線也少一天。
+ */
+export function emptyDailyBarIndexes(result: YahooChartResult): number[] {
+  const ts = result.timestamp ?? [];
+  const q = result.indicators.quote[0];
+  if (!q || !ts.length) return [];
+  const off = result.meta.gmtoffset;
+  const liveDay = result.meta.regularMarketTime != null ? exchangeDateKey(result.meta.regularMarketTime, off) : "";
+  const since = ts[ts.length - 1] - EMPTY_BAR_LOOKBACK_SEC;
+  const out: number[] = [];
+  for (let i = 0; i < ts.length; i++) {
+    if (ts[i] < since) continue;
+    if (q.open[i] != null || q.high[i] != null || q.low[i] != null || q.close[i] != null) continue;
+    if (exchangeDateKey(ts[i], off) === liveDay) continue;
+    out.push(i);
+  }
+  return out;
+}
+
+/** 用同一檔的小時線把空的日 K 補回來（開＝第一筆、高低＝極值、收＝最後一筆、量＝加總）；回傳補了幾根。 */
+export function fillDailyBarsFromHourly(daily: YahooChartResult, hourly: YahooChartResult): number {
+  const q = daily.indicators.quote[0];
+  const hq = hourly.indicators.quote[0];
+  const hts = hourly.timestamp ?? [];
+  if (!q || !hq) return 0;
+  const off = daily.meta.gmtoffset;
+  let filled = 0;
+  for (const i of emptyDailyBarIndexes(daily)) {
+    const day = exchangeDateKey(daily.timestamp![i], off);
+    let open: number | null = null, high = -Infinity, low = Infinity, close: number | null = null, vol = 0;
+    for (let j = 0; j < hts.length; j++) {
+      const c = hq.close[j];
+      if (c == null || exchangeDateKey(hts[j], hourly.meta.gmtoffset ?? off) !== day) continue;
+      if (open == null) open = hq.open[j] ?? c;
+      high = Math.max(high, hq.high[j] ?? c);
+      low = Math.min(low, hq.low[j] ?? c);
+      close = c;
+      vol += hq.volume[j] ?? 0;
+    }
+    if (open == null || close == null) continue;
+    q.open[i] = open;
+    q.high[i] = high;
+    q.low[i] = low;
+    q.close[i] = close;
+    q.volume[i] = vol;
+    filled++;
+  }
+  return filled;
+}
+
+async function fetchYahooHourlyChart(symbol: string): Promise<YahooChartResult> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1mo&interval=1h`;
+  const res = await fetchWithTimeout(url, 4500, {
+    headers: { "User-Agent": YAHOO_UA, Accept: "application/json" },
+  });
+  const data = (await res.json()) as YahooChartResponse;
+  const result = data.chart.result?.[0];
+  if (!result) throw new Error(data.chart.error?.description ?? `No Yahoo hourly chart data for ${symbol}`);
   return result;
 }
 
