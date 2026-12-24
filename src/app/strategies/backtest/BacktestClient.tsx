@@ -40,6 +40,8 @@ export default function BacktestClient() {
   const [text, setText] = useState("2330 2317 2454 2308 2382 2881 2412 1301 2603 3711");
   const [years, setYears] = useState(1);
   const [cash, setCash] = useState(1_000_000);
+  /** 樣本內／樣本外切點（YYYY-MM-DD，空白＝不分段） */
+  const [splitDay, setSplitDay] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [data, setData] = useState<Resp | null>(null);
@@ -64,7 +66,7 @@ export default function BacktestClient() {
     try {
       setData(
         await api<Resp>("/api/strategy/backtest", {
-          body: { strategyId: chosen, symbols, years, initialCash: cash },
+          body: { strategyId: chosen, symbols, years, initialCash: cash, ...(splitDay ? { splitDay } : {}) },
           busyText: `回測中…（${symbols.length} 檔 × ${years} 年，第一次抓歷史日K約 10～60 秒）`,
         }),
       );
@@ -128,6 +130,29 @@ export default function BacktestClient() {
             <span>初始資金（元）</span>
             <input type="number" min={10000} step={10000} value={cash} onChange={(e) => setCash(Number(e.target.value))} className={`${inputCls} !w-40`} />
           </label>
+          <label className="block space-y-1">
+            <span>樣本外起始日（選填，之後的算樣本外）</span>
+            <span className="flex items-center gap-1">
+              <input type="date" value={splitDay} onChange={(e) => setSplitDay(e.target.value)} className={`${inputCls} !w-40`} />
+              <button
+                type="button"
+                className={`${btnGhost} text-xs`}
+                title="把最後 6 個月當作樣本外（用前面的期間看策略、用最後 6 個月檢驗有沒有過度配適）"
+                onClick={() => {
+                  const d = new Date();
+                  d.setMonth(d.getMonth() - 6);
+                  setSplitDay(d.toISOString().slice(0, 10));
+                }}
+              >
+                最後 6 個月
+              </button>
+              {splitDay && (
+                <button type="button" className={`${btnGhost} text-xs`} onClick={() => setSplitDay("")}>
+                  清除
+                </button>
+              )}
+            </span>
+          </label>
           <button type="button" className={btnPrimary} disabled={busy || !chosen || symbols.length === 0} onClick={run}>
             {busy ? "回測中…" : "▶ 開始回測"}
           </button>
@@ -140,6 +165,8 @@ export default function BacktestClient() {
             <li>停損、停利、最長持有天數、每檔投入比例、最多持有檔數都照策略設定（跟模擬倉同一套）。</li>
             <li>籌碼（法人買賣超）、基本面（本益比、殖利率、月營收）、本站綜合評等、即時五檔沒有逐日的歷史資料，回測時這些條件一律當作「不成立」——結果會列出被影響的條件。</li>
             <li>股價只做分割調整、不含股息（0050 對照也一樣）；股票名單是你現在選的，已下市的股票不在裡面（倖存者偏差），結果可能比實際好。</li>
+            <li>台股訂單成交日開盤若「一價鎖死」在漲停，買單買不到；鎖死在跌停，賣單賣不掉，當天不成交、隔天重新判斷（順延）；被擋的筆數會列在結果。</li>
+            <li>超額報酬＝策略總報酬減同期 0050；資訊比率＝每日超額報酬平均 ÷ 標準差 × √252（0050 缺資料的日子不計），越高代表超額越穩定。</li>
             <li>過去績效不代表未來。</li>
           </ul>
         </details>
@@ -161,9 +188,74 @@ export default function BacktestClient() {
             <Stat label="最大回撤" value={`${r.maxDrawdownPct.toFixed(2)}%`} cls="text-(--price-down)" sub="淨值從高點最多跌掉多少" tip="期間內淨值從最高點往下跌的最大幅度，越接近 0 越穩" />
             <Stat label="交易次數" value={`買 ${r.stats.buys}／賣 ${r.stats.sells}`} sub={r.stats.avgHoldDays == null ? "" : `平均持有 ${r.stats.avgHoldDays.toFixed(1)} 個交易日`} />
             <Stat label="勝率（已賣出）" value={r.stats.winRate == null ? "—" : `${r.stats.winRate.toFixed(0)}%`} sub={`${r.stats.wins}/${r.stats.sells} 筆賺錢`} />
-            <Stat label="已實現損益" value={`${money(r.stats.realized)} 元`} cls={upDownCls(r.stats.realized)} sub={`手續費＋證交稅 ${money(r.stats.fees)} 元`} />
+            <Stat label="已實現損益" value={`${money(r.stats.realized)} 元`} cls={upDownCls(r.stats.realized)} sub="已扣手續費與證交稅" />
             <Stat label="期末持股" value={`${r.openPositions.length} 檔`} sub="以最後收盤計入淨值" />
+            <Stat
+              label="對 0050 超額報酬"
+              value={r.excessReturnPct == null ? "—" : pct(r.excessReturnPct)}
+              cls={r.excessReturnPct == null ? "" : upDownCls(r.excessReturnPct)}
+              sub="策略總報酬 − 同期 0050（百分點）"
+            />
+            <Stat
+              label="資訊比率"
+              value={r.informationRatio == null ? "—" : r.informationRatio.toFixed(2)}
+              cls={r.informationRatio == null ? "" : upDownCls(r.informationRatio)}
+              sub={r.trackingErrorPct == null ? "樣本不足" : `追蹤誤差（年化）${r.trackingErrorPct.toFixed(1)}%`}
+              tip="每日超額報酬的平均 ÷ 標準差 × √252；越高代表贏 0050 的方式越穩定、不是靠少數幾天"
+            />
+            <Stat
+              label="交易成本"
+              value={`${money(r.stats.fees)} 元`}
+              sub={`佔初始資金 ${(r.stats.costPct ?? (r.stats.fees / r.initialCash) * 100).toFixed(2)}%（手續費＋證交稅）`}
+              tip="已經從淨值扣掉，不用再自己減"
+            />
+            <Stat
+              label="漲跌停擋單"
+              value={`買 ${r.limitBlocked?.buys ?? 0}／賣 ${r.limitBlocked?.sells ?? 0} 筆`}
+              sub="開盤一價鎖死、成交不了而順延"
+              tip={r.limitBlocked?.events.length ? r.limitBlocked.events.slice(0, 10).map((e) => `${e.day} ${e.symbol} ${e.side === "buy" ? "買" : "賣"}（${e.limit === "up" ? "漲停" : "跌停"}）`).join("\n") : "沒有被擋的訂單"}
+            />
           </div>
+
+          {r.segments && r.segments.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="font-semibold">樣本內 vs 樣本外</h2>
+              <p className="text-[12px] text-(--text-muted)">
+                各段報酬以該段起點的淨值為基準。樣本外表現遠不如樣本內，代表策略可能只是配合了過去的行情（過度配適）。
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
+                <table className="w-full min-w-[640px]">
+                  <thead className="border-b border-(--gridline)">
+                    <tr>
+                      {["", "期間", "交易日", "策略報酬", "0050", "超額", "最大回撤", "交易數", "勝率"].map((h) => (
+                        <th key={h} className={th}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.segments.map((g) => (
+                      <tr key={g.label} className="border-b border-(--gridline) last:border-0">
+                        <td className={`${td} font-medium`}>{g.label}</td>
+                        <td className={td}>
+                          {g.start}～{g.end}
+                        </td>
+                        <td className={td}>{g.tradingDays}</td>
+                        <td className={`${td} ${upDownCls(g.returnPct)}`}>{pct(g.returnPct)}</td>
+                        <td className={`${td} ${g.benchReturnPct == null ? "" : upDownCls(g.benchReturnPct)}`}>{g.benchReturnPct == null ? "—" : pct(g.benchReturnPct)}</td>
+                        <td className={`${td} ${g.excessReturnPct == null ? "" : upDownCls(g.excessReturnPct)}`}>{g.excessReturnPct == null ? "—" : pct(g.excessReturnPct)}</td>
+                        <td className={`${td} text-(--price-down)`}>{g.maxDrawdownPct.toFixed(2)}%</td>
+                        <td className={td}>{g.trades}</td>
+                        <td className={td}>{g.winRate == null ? "—" : `${g.winRate.toFixed(0)}%`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {splitDay && !r.segments && <p className="text-xs text-(--text-muted)">樣本外起始日 {splitDay} 不在回測期間（{r.start}～{r.end}）內，沒有分段。</p>}
 
           <section className={cardCls}>
             <h2 className="font-semibold">累計報酬走勢</h2>
