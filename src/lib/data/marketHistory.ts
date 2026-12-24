@@ -46,6 +46,12 @@ const UPSTREAM_CONCURRENCY = 3;
 const RETRY_ATTEMPTS = 3;
 /** 已收盤交易日的法人／融資資料、已結束月份的櫃買指數：不會再變 */
 const CLOSED_DATA_TTL_MS = 7 * 24 * 60 * 60_000;
+/**
+ * 當天公布的法人／融資資料：證交所當天下午先出初版、之後可能修正
+ * （2026-12-23 三大法人合計 15 時後抓到 −32.0 億，隔天證交所為 −49.49 億，被當成定稿快取 7 天）。
+ * 資料日是今天就只快取 1 小時，隔天起才視為定稿。
+ */
+const SAME_DAY_DATA_TTL_MS = 60 * 60_000;
 /** 本月的櫃買指數月表（每天會多一筆） */
 const OPEN_MONTH_TTL_MS = 30 * 60_000;
 /** Yahoo 日K（含盤中最新一根）與 FRED VIX */
@@ -87,6 +93,11 @@ export interface MarketHistory {
 
 function taipeiToday(): string {
   return new Date(Date.now() + 8 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+/** 逐日法人／融資資料的快取時間：資料日是今天（可能還會修正）用短 TTL，之前的交易日才當定稿 */
+export function dayDataTtl(date: string, today: string = taipeiToday()): number {
+  return date >= today ? SAME_DAY_DATA_TTL_MS : CLOSED_DATA_TTL_MS;
 }
 
 function taipeiHour(): number {
@@ -225,7 +236,7 @@ interface Bfi82uResponse {
 }
 
 async function loadInstitutionalDay(date: string): Promise<InstitutionalDay> {
-  return cached(`mkthist:bfi82u:${compact(date)}:v1`, CLOSED_DATA_TTL_MS, () =>
+  return cached(`mkthist:bfi82u:${compact(date)}:v2`, dayDataTtl(date), () =>
     withRetry(async () => {
       const url = `https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&dayDate=${compact(date)}&type=day`;
       const res = await fetchWithTimeout(url, 6000);
@@ -260,7 +271,7 @@ interface MiMargnSummaryResponse {
 }
 
 async function loadMarginDay(date: string): Promise<MarginDay> {
-  return cached(`mkthist:margin-ms:${compact(date)}:v1`, CLOSED_DATA_TTL_MS, () =>
+  return cached(`mkthist:margin-ms:${compact(date)}:v1`, dayDataTtl(date), () =>
     withRetry(async () => {
       const url = `https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?response=json&date=${compact(date)}&selectType=MS`;
       const res = await fetchWithTimeout(url, 8000);
