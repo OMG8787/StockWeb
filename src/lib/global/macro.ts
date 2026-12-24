@@ -39,6 +39,8 @@ export interface GlobalMacroResult {
   generatedAt: string;
   items: MacroItem[];
   missing: string[];
+  /** 抓不到的原因（去重；網址裡的金鑰已遮罩） */
+  reasons: string[];
   unavailable: string[];
 }
 
@@ -147,9 +149,12 @@ export function twPolicyRate(today: string): MacroItem {
 
 async function load(): Promise<GlobalMacroResult> {
   const missing: string[] = [];
+  const reasons = new Set<string>();
   const guard = <T,>(name: string, p: Promise<T>, empty: T) =>
     p.catch((err) => {
-      console.warn(`[global] ${name} 抓取失敗：`, (err as Error).message);
+      const why = (err as Error).message.replace(/https?:\/\/([^/\s]+)\S*/g, "$1").slice(0, 120);
+      reasons.add(why);
+      console.warn(`[global] ${name} 抓取失敗：`, why);
       return empty;
     });
   const fred = mapWithConcurrency(GLOBAL_MACRO, 5, (d) => guard(d.name, fredItem(d), null));
@@ -161,9 +166,9 @@ async function load(): Promise<GlobalMacroResult> {
   const items = [...f, twPolicyRate(taipeiDayKey()), gdp, ...pmi].filter((x): x is MacroItem => !!x);
   const order = Object.keys(MACRO_GROUPS);
   items.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-  return { generatedAt: new Date().toISOString(), items, missing, unavailable: MACRO_UNAVAILABLE };
+  return { generatedAt: new Date().toISOString(), items, missing, reasons: [...reasons].slice(0, 5), unavailable: MACRO_UNAVAILABLE };
 }
 
 export function getGlobalMacro(): Promise<GlobalMacroResult> {
-  return cachedWithDegradedPredicate("global:macro:v3", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
+  return cachedWithDegradedPredicate("global:macro:v4", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
 }

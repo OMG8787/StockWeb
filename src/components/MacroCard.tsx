@@ -18,7 +18,7 @@ function formatDate(date: string, monthly: boolean): string {
 
 export default async function MacroCard() {
   const snapshot = await getFredSnapshot();
-  if (!snapshot) return null;
+  if (!snapshot || snapshot.indicators.length === 0) return null;
   const byKey = new Map(snapshot.indicators.map((i) => [i.key, i]));
 
   return (
