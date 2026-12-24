@@ -19,6 +19,9 @@ import {
 import { getMarketHistory } from "@/lib/data/marketHistory";
 import { getMarketDashboard } from "@/lib/indicators/market";
 import { getConceptScreen } from "@/lib/data/conceptScreen";
+import { getEventCalendar, getStockEvents } from "@/lib/data/events";
+import { getSectorRrg } from "@/lib/data/sectorIndices";
+import { getInstitutionalRank } from "@/lib/data/institutionalRank";
 import { getDailyBrief } from "@/lib/ai/brief";
 import { getActionBrief } from "@/lib/ai/actionBrief";
 import { getNewsFeed } from "@/lib/ai/newsfeed";
@@ -158,6 +161,12 @@ export async function GET(req: NextRequest) {
       { label: "chips", market: "TW", slow: true, run: () => getChips(WARM_PROBE_SYMBOL, "TW") },
       { label: "earnings", market: "TW", slow: true, run: () => getEarnings(WARM_PROBE_SYMBOL, "TW") },
       { label: "announcements", market: "TW", slow: true, run: () => getMaterialAnnouncements(WARM_PROBE_SYMBOL, "TW") },
+      // 事件行事曆（除權息、法說、處置／注意股；lib/data/events）：整包快取，用 2330 順帶預熱個股事件會用到的當沖、借券表。
+      { label: "event calendar", market: "TW", slow: true, run: () => getEventCalendar(14) },
+      { label: "stock events", market: "TW", slow: true, run: () => getStockEvents(WARM_PROBE_SYMBOL) },
+      // 市場熱度頁：類股 RRG（週收盤，冷快取要呼叫 3 次才抓齊，靠 30 分鐘一次的 slow 層慢慢補）、法人排行（盤後資料）。
+      { label: "sector rrg", market: "TW", slow: true, run: () => getSectorRrg() },
+      { label: "institutional rank", market: "TW", slow: true, run: () => getInstitutionalRank("total", "buy", 1, "all") },
       // AI 學習循環的每日工作（評等紀錄算獎勵、更新權重／相似案例／成績看板）：盤中與當天已做完時立刻略過，
       // 實際只有收盤後第一次預熱會跑（一天一次，見 learning/learningStore.ts）。
       { label: "learning (daily)", run: () => runLearningUpdate().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },

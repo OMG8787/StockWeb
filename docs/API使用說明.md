@@ -375,7 +375,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 9. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 10. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（67 個） {#endpoints}
+## 8. API 一覽（73 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -506,6 +506,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/strategy/sims/{id}/run` — 立即依策略執行一次（同一交易日只執行一次）
 
 - 權限：模擬倉與策略
+- 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、資料沒抓到的檔數、名單來源失敗或選出 0 檔的原因
+- 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。
 
 #### `GET /api/strategy/strategies` — 我的策略列表
 
@@ -557,8 +559,9 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/strategy/backtest` — 策略回測 1～3 年（隔日開盤成交，對照 0050）
 
 - 權限：模擬倉與策略
-- body：{ strategyId, symbols: string[], years: 1|2|3, initialCash }
-- 回傳：reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported）；用到籌碼／基本面／本站評等的條件沒有歷史資料，一律當作不成立
+- body：{ strategyId, symbols: string[], years: 1|2|3, initialCash, splitDay?: YYYY-MM-DD（樣本外起始日，含當天；給了就分樣本內／樣本外兩段統計） }
+- 回傳：reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported；excessReturnPct 對 0050 超額報酬、informationRatio 資訊比率、trackingErrorPct 追蹤誤差、stats.costPct 手續費＋證交稅佔初始資金%、limitBlocked{buys,sells,events[{day,symbol,side,limit}]} 漲跌停一價鎖死擋掉的單、segments[樣本內／樣本外：start,end,tradingDays,returnPct,benchReturnPct,excessReturnPct,maxDrawdownPct,trades,sells,winRate,fees]）；用到籌碼／基本面／本站評等／儀表分數的條件沒有歷史資料，一律當作不成立
+- 💡 成交規則：隔日開盤價成交；開盤一價鎖在漲停（買）或跌停（賣）時當天成交不了，隔天重新判斷。ETF 依 50 元以下／以上的升降單位判斷漲跌停價；新上市前五日（無漲跌幅限制）未特別處理。
 
 #### `POST /api/strategy/compare` — 策略疊圖：多個策略在同一批股票的買賣點比較
 
@@ -579,7 +582,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   {"sources":[{"source":"ai","mode":"action_picks","count":10},{"source":"metric","metric":"volume_today","position":"top","count":20}],"mode":"union"}
   ```
-- 💡 sources 是陣列（最多 8 個、可複選；sourceMode：union＝聯集、intersect＝交集），每個元素是下列其中一種：①{"source":"all"} 全市場；②{"source":"list","symbols":["2330","2317"]} 自選（最多 100 檔）；③{"source":"metric","metric":"volume_today","position":"top","count":20} 依指標排名，metric＝volume_today（成交量（當日））、volume_5d（成交量（5 日平均））、volume_week（成交量（當週累計））、volume_month（成交量（當月累計））、turnover（成交值（當日））、change_pct（漲跌幅（當日））、pe（本益比）、dividend_yield（殖利率）、price（股價）；position＝top（前段（最高））、middle（中段）、bottom（後段（最低））；count＝10|20|30|50|100；④{"source":"ai","mode":"action_picks","count":10} AI 建議名單（mode 只有 action_picks）；⑤{"source":"watchlist"} 我的關注；⑥{"source":"smart"} 我的智能清單；⑦{"source":"strategy"} 依模擬倉選的策略的篩選條件選股（模擬倉與預覽可用，策略本身不能用）。
+- 回傳：items（symbol、market、name、tags＝來自第幾個來源）、counts（每個來源選出幾檔，-1＝這個來源失敗）、labels、errors[{index,message}]（失敗的來源與原因，例如全市場報價表暫時抓不到）、emptyNotes[{index,message}]（沒失敗但選出 0 檔的來源與原因，例如今日建議因大盤跌破 60 日線暫停）
+- 💡 sources 是陣列（最多 8 個、可複選；sourceMode：union＝聯集、intersect＝交集），每個元素是下列其中一種：①{"source":"all"} 全市場；②{"source":"list","symbols":["2330","2317"]} 自選（最多 100 檔）；③{"source":"metric","metric":"volume_today","position":"top","count":20} 依指標排名，metric＝volume_today（成交量（當日））、volume_5d（成交量（5 日平均））、volume_week（成交量（當週累計））、volume_month（成交量（當月累計））、turnover（成交值（當日））、change_pct（漲跌幅（當日））、pe（本益比）、dividend_yield（殖利率）、price（股價）；position＝top（前段（最高））、middle（中段）、bottom（後段（最低））；count＝10|20|30|50|100；④{"source":"ai","mode":"action_picks","count":10} AI 建議名單（mode 只有 action_picks）；⑤{"source":"watchlist"} 我的關注；⑥{"source":"smart"} 我的智能清單；⑦{"source":"strategy"} 依模擬倉選的策略的篩選條件選股（模擬倉與預覽可用，策略本身不能用）。 依指標排名或全市場來源：全市場即時報價只抓到不到 300 檔時會重抓一次，仍不足就記成來源失敗（errors），不會默默回 0 檔。
 
 #### `GET /api/strategy/smart-list` — 我的智能清單（設定＋清單內容）
 
@@ -648,10 +652,68 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：行情瀏覽
 
-#### `GET /api/sectors` — 產業類股表現
+#### `GET /api/sectors` — 產業類股名稱清單（漲跌幅、市值、家數請用 /api/market/sector-heatmap）
 
 - 權限：行情瀏覽
 - 網址參數：market=TW|US
+
+#### `GET /api/market/sector-heatmap` — 類股熱力圖：每個類股的市值加權漲跌、市值、漲跌家數與成分股
+
+- 權限：行情瀏覽
+- 網址參數：exchange=TWSE|TPEX|all（預設 all）
+- 範例：
+
+  ```json
+  /api/market/sector-heatmap?exchange=TWSE
+  ```
+- 回傳：exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率，偏低時數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt
+
+#### `GET /api/market/sector-rrg` — 類股輪動 RRG：上市各類股相對加權指數的強弱四象限
+
+- 權限：行情瀏覽
+- 回傳：asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt
+- 💡 只有上市 32 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。
+
+#### `GET /api/market/institutional-rank` — 三大法人買賣超排行（單日／近 5 日，附連買連賣天數）
+
+- 權限：行情瀏覽
+- 網址參數：investor=foreign|trust|dealer|total、side=buy|sell、days=1|5、exchange=TWSE|TPEX|all（預設 total、buy、1、all）
+- 範例：
+
+  ```json
+  /api/market/institutional-rank?investor=foreign&side=buy&days=1
+  ```
+- 回傳：items[{rank、symbol、name、exchange、netShares、netLots（張）、estValue（股數×現價估算的金額）、price、changePercent、streakDays（連買或連賣天數）、streakCapped（已達查詢上限）}]、note
+- 💡 法人資料約 15:00～16:00 公布，盤中看到的是前一交易日。
+
+#### `GET /api/events/calendar` — 事件行事曆：除權息、法說會、月營收與財報期限、處置／注意股
+
+- 權限：行情瀏覽
+- 網址參數：days=1～31（預設 14，超出回 400）
+- 範例：
+
+  ```json
+  /api/events/calendar?days=14
+  ```
+- 回傳：today、from、to、items[{type（exDividend|conference|monthlyRevenue|financialReport|disposalStart|disposalEnd）、date、symbol、name、board、text}]、disposals[{symbol、name、board、announcedDate、startDate、endDate、reason、round、measures、measuresText}]、attention[{symbol、name、board、date、reason、count}]、partial（有來源沒抓到）
+- 💡 月營收（每月 10 日）與財報期限只順延週末，不含國定假日。
+
+#### `GET /api/events/stock/{symbol}` — 個股事件與風險：處置／注意、除權息、法說會、當沖比、借券賣出
+
+- 權限：行情瀏覽
+- 範例：
+
+  ```json
+  /api/events/stock/2330
+  ```
+- 回傳：symbol、today、disposal?（含 label）、attention?、exDividend?（含 daysUntil）、conference?、monthlyRevenueDeadline、financialReportDeadline?、dayTrade?{date、dayTradeShares、ratioPct、level（hot|high|normal）、levelLabel、suspension}、sbl?{date、prevBalance、sold、returned、balance、change、changePct、surge}、warnings[{level（danger|warn|info）、code、text}]
+- 💡 只限台股（美股回 400）。當沖比 ≥60%＝過熱（證交所注意股門檻）、≥40%＝偏高；分母是一般交易成交量，數字略偏高。借券賣出餘額只跟前一交易日比較。
+
+#### `GET /api/events/flags` — 多檔處置／注意股標籤（清單頁用）
+
+- 權限：行情瀏覽
+- 網址參數：symbols=2330,2317（最多 100 檔）
+- 回傳：today、flags{代號:{symbol、disposal?{startDate、endDate、measuresText、round、upcoming}、attention?{date、reason}}}（沒有事件的代號不會出現）
 
 #### `GET /api/momentum` — 技術訊號共振股（候選，不是推薦）
 
@@ -805,7 +867,16 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`e9a5aa6dad59`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`ac08a7e5eed3`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-24
+
+- 新增「市場熱度」：GET /api/market/sector-heatmap（類股熱力圖，大小＝市值、紅漲綠跌、含成分股）、GET /api/market/sector-rrg（類股輪動 RRG 四象限）、GET /api/market/institutional-rank（三大法人買賣超雙榜，單日／近 5 日、連買連賣天數）。網頁在 /market。
+- 新增「事件行事曆」：GET /api/events/calendar（除權息、法說會、財報與月營收期限、處置／注意股）、GET /api/events/stock/{symbol}（個股事件與風險，含當沖比、借券賣出）、GET /api/events/flags（多檔處置／注意標籤）。網頁在 /calendar；建議清單與模擬組合裡的處置／注意股加紅／橘警示標籤。
+- POST /api/strategy/backtest 新增 splitDay（樣本外起始日）；result 新增 excessReturnPct、informationRatio、trackingErrorPct、stats.costPct、limitBlocked（漲跌停鎖死擋單）、segments（樣本內／樣本外分段）。
+- 參考指標新增 market_gauge（市場儀表：fear／retail／mainForce／marginUse／shortUse）與 stock_gauge（個股儀表：retail／mainForce／marginUse／shortUse／relStrength／recommend），條件 lt／gt 0～100；沒有逐日歷史，回測列在 unsupported。
+- POST /api/strategy/screen 新增 emptyNotes（選出 0 檔的來源與原因）；全市場報價表抓不到時記成來源失敗（errors），不再默默回 0 檔。模擬倉名單為空時執行說明寫明原因並記檢查紀錄。
+- GET /api/sectors 說明改為「類股名稱清單」；各類股漲跌幅、市值、漲跌家數改用 /api/market/sector-heatmap。
 
 ### 2026-12-24
 

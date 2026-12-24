@@ -32,7 +32,15 @@ export const NAV_ITEMS: NavItem[] = [
       { href: "/scoreboard", label: "成績看板", desc: "歷史評等的實際表現與勝率" },
     ],
   },
-  { href: "/highlights", label: "每日焦點" },
+  {
+    href: "/highlights",
+    label: "每日焦點",
+    children: [
+      { href: "/highlights", label: "🔥 每日焦點", desc: "漲跌幅榜、成交量榜、技術訊號共振股" },
+      { href: "/market", label: "🗺 市場熱度", desc: "類股熱力圖、類股輪動 RRG、三大法人買賣超排行" },
+      { href: "/calendar", label: "📅 事件行事曆", desc: "除權息、法說會、財報期限、處置／注意股" },
+    ],
+  },
   { href: "/portfolio", label: "AI 模擬組合" },
   {
     href: "/sim",
