@@ -358,7 +358,7 @@ function isDegraded(h: MarketHistory): boolean {
 export async function getMarketHistory(): Promise<MarketHistory> {
   try {
     return await cachedWithDegradedPredicate(
-      `mkthist:bundle:${taipeiToday()}:v1`,
+      `mkthist:bundle:${taipeiToday()}:v2`,
       BUNDLE_TTL_MS,
       BUNDLE_DEGRADED_TTL_MS,
       isDegraded,
