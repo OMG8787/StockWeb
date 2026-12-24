@@ -1,6 +1,6 @@
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import { fetchWithTimeout, mapWithConcurrency } from "@/lib/data/cache";
-import { fetchObservations } from "@/lib/data/fred";
+import { fetchObservations, observationSource } from "@/lib/data/fred";
 import { HEAVY_SWR_MS } from "@/lib/data/swrPolicy";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { GLOBAL_MACRO, MACRO_GROUPS, MACRO_UNAVAILABLE, TW_POLICY_RATE, type GlobalMacroDef, type MacroGroup } from "./macroDefs";
@@ -82,7 +82,7 @@ export function toItem(d: Pick<GlobalMacroDef, "key" | "name" | "group" | "frequ
 const LIMIT = { yoy: 40, mom: 26, diff: 26, level: 260 } as const;
 
 async function fredItem(d: GlobalMacroDef): Promise<MacroItem | null> {
-  return toItem(d, transformObs(await fetchObservations(d.seriesId, LIMIT[d.transform]), d.transform, d.scale), "FRED");
+  return toItem(d, transformObs(await fetchObservations(d.seriesId, LIMIT[d.transform]), d.transform, d.scale), observationSource(d.seriesId));
 }
 
 /** 主計總處總體統計資料庫：經濟成長率（%，季，較去年同季） */
@@ -170,5 +170,5 @@ async function load(): Promise<GlobalMacroResult> {
 }
 
 export function getGlobalMacro(): Promise<GlobalMacroResult> {
-  return cachedWithDegradedPredicate("global:macro:v4", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
+  return cachedWithDegradedPredicate("global:macro:v5", TTL_MS, DEGRADED_TTL_MS, (v) => v.missing.length > 0, load, { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 });
 }

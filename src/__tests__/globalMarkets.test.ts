@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFredCsv } from "@/lib/data/fred";
+import { parseBls, parseTreasury } from "@/lib/data/officialMacro";
 import { ASSETS } from "@/lib/global/assets";
 import { alignSeries, changeOf, computeChanges, correlation, direction, indexPrevClose, twImpact } from "@/lib/global/calc";
 import { buildCalendar, CENTRAL_BANKS, RELEASES, toTaipei } from "@/lib/global/calendar";
@@ -156,5 +157,19 @@ describe("FRED 免金鑰 CSV", () => {
     expect(parseFredCsv("observation_date,DGS10\n2026-12-22,5.01\n2026-12-23,\n2026-12-24,5.03\n")).toEqual([
       { date: "2026-12-24", value: "5.03" }, { date: "2026-12-23", value: "" }, { date: "2026-12-22", value: "5.01" },
     ]);
+  });
+});
+
+describe("免金鑰官方總經來源", () => {
+  it("勞工統計局：缺的月份是 - 要濾掉、新到舊", () => {
+    const d = (period: string, value: string) => ({ year: "2026", period, value });
+    const t = parseBls({ Results: { series: [{ seriesID: "LNS14000000", data: [d("M09", "4.1"), d("M10", "-"), d("M11", "4.0"), d("M13", "4.2")] }] } });
+    expect(t.UNRATE).toEqual([{ date: "2026-11-01", value: 4 }, { date: "2026-09-01", value: 4.1 }]);
+    expect(t.CPIAUCSL).toEqual([]);
+  });
+  it("財政部：依欄名取 2 年與 10 年、算利差", () => {
+    const t = parseTreasury('Date,"1 Mo","2 Yr","10 Yr"\n12/22/2026,4.3,4.85,5.02\n12/23/2026,4.35,4.86,5.03\n');
+    expect(t.DGS10[0]).toEqual({ date: "2026-12-23", value: 5.03 });
+    expect(t.T10Y2Y).toEqual([{ date: "2026-12-23", value: 0.17 }, { date: "2026-12-22", value: 0.17 }]);
   });
 });

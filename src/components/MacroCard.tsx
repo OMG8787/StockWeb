@@ -25,10 +25,10 @@ export default async function MacroCard() {
     <div className="mt-3 rounded-lg border border-(--gridline) bg-(--surface-1) p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-semibold">美國總體經濟</h3>
-        <p className="text-[12px] text-(--text-muted)">FRED 官方統計・非即時，日期為資料所屬日</p>
+        <p className="text-[12px] text-(--text-muted)">美國官方統計・非即時，日期為資料所屬日</p>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
-        {MACRO_SERIES.map((def) => {
+        {MACRO_SERIES.filter((def) => byKey.has(def.key)).map((def) => {
           const ind = byKey.get(def.key);
           const monthly = def.frequency === "monthly";
           const delta = ind ? macroDelta(ind.value, ind.prevValue) : undefined;
@@ -56,6 +56,7 @@ export default async function MacroCard() {
       </dl>
       <p className="mt-3 text-[12px] text-(--text-muted)">
         ▲▼ 為較前一筆資料（月資料為較上月）的變化；利率類單位為百分點。CPI 年增率＝物價較去年同月漲幅（通膨率）；美元廣義指數為聯準會編製，與常見的 DXY 不同。
+        {snapshot.missing.length > 0 && ` 暫時抓不到：${MACRO_SERIES.filter((d) => !byKey.has(d.key)).map((d) => d.shortLabel).join("、")}。`}
       </p>
     </div>
   );

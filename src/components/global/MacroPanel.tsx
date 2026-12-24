@@ -50,7 +50,7 @@ export default function MacroPanel() {
         );
       })}
       <p className="text-xs text-(--text-muted)">
-        {data.missing.length > 0 && `暫時抓不到：${data.missing.join("、")}。`}沒有提供的項目：{data.unavailable.join("；")}。
+        {data.missing.length > 0 && `暫時抓不到：${data.missing.join("、")}${data.reasons.length ? `（${data.reasons.join("；")}）` : ""}。`}沒有提供的項目：{data.unavailable.join("；")}。
       </p>
     </div>
   );
