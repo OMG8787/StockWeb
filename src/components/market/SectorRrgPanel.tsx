@@ -1,0 +1,139 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { SectorRrg, SectorRrgItem } from "@/lib/data/sectorIndices";
+import { RRG_QUADRANT_LABEL, type RrgQuadrant } from "@/lib/market/rrg";
+import { fmtPct, pctTextClass } from "./marketFormat";
+
+const QUADRANT_STYLE: Record<RrgQuadrant, { fill: string; dot: string; hint: string }> = {
+  leading: { fill: "var(--candy-mint-soft)", dot: "var(--candy-mint)", hint: "相對大盤強、且還在變強" },
+  weakening: { fill: "var(--candy-lemon-soft)", dot: "var(--candy-peach)", hint: "相對大盤強、但動能轉弱" },
+  lagging: { fill: "var(--candy-pink-soft)", dot: "var(--candy-pink)", hint: "相對大盤弱、且還在變弱" },
+  improving: { fill: "var(--candy-sky-soft)", dot: "var(--candy-sky)", hint: "相對大盤弱、但動能轉強" },
+};
+const ORDER: RrgQuadrant[] = ["leading", "weakening", "improving", "lagging"];
+
+const W = 640;
+const H = 520;
+const PAD = 36;
+
+export default function SectorRrgPanel() {
+  const [data, setData] = useState<SectorRrg | null>(null);
+  const [error, setError] = useState("");
+  const [focus, setFocus] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/market/sector-rrg")
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+        setData(json as SectorRrg);
+      })
+      .catch((e: Error) => setError(e.message || "取得類股輪動圖失敗"));
+  }, []);
+
+  const domain = useMemo(() => {
+    let span = 2;
+    for (const it of data?.items ?? []) for (const p of it.tail) span = Math.max(span, Math.abs(p.ratio - 100), Math.abs(p.momentum - 100));
+    span = Math.ceil(span * 1.1 * 2) / 2;
+    return { min: 100 - span, max: 100 + span };
+  }, [data]);
+
+  const sx = (v: number) => PAD + ((v - domain.min) / (domain.max - domain.min)) * (W - PAD * 2);
+  const sy = (v: number) => H - PAD - ((v - domain.min) / (domain.max - domain.min)) * (H - PAD * 2);
+
+  const grouped = useMemo(() => {
+    const g: Record<RrgQuadrant, SectorRrgItem[]> = { leading: [], weakening: [], lagging: [], improving: [] };
+    for (const it of data?.items ?? []) g[it.quadrant].push(it);
+    for (const q of ORDER) g[q].sort((a, b) => b.tail[b.tail.length - 1].ratio - a.tail[a.tail.length - 1].ratio);
+    return g;
+  }, [data]);
+
+  const cx = sx(100);
+  const cy = sy(100);
+
+  return (
+    <section className="rounded-2xl border border-(--gridline) bg-(--surface-1) p-4 shadow-(--shadow-soft) sm:p-5" aria-labelledby="rrg-title">
+      <h2 id="rrg-title" className="text-lg font-bold">
+        🔄 類股輪動（RRG 相對輪動圖）
+      </h2>
+      <p className="mt-1 text-xs text-(--text-muted)">
+        上市類股對加權指數的相對強度（橫軸 RS-Ratio）與相對動能（縱軸 RS-Momentum），週資料、尾跡為最近 6 週；類股常依「改善 → 領先 → 轉弱 → 落後」順時針輪動。
+        {data?.asOf && ` 最新一週：${data.asOf}。`}
+      </p>
+      {error && <p className="mt-3 text-sm text-(--price-up)">{error}</p>}
+      {!data && !error && <div className="mt-3 h-80 animate-pulse rounded-2xl bg-(--gridline)" aria-busy="true" aria-label="類股輪動圖載入中" />}
+      {data?.partial && (
+        <p className="mt-3 rounded-xl bg-(--candy-lemon-soft) px-3 py-2 text-sm">
+          歷史資料補齊中（已取得 {data.loadedWeeks}／{data.neededWeeks} 週），{data.items.length === 0 ? "暫時畫不出來，" : "結果可能還不完整，"}請稍後重新整理。
+        </p>
+      )}
+      {data && data.items.length > 0 && (
+        <>
+          <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full select-none" role="img" aria-label="類股相對輪動圖">
+            <rect x={cx} y={PAD} width={W - PAD - cx} height={cy - PAD} fill={QUADRANT_STYLE.leading.fill} rx="10" />
+            <rect x={cx} y={cy} width={W - PAD - cx} height={H - PAD - cy} fill={QUADRANT_STYLE.weakening.fill} rx="10" />
+            <rect x={PAD} y={cy} width={cx - PAD} height={H - PAD - cy} fill={QUADRANT_STYLE.lagging.fill} rx="10" />
+            <rect x={PAD} y={PAD} width={cx - PAD} height={cy - PAD} fill={QUADRANT_STYLE.improving.fill} rx="10" />
+            <line x1={cx} x2={cx} y1={PAD} y2={H - PAD} stroke="var(--baseline)" />
+            <line x1={PAD} x2={W - PAD} y1={cy} y2={cy} stroke="var(--baseline)" />
+            <g fontSize="13" fontWeight="700" fill="var(--text-secondary)">
+              <text x={W - PAD - 8} y={PAD + 18} textAnchor="end">領先</text>
+              <text x={W - PAD - 8} y={H - PAD - 8} textAnchor="end">轉弱</text>
+              <text x={PAD + 8} y={H - PAD - 8}>落後</text>
+              <text x={PAD + 8} y={PAD + 18}>改善</text>
+            </g>
+            <g fontSize="11" fill="var(--text-muted)">
+              <text x={W / 2} y={H - 8} textAnchor="middle">RS-Ratio（相對強度）→</text>
+              <text x={12} y={H / 2} textAnchor="middle" transform={`rotate(-90 12 ${H / 2})`}>RS-Momentum（相對動能）→</text>
+            </g>
+            {data.items.map((it) => {
+              const dim = focus != null && focus !== it.name;
+              const head = it.tail[it.tail.length - 1];
+              const color = QUADRANT_STYLE[it.quadrant].dot;
+              return (
+                <g key={it.name} opacity={dim ? 0.15 : 1} onMouseEnter={() => setFocus(it.name)} onMouseLeave={() => setFocus(null)} style={{ cursor: "pointer" }}>
+                  <polyline points={it.tail.map((p) => `${sx(p.ratio)},${sy(p.momentum)}`).join(" ")} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" opacity="0.7" />
+                  {it.tail.slice(0, -1).map((p) => (
+                    <circle key={p.date} cx={sx(p.ratio)} cy={sy(p.momentum)} r="2.2" fill={color} opacity="0.6" />
+                  ))}
+                  <circle cx={sx(head.ratio)} cy={sy(head.momentum)} r="5.5" fill={color} stroke="var(--surface-1)" strokeWidth="1.5" />
+                  <text x={sx(head.ratio) + 7} y={sy(head.momentum) + 4} fontSize="11" fill="var(--text-primary)">
+                    {it.name}
+                  </text>
+                  <title>{`${it.name}：RS-Ratio ${head.ratio.toFixed(2)}、RS-Momentum ${head.momentum.toFixed(2)}（${RRG_QUADRANT_LABEL[it.quadrant]}）`}</title>
+                </g>
+              );
+            })}
+          </svg>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {ORDER.map((q) => (
+              <div key={q} className="rounded-xl p-3" style={{ background: QUADRANT_STYLE[q].fill }}>
+                <h3 className="text-sm font-bold">
+                  {RRG_QUADRANT_LABEL[q]}（{grouped[q].length}）<span className="ml-1 text-xs font-normal text-(--text-secondary)">{QUADRANT_STYLE[q].hint}</span>
+                </h3>
+                <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                  {grouped[q].map((it) => (
+                    <li key={it.name}>
+                      <button
+                        type="button"
+                        onClick={() => setFocus(focus === it.name ? null : it.name)}
+                        aria-pressed={focus === it.name}
+                        className={`rounded-full bg-(--surface-1) px-2.5 py-1 text-xs ${focus === it.name ? "ring-2 ring-(--accent)" : ""}`}
+                      >
+                        {it.name} <span className={pctTextClass(it.weekChangePercent)}>{fmtPct(it.weekChangePercent, 1)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-(--text-muted)">
+            括號內為最近一週類股指數漲跌幅。點類股名稱可在圖上單獨標示。計算方式：{data.method}。輪動位置描述相對強弱，不是買賣建議。
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
