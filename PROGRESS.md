@@ -415,8 +415,9 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - **服務金鑰（SERVICE_API_KEY，標頭 `Authorization: Bearer`）只能讀**，寫入型 API 要 swk_ 金鑰或登入身分；驗證寫入要先準備測試用 swk_ 金鑰。2026-12-22。
 - **寫入型 cron 路由必須自己檢查 CRON_SECRET**；**GITHUB_TOKEN 推送不會觸發其他 workflow**（版本紀錄要由 auto-fix.yml 自己寫）；**RuntimeKv 會在測試之間殘留**（測試要清）；**PowerShell 跑 npx 要用 npx.cmd**。2026-12-22 工作日誌「紀錄庫」。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 11:45 台北；10/7～10/16、12/22 已完成的舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-24 13:40 台北；10/7～10/16、12/22 已完成的舊內容已搬到 PROGRESS-ARCHIVE.md 最前面）
 
+**12/24 13:40 現況（使用者：「讀取交接紀錄，完成未完成工作並且依照回饋繼續做優化」）：** ✅ 下面 11:45 清單第 1～3 項完成：整合（`34766a6`：catalog 6 支端點＋changelog ac08a7e5eed3、manual 兩章＋回測／指標／模擬倉段落、導覽「每日焦點」改下拉含 /market、/calendar、warm-cache 四項）、chipsHistory 當天表 1 小時（`c44bb99`）、Muse 新回報 FB888cac（13:00 volume_5d 0 檔）＋FBed4221（名單空誤報抓不到日K）修好（`5af220d`）；全套 1042 過、build 過。⏳ 13:35 派獨立驗證 agent（Sonnet、30 分）：正式站 market／events API＋guide、本機假帳號驗 /market、/calendar、2330 事件卡、導覽、/help、375 寬。⏳ 背景跑 check-rating-log.py（FB7b7d）。驗證通過後：標完成 FB888cac、FBed4221、FBae83709e、FBb765c66f、FBd39e6308、FB6ca6454c（寫明未做部分），再做第 5 項起。
 **12/24 11:45 交接（使用者：「先把紀錄寫交接」；用量 96%，13:20 台北重置；沒有 agent 在跑；工作區只剩 recLedgerMath.ts 換行差異，不要提交）——下一個對話依序做：**
 1. 跑 `py scripts/check-feedback.py 2026-12-24T03:43:57Z`（上次 11:43 檢查：新回饋 0、待處理 7＝FB7b7d、FB0266、5 筆新功能建議）。
 2. **整合三個 agent 的成果**（規格全文在 `docs/handoff/2026-12-24-integration.md`，含端點欄位、changelog 句子、手冊草稿、預熱函式、導覽名稱）：①`src/lib/agentApi/catalog.ts` 加 8 支端點（events×3、market×3、backtest 新參數／欄位、策略指標 market_gauge／stock_gauge）＋ API_CHANGELOG 12/24 一筆（catalogVersion 照測試失敗訊息填）；②`src/lib/help/manual.ts` 加「市場熱度」「事件行事曆」章節、策略／回測段落補新功能；③`npx tsx scripts/gen-docs.ts`；④warm-cache 加 getEventCalendar(14)、getStockEvents("2330")、getSectorRrg()、getInstitutionalRank("total","buy",1,"all")（後兩個 15:30 後）；⑤SiteHeader 導覽加「市場熱度」/market、「事件行事曆」/calendar；⑥全套測試＋build；⑦派獨立驗證 agent（Sonnet、限時 30 分）驗正式站三組 API 與畫面（/market、/calendar、個股「事件與風險」、回測新欄位、375 寬）。
