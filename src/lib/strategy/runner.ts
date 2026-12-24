@@ -45,6 +45,8 @@ const CHIPS_DAYS = 20;
 const FETCH_BUDGET_MS = 200_000;
 /** 盤中批次預抓報價最多等多久；超過就照舊逐檔抓（預抓仍在背景完成、寫進同一個 DataCache） */
 const QUOTE_PRIME_BUDGET_MS = 15_000;
+/** 名單裡實際判斷到的比例低於這個值，執行說明就註明結果不可靠（Muse 12/24 建議） */
+const LOW_COVERAGE_RATIO = 0.5;
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -301,6 +303,9 @@ export async function runSim(
   const note =
     `${day} ${label}：掃描 ${candidates.length} 檔，${result.trades.length ? `買進 ${buys} 筆、賣出 ${sells} 筆` : mode === "settle" ? "只結算淨值" : "沒有符合條件的交易"}` +
     (missing > 0 ? `（${missing} 檔資料沒抓到${skipped ? "，時間不夠先略過" : ""}）` : "") +
+    (universe.length > 0 && candidates.length / universe.length < LOW_COVERAGE_RATIO
+      ? `；掃描覆蓋率 ${Math.round((candidates.length / universe.length) * 100)}%，不到一半，這次結果不可靠`
+      : "") +
     (sourceErrors.length ? `；名單來源失敗：${sourceErrors.join("；")}` : "");
   // 盤中檢查：每次都記一筆紀錄（含沒交易），之後在模擬倉頁查看
   const checkLog =
