@@ -1,5 +1,7 @@
 import { getChartLive } from "@/lib/data/chartLive";
 import { liveQuoteOnly } from "@/lib/data/quote";
+import { getQuotesBatch } from "@/lib/data/quoteBatch";
+import type { Quote } from "@/lib/data/types";
 import { detectMarket, getChart, getEarnings, getFundamentals, getIndices, getQuote, normalizeSymbol } from "@/lib/data";
 import { getTwChipsHistory, type TwChipsDay } from "@/lib/data/chipsHistory";
 import { getOrderBook } from "@/lib/data/orderBook";
@@ -41,6 +43,8 @@ const CONCURRENCY = 2;
 const CHIPS_DAYS = 20;
 /** 一次執行最多花多少時間抓資料（Vercel 上限 300 秒，要留時間判斷與寫回試算表） */
 const FETCH_BUDGET_MS = 200_000;
+/** 盤中批次預抓報價最多等多久；超過就照舊逐檔抓（預抓仍在背景完成、寫進同一個 DataCache） */
+const QUOTE_PRIME_BUDGET_MS = 15_000;
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -74,11 +78,29 @@ export class DataCache {
     if (range === "1y") this.range = "1y";
   }
 
+  /** 盤中模式先批次抓好的報價（key＝market:symbol）；沒有的才由 getChartLive 各自抓單檔 */
+  private quotes = new Map<string, Quote | null>();
+
+  /**
+   * 盤中模式：一次批次抓齊這些股票的即時報價（上市一個 MIS 請求，getQuotesBatch），之後 get() 直接用，
+   * 不再每檔各打一次單檔報價（Muse 12/24 回報盤中檢查 30 檔只掃到 7 檔、手動執行逾時）。收盤模式不用報價，直接略過。
+   */
+  async primeQuotes(targets: Target[]): Promise<void> {
+    if (!this.live) return;
+    const todo = targets.filter((t) => !this.quotes.has(`${t.market}:${t.symbol}`));
+    if (todo.length === 0) return;
+    const res = await getQuotesBatch(todo.map((t) => ({ market: t.market, symbol: t.symbol }))).catch(() => todo.map(() => null));
+    todo.forEach((t, i) => {
+      const q = res[i];
+      if (q) this.quotes.set(`${t.market}:${t.symbol}`, q); // 抓不到的不記，留給 getChartLive 單檔再試
+    });
+  }
+
   get(t: Target): Promise<EvalContext | null> {
     const key = `${t.market}:${t.symbol}:${this.range}:${this.live ? "live" : "close"}:${[...this.needs].sort().join(",")}`;
     let p = this.ctx.get(key);
     if (!p) {
-      p = buildContext(t, this.needs, this.range, this.live).catch(() => null);
+      p = buildContext(t, this.needs, this.range, this.live, this.quotes.get(`${t.market}:${t.symbol}`)).catch(() => null);
       this.ctx.set(key, p);
     }
     return p;
@@ -100,8 +122,8 @@ export function ratingDetailOf(r: StockRatingResult): RatingDetail {
   };
 }
 
-async function buildContext(t: Target, needs: Set<IndicatorNeed>, range: CandleRange, live = false): Promise<EvalContext | null> {
-  const chart = live ? await getChartLive(t.symbol, range, t.market) : await getChart(t.symbol, range, t.market);
+async function buildContext(t: Target, needs: Set<IndicatorNeed>, range: CandleRange, live = false, quote?: Quote | null): Promise<EvalContext | null> {
+  const chart = live ? await getChartLive(t.symbol, range, t.market, quote ? { quote } : {}) : await getChart(t.symbol, range, t.market);
   // 自動交易只用官方收盤日K；即時模式保留盤中補上的今天這根
   const candles = (chart?.candles ?? []).filter((c) => live || !c.live);
   if (candles.length === 0) return null;
@@ -232,6 +254,8 @@ export async function runSim(
   const all = new Map<string, Target>();
   for (const t of [...heldTargets, ...universe]) all.set(`${t.market}:${t.symbol}`, t);
 
+  // 盤中：先一次批次抓齊報價（不再每檔單抓），再逐檔組日K
+  if (mode === "intraday") await Promise.race([cache.primeQuotes([...all.values()]), new Promise((r) => setTimeout(r, QUOTE_PRIME_BUDGET_MS))]);
   // 持股優先抓（要判斷停損停利）；時間到就不再抓新的，用已經抓到的判斷
   let skipped = 0;
   const contexts = await mapLimit([...all.values()], CONCURRENCY, async (t) => {

@@ -1,5 +1,5 @@
 import { getChart, getChartWithWarmup } from "./chart";
-import { getQuote } from "./quote";
+import { getQuote, liveQuoteOnly } from "./quote";
 import { overlayLiveCandle } from "./liveCandle";
 import { getMarketStatus, marketScope } from "@/lib/marketStatus";
 import { normalizeSymbol, detectMarket } from "./symbols";
@@ -24,7 +24,8 @@ export async function getChartLive(
   if (!chart || range === "today" || chart.candles.length === 0) return chart;
   const symbol = normalizeSymbol(symbolInput);
   const market = marketHint ?? detectMarket(symbol);
-  const quote = opts.quote !== undefined ? opts.quote : await getQuote(symbol, market).catch(() => null);
+  // Yahoo 延遲備援報價（delayedSource）不當成今天的即時K：落後約 20 分鐘，算指標／模擬倉成交會用到舊價（12/24 備援上線時補）
+  const quote = liveQuoteOnly(opts.quote !== undefined ? opts.quote : await getQuote(symbol, market).catch(() => null));
   if (!quote) return chart;
   const marketOpen = getMarketStatus(marketScope(quote.market, quote.board)) === "open";
   const candles = overlayLiveCandle(chart.candles, quote, { marketOpen });
