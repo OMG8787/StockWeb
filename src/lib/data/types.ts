@@ -53,6 +53,8 @@ export interface Quote {
   priceNote?: string;
   /** TW MIS：成交價、最後成交、委買賣全都沒有，價格只是拿昨收頂上（開盤頭幾秒的指數常見）。 */
   noTradeYet?: boolean;
+  /** 官方即時報價抓不到時的延遲備援來源（目前只有 Yahoo）；有值＝價格可能延遲，自動交易不可拿來成交。 */
+  delayedSource?: "yahoo";
   /**
    * 這筆報價所屬的交易日（YYYY-MM-DD，台北日期），只有台股帶值（MIS 的 `d`／興櫃的
    * TradeDay／日K的日期）。非交易時段用它判斷上游資料是不是「重置/測試」狀態，

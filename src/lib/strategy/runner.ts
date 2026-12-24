@@ -1,4 +1,5 @@
 import { getChartLive } from "@/lib/data/chartLive";
+import { liveQuoteOnly } from "@/lib/data/quote";
 import { detectMarket, getChart, getEarnings, getFundamentals, getIndices, getQuote, normalizeSymbol } from "@/lib/data";
 import { getTwChipsHistory, type TwChipsDay } from "@/lib/data/chipsHistory";
 import { getOrderBook } from "@/lib/data/orderBook";
@@ -341,7 +342,7 @@ async function resolveTradePrice(
   symbolRaw: string,
   marketHint?: "TW" | "US",
 ): Promise<{ symbol: string; market: "TW" | "US"; name: string; price: number; note: string }> {
-  const quote = await getQuote(symbolRaw, marketHint).catch(() => null);
+  const quote = liveQuoteOnly(await getQuote(symbolRaw, marketHint).catch(() => null));
   if (quote && quote.price > 0) {
     return { symbol: quote.symbol, market: quote.market === "US" ? "US" : "TW", name: quote.name, price: quote.price, note: "最新報價" };
   }

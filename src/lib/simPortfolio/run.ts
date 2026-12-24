@@ -1,4 +1,5 @@
 import { getChart, getIndices, getQuote, getQuotesBatch } from "@/lib/data";
+import { liveQuoteOnly } from "@/lib/data/quote";
 import type { Candle } from "@/lib/data/types";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { getActionBrief } from "@/lib/ai/actionBrief";
@@ -128,8 +129,8 @@ export async function runSimPortfolio(opts: { now?: Date; slot?: SimSlotDef | nu
       return { status: "skipped", reason: "這個時點已執行過", slot: slot.id };
     }
     const [etfQuote, levQuote, indices] = await Promise.all([
-      getQuote(SIM_BENCHMARK_ETF, "TW").catch(() => null),
-      getQuote(SIM_LEVERAGED_ETF, "TW").catch(() => null), // 00631L 只是第二個對照，抓不到不影響交易（那一點 lev 記 null）
+      getQuote(SIM_BENCHMARK_ETF, "TW").then(liveQuoteOnly).catch(() => null),
+      getQuote(SIM_LEVERAGED_ETF, "TW").then(liveQuoteOnly).catch(() => null), // 00631L 只是第二個對照，抓不到不影響交易（那一點 lev 記 null）
       getIndices().catch(() => []),
     ]);
     const levPrice = levQuote && levQuote.price > 0 ? levQuote.price : null;
@@ -189,7 +190,8 @@ export async function runSimPortfolio(opts: { now?: Date; slot?: SimSlotDef | nu
         getSimDepth(symbols),
         getQuotesBatch(symbols.map((symbol) => ({ market: "TW" as const, symbol }))).catch(() => symbols.map(() => null)),
       ]);
-      const quoteOf = new Map(symbols.map((sym, i) => [sym, quotes[i]]));
+      // 延遲備援報價（Yahoo）不拿來成交（quote.ts liveQuoteOnly）
+      const quoteOf = new Map(symbols.map((sym, i) => [sym, liveQuoteOnly(quotes[i])]));
       const depthOf = todayDepth(depth, day);
       depthUsed = depthOf;
       const res = executeSimOrders(state, pend.map(pendingToOrder), {
@@ -224,7 +226,7 @@ export async function runSimPortfolio(opts: { now?: Date; slot?: SimSlotDef | nu
       const heldSymbols = state.holdings.map((h) => h.symbol);
       const symbols = [...new Set([...heldSymbols, ...pickSymbols])];
       const quotes = await getQuotesBatch(symbols.map((symbol) => ({ market: "TW" as const, symbol }))).catch(() => symbols.map(() => null));
-      const quoteOf = new Map(symbols.map((sym, i) => [sym, quotes[i]]));
+      const quoteOf = new Map(symbols.map((sym, i) => [sym, liveQuoteOnly(quotes[i])]));
 
       const held: HeldReview[] = [];
       for (const h of state.holdings) {

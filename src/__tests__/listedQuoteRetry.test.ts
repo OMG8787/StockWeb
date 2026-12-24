@@ -18,3 +18,12 @@ describe("已知上市櫃股票報價：MIS 偶發失敗再試一次", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("延遲備援報價不可拿來自動成交", () => {
+  it("liveQuoteOnly：delayedSource 有值就當抓不到，官方報價原樣回傳", async () => {
+    const { liveQuoteOnly } = await import("@/lib/data/quote");
+    expect(liveQuoteOnly({ price: 10, delayedSource: "yahoo" as const })).toBeNull();
+    expect(liveQuoteOnly({ price: 10 })).toEqual({ price: 10 });
+    expect(liveQuoteOnly(null)).toBeNull();
+  });
+});

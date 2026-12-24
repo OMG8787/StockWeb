@@ -9,7 +9,8 @@ import { fetchYahooTwMarketDepth, type MarketDepth } from "./yahooTwMarketDepth"
 import { classifyTwQuoteTradeDate, isTwQuoteWindow, LIVE_CACHE_TTL_MS } from "@/lib/pollingSchedule";
 import { reconcileTwListedQuote, type TwListedExchange } from "./twOffHoursQuote";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "./symbols";
-import { ensureTwUniverseWarm } from "./universe";
+import { ensureTwUniverseWarm, findInUniverse } from "./universe";
+import { getYahooTwQuote } from "./yahooTwQuote";
 import { liveSwrOptions } from "./swrPolicy";
 
 export const QUOTE_TTL_MS = LIVE_CACHE_TTL_MS;
@@ -50,6 +51,48 @@ async function fetchTwQuote(symbol: string): Promise<Quote> {
       }
     }
   }
+}
+
+/**
+ * 證交所／櫃買即時報價（MIS）整段抓不到時的延遲備援：改用 Yahoo 台股報價，並明講「可能延遲」。
+ * 2026-12-24 09:52 起正式站 MIS 對大多數代號都失敗（2330、2454、0050、6488… 一律 503，疑似伺服器 IP 被限流），
+ * 整站台股報價變「資料暫缺」。Yahoo 盤中約延遲 20 分鐘，所以：priceNote 寫資料時間與延遲、delayedSource＝"yahoo"，
+ * 模擬組合／模擬倉自動成交一律不拿它成交（liveQuoteOnly）。只有官方抓不到時才走這裡，平常仍以官方值為準。
+ */
+async function twDelayedFallback(symbol: string): Promise<Quote | null> {
+  const exchange = resolveTwExchange(symbol);
+  if (!exchange) return null; // 不在官方清單（打錯的代號）不去問 Yahoo
+  const y = await getYahooTwQuote(symbol, exchange).catch(() => null);
+  if (!y || !(y.price > 0)) return null;
+  const known = findInUniverse(symbol, "TW");
+  const prevClose = y.prevClose ?? y.price;
+  const change = y.change ?? y.price - prevClose;
+  const hhmm = y.asOf ? new Date(y.asOf).toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false }) : "未知";
+  return {
+    symbol,
+    market: "TW",
+    name: known?.name ?? symbol,
+    price: y.price,
+    change: Math.round(change * 100) / 100,
+    changePercent: prevClose ? Math.round((change / prevClose) * 10000) / 100 : 0,
+    open: y.price,
+    high: y.price,
+    low: y.price,
+    prevClose,
+    volume: y.volume ?? 0,
+    currency: "TWD",
+    updatedAt: new Date().toISOString(),
+    tradeDate: y.tradeDate,
+    tradeTime: y.asOf,
+    priceNote: `證交所即時報價暫時抓不到，這是 Yahoo 報價（資料時間 ${hhmm}，可能延遲約 20 分鐘；開高低暫缺）`,
+    delayedSource: "yahoo",
+  };
+}
+
+/** 自動成交只能用官方即時價：延遲備援報價一律當成抓不到。 */
+export function liveQuoteOnly<T extends object>(q: T | null | undefined): T | null {
+  if (!q || (q as { delayedSource?: string }).delayedSource) return null;
+  return q;
 }
 
 /** 第一次失敗後，還來得及（總時限 QUOTE_LOAD_BUDGET_MS 內）就重試的最晚時間點。 */
@@ -123,10 +166,12 @@ export async function getQuote(symbolInput: string, marketHint?: Market): Promis
     degradedTtl,
     async () => {
       try {
-        return await withinQuoteBudget(market === "TW" ? fetchTwQuote(symbol) : fetchUsQuote(symbol));
+        const q = await withinQuoteBudget(market === "TW" ? fetchTwQuote(symbol) : fetchUsQuote(symbol));
+        if (q || market !== "TW") return q;
       } catch {
-        return null;
+        if (market !== "TW") return null;
       }
+      return twDelayedFallback(symbol);
     },
     liveSwrOptions(market)
   );
