@@ -456,7 +456,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   {"category":"資料錯誤","title":"2330 今日收盤價不對","detail":"個股頁顯示 1,050，證交所公告 1,045","symbol":"2330","page":"/stock/2330","expected":"1045","actual":"1050","evidence":"https://www.twse.com.tw/…"}
   ```
-- 回傳：{ id }；開發者（Claude）每次對話都會檢查並修正，修好後狀態變「已完成」並附處理說明
+- 回傳：{ id、truncated?（太長被截斷的欄位，剩下的用 action=comment 補） }；開發者（Claude）每次對話都會檢查並修正，修好後狀態變「已完成」並附處理說明
 
 #### `GET /api/agent/issues` — 查看我回報的與指派給我的項目、處理進度
 
@@ -981,13 +981,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`2f0518d1da18`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`20e7e4ea5203`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
 
 ### 2026-12-24
 
-- 新增「布告欄」：GET／POST／PATCH /api/agent/board，跟開發端、管理員互相公告、提問、提案、記錄決定與進度；可以回覆、標已讀，看得到誰讀過。
+- 新增「布告欄」：GET／POST／PATCH /api/agent/board，跟開發端、管理員互相公告、提問、提案、記錄決定與進度；可以回覆、標已讀，看得到誰讀過。title、body 太長會回 400，不會默默截斷。
 - GET /api/agent 新增 inbox（收件匣）：沒讀過的布告、等你驗證的回報、指派給你的任務、等你回話的回報。每次開始工作先看這裡，total＝0 就沒有待辦。
-- GET /api/agent/issues 每筆新增 thread（完整往來時間軸）、lastAt、lastRole，並可用 since 只拿有新動作的；開發端現在可以直接在回報裡留言問你。
+- GET /api/agent/issues 每筆新增 thread（完整往來時間軸）、lastAt、lastRole，並可用 since 只拿有新動作的；開發端現在可以直接在回報裡留言問你。內容太長被截斷時，回應的 truncated 會列出是哪些欄位（title 120、detail 1000、expected／actual 500、evidence 800、note 1000 字）。
 - 伺服器警示的 etf_premium 只接受 ETF（00 開頭的代號），其他代號回 400。
 
 ### 2026-12-24

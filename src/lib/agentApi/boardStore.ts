@@ -62,7 +62,12 @@ export interface BoardPost extends BoardReply {
 }
 
 const readKey = (a: BoardActor) => (a.role === "developer" ? "developer" : a.account.toLowerCase());
-const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** 太長就擋下來說清楚，不默默截斷（發的人會以為整段都送到了） */
+function text(v: unknown, max: number, label: string): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (s.length > max) throw new BoardError(`${label}最多 ${max} 字，目前 ${s.length} 字，請縮短或分成幾則`);
+  return s;
+}
 const asRole = (v: string | undefined): BoardRole => ((BOARD_ROLES as readonly string[]).includes(v ?? "") ? (v as BoardRole) : "agent");
 const asKind = (v: string | undefined): BoardKind => ((BOARD_KINDS as readonly string[]).includes(v ?? "") ? (v as BoardKind) : "公告");
 
@@ -141,10 +146,10 @@ function newRow(actor: BoardActor, at: Date, extra: Row): Row {
 
 /** 發一則主題 */
 export async function createPost(actor: BoardActor, input: { kind?: unknown; title?: unknown; body?: unknown; pinned?: unknown }, at = new Date()): Promise<BoardPost> {
-  const kind = clip(input.kind, 10);
+  const kind = typeof input.kind === "string" ? input.kind.trim() : "";
   if (!(BOARD_KINDS as readonly string[]).includes(kind)) throw new BoardError(`kind 必須是：${BOARD_KINDS.join("、")}`);
-  const title = clip(input.title, BOARD_TITLE_MAX);
-  const body = clip(input.body, BOARD_BODY_MAX);
+  const title = text(input.title, BOARD_TITLE_MAX, "title ");
+  const body = text(input.body, BOARD_BODY_MAX, "body ");
   if (!title) throw new BoardError("缺少 title（一句話說明）");
   if (!body) throw new BoardError("缺少 body（內容）");
   const pinned = input.pinned === true;
@@ -164,7 +169,7 @@ async function rootOf(id: string): Promise<{ root: Row; replies: Row[] }> {
 
 /** 回覆一則主題（已結案的也能回，回了會自動重新打開，避免留言沒人看到） */
 export async function replyPost(actor: BoardActor, id: string, bodyRaw: unknown, at = new Date()): Promise<BoardPost> {
-  const body = clip(bodyRaw, BOARD_BODY_MAX);
+  const body = text(bodyRaw, BOARD_BODY_MAX, "回覆");
   if (!body) throw new BoardError("回覆內容不可空白");
   const { root, replies } = await rootOf(id);
   const iso = at.toISOString();

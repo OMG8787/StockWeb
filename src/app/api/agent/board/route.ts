@@ -21,6 +21,12 @@ function actorOf(req: NextRequest): BoardActor | null {
 const denied = () => NextResponse.json({ error: "🔐 布告欄只給有「API 串接」權限的帳號與管理員" }, { status: 403 });
 const fail = (err: unknown) => (err instanceof BoardError ? NextResponse.json({ error: err.message }, { status: err.status }) : authErrorResponse(err));
 
+const badJson = () => NextResponse.json({ error: "body 不是合法的 JSON 物件，請檢查引號、逗號與 Content-Type: application/json" }, { status: 400 });
+async function jsonBody(req: NextRequest): Promise<Record<string, unknown> | null> {
+  const v: unknown = await req.json().catch(() => null);
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
 async function handleGET(req: NextRequest) {
   const me = actorOf(req);
   if (!me) return denied();
@@ -44,7 +50,8 @@ async function handleGET(req: NextRequest) {
 async function handlePOST(req: NextRequest) {
   const me = actorOf(req);
   if (!me) return denied();
-  const b = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const b = await jsonBody(req);
+  if (!b) return badJson();
   try {
     const item = typeof b.replyTo === "string" && b.replyTo ? await replyPost(me, b.replyTo, b.body) : await createPost(me, b);
     return NextResponse.json({ ok: true, item });
@@ -56,7 +63,8 @@ async function handlePOST(req: NextRequest) {
 async function handlePATCH(req: NextRequest) {
   const me = actorOf(req);
   if (!me) return denied();
-  const b = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const b = await jsonBody(req);
+  if (!b) return badJson();
   const action = String(b.action ?? "");
   try {
     if (action === "read-all") return NextResponse.json({ ok: true, read: await readAll(me) });

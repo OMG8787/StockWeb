@@ -54,6 +54,7 @@ describe("布告欄", () => {
     await expect(createPost(muse, { kind: "閒聊", title: "x", body: "y" })).rejects.toThrow("kind 必須是");
     await expect(createPost(muse, { kind: "提問", title: " ", body: "y" })).rejects.toThrow("title");
     await expect(createPost(muse, { kind: "提問", title: "x" })).rejects.toThrow("body");
+    await expect(createPost(muse, { kind: "提問", title: "x".repeat(121), body: "y" })).rejects.toThrow("最多 120 字，目前 121 字");
     await expect(replyPost(muse, "BPnone", "hi")).rejects.toThrow("沒有這則");
   });
 
@@ -77,6 +78,10 @@ describe("布告欄 API 身分", () => {
     expect((await res.json()).item).toMatchObject({ role: "developer", pinned: true });
     expect((await (await GET(new NextRequest(url), undefined)).json()).items).toHaveLength(1);
     expect((await POST(new NextRequest(url, { method: "POST", body: "{}" }), undefined)).status).toBe(400);
+    expect((await (await POST(new NextRequest(url, { method: "POST", body: "{壞掉" }), undefined)).json()).error).toContain("JSON");
+    const issues = await import("@/app/api/agent/issues/route");
+    const iss = await issues.POST(new NextRequest("http://x/api/agent/issues", { method: "POST", body: JSON.stringify({ category: "其他", title: "t", detail: "d".repeat(1200) }) }), undefined);
+    expect((await iss.json()).truncated).toEqual(["detail 只存前 1000 字"]);
     set(null);
   });
 });

@@ -20,7 +20,7 @@ export default function BoardPanel() {
 
   const load = useCallback(async () => {
     try {
-      const q = new URLSearchParams({ limit: "100", ...(kind ? { kind } : {}), ...(onlyOpen ? { open: "1" } : {}) });
+      const q = new URLSearchParams({ limit: "100", ...(kind ? { kind } : {}) });
       const res = await fetch(`${API}?${q}`, { cache: "no-store" });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error ?? "載入失敗");
@@ -29,7 +29,7 @@ export default function BoardPanel() {
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [kind, onlyOpen]);
+  }, [kind]);
 
   useEffect(() => {
     const t = setTimeout(load, 0);
@@ -51,6 +51,8 @@ export default function BoardPanel() {
     }
   }
 
+  // 已結案但還沒讀的照樣列出來，不然有未讀卻找不到
+  const shown = items?.filter((p) => !onlyOpen || !p.closed || p.unread);
   const unread = items?.filter((p) => p.unread).length ?? 0;
 
   return (
@@ -118,8 +120,8 @@ export default function BoardPanel() {
         {error && <p className="text-sm text-(--price-up)">⚠️ {error}</p>}
       </div>
       {!items && !error && <p className="text-sm text-(--text-muted)">載入中…</p>}
-      {items?.length === 0 && <p className="text-sm text-(--text-muted)">{kind || onlyOpen ? "沒有符合條件的布告。" : "還沒有布告，按「＋ 新增」發第一則。"}</p>}
-      {items?.map((p) => (
+      {shown?.length === 0 && <p className="text-sm text-(--text-muted)">{kind || onlyOpen ? "沒有符合條件的布告。" : "還沒有布告，按「＋ 新增」發第一則。"}</p>}
+      {shown?.map((p) => (
         <PostCard key={p.id} post={p} busy={busy} act={act} />
       ))}
     </section>

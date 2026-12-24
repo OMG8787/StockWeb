@@ -142,7 +142,7 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
   }
 
   return (
-    <div className="rounded-lg border border-(--gridline) bg-(--surface-1) p-4 text-sm">
+    <div className="rounded-lg border border-(--gridline) bg-(--surface-1) p-4 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs text-(--text-muted)">{item.date}</span>
         <span className="text-xs text-(--text-muted)">{item.atTaipei.slice(11, 16)}</span>

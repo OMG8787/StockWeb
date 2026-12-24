@@ -29,6 +29,14 @@ import {
  * - PATCH：{ id, action, note }，見 feedbackStore.agentIssueAction。開發端用 scripts/resolve-feedback.py（標狀態或 --comment 只留言）。
  * - 每筆的 thread＝完整往來時間軸，lastAt／lastRole＝最後一次有動作的時間與是誰。
  */
+/** 各欄位最多幾字；超過的會截斷並在回應的 truncated 列出（回報不因太長而被拒收，但要讓回報者知道） */
+const FIELD_MAX: Record<string, number> = { title: 120, detail: 1000, expected: 500, actual: 500, evidence: 800, note: 1000 };
+const truncatedOf = (b: Record<string, unknown>) =>
+  Object.entries(FIELD_MAX).filter(([k, max]) => typeof b[k] === "string" && (b[k] as string).trim().length > max).map(([k, max]) => `${k} 只存前 ${max} 字`);
+const withTruncated = (b: Record<string, unknown>) => {
+  const t = truncatedOf(b);
+  return t.length ? { truncated: t } : {};
+};
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 async function handlePOST(req: NextRequest) {
@@ -38,13 +46,13 @@ async function handlePOST(req: NextRequest) {
   if (!(AGENT_ISSUE_CATEGORIES as readonly string[]).includes(category)) {
     return NextResponse.json({ error: `category 必須是：${AGENT_ISSUE_CATEGORIES.join("、")}` }, { status: 400 });
   }
-  const title = clip(b.title, 120);
-  const detail = clip(b.detail, 1000);
+  const title = clip(b.title, FIELD_MAX.title);
+  const detail = clip(b.detail, FIELD_MAX.detail);
   if (!title) return NextResponse.json({ error: "缺少 title（一句話說明問題）" }, { status: 400 });
   const extra = [
-    ["預期", clip(b.expected, 500)],
-    ["實際", clip(b.actual, 500)],
-    ["證據", clip(b.evidence, 800)],
+    ["預期", clip(b.expected, FIELD_MAX.expected)],
+    ["實際", clip(b.actual, FIELD_MAX.actual)],
+    ["證據", clip(b.evidence, FIELD_MAX.evidence)],
   ].filter(([, v]) => v).map(([k, v]) => `【${k}】${v}`).join("\n");
   const assignTo = !s ? clip(b.assignTo, 60) : "";
   const logCategory = clip(b.logCategory, 20);
@@ -79,7 +87,7 @@ async function handlePOST(req: NextRequest) {
     } catch {
       void maybeDispatchAutoFix(); // 不在請求範圍內（例如單元測試）
     }
-    return NextResponse.json({ ok: true, id });
+    return NextResponse.json({ ok: true, id, ...withTruncated(b) });
   } catch (err) {
     return authErrorResponse(err);
   }
@@ -123,7 +131,7 @@ async function handlePATCH(req: NextRequest) {
     const item = await agentIssueAction(id, { uid: s.uid, account: s.acc, name: s.name, isAgent: hasPerm(s.perms, [PERM.API]) }, action, b.note);
     const { userId: _u, ...rest } = item;
     void _u;
-    return NextResponse.json({ item: rest });
+    return NextResponse.json({ item: rest, ...withTruncated(b) });
   } catch (err) {
     if (err instanceof FeedbackError) return NextResponse.json({ error: err.message }, { status: err.status });
     return authErrorResponse(err);
