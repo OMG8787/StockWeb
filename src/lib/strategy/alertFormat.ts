@@ -63,12 +63,12 @@ const MAX_HIT_NOTICES = 4;
 
 /** 新觸發（新到舊）→ 通知。離開網站期間發生的也會補通知，所以內文一律附觸發時間 */
 export function serverHitNotices(hits: ServerHit[]): AlertNotice[] {
-  const out: AlertNotice[] = hits.slice(0, MAX_HIT_NOTICES).map((h) => ({
-    title: `${h.symbol}${h.name ? ` ${h.name}` : ""}（伺服器警示）`,
-    body: `${h.message}\n觸發時間 ${h.at.slice(5, 16)}`,
-    tone: hitTone(h.kind),
-    icon: "🛎️",
-  }));
+  const out: AlertNotice[] = hits.slice(0, MAX_HIT_NOTICES).map((h) => {
+    const who = `${h.symbol}${h.name ? ` ${h.name}` : ""}`;
+    // 標題已經有代號名稱，內文不重複
+    const text = h.message.startsWith(`${who} `) ? h.message.slice(who.length + 1) : h.message;
+    return { title: `${who}（伺服器警示）`, body: `${text}\n觸發時間 ${h.at.slice(5, 16)}`, tone: hitTone(h.kind), icon: "🛎️" };
+  });
   if (hits.length > MAX_HIT_NOTICES) out.push({ title: `另有 ${hits.length - MAX_HIT_NOTICES} 則伺服器警示`, body: "到「即時提醒」頁的觸發紀錄看完整內容", tone: "info", icon: "🛎️" });
   return out;
 }

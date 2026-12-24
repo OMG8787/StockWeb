@@ -237,6 +237,12 @@ function toHit(r: Row): AlertHit {
   };
 }
 
+/** 給 API 的觸發紀錄：拿掉內部的帳號代碼 */
+export function publicHit({ userId: _uid, ...h }: AlertHit) {
+  void _uid;
+  return h;
+}
+
 export const newHitId = () => newId("AH");
 
 export function hitRow(h: AlertHit, account: string): Row {

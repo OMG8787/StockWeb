@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { handle } from "@/lib/strategy/http";
 import { hitPollSec } from "@/lib/strategy/serverAlertEval";
-import { listAlertHits, readUserAlertRow } from "@/lib/strategy/serverAlertStore";
+import { listAlertHits, publicHit, readUserAlertRow } from "@/lib/strategy/serverAlertStore";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -18,7 +18,7 @@ export const GET = (req: NextRequest) =>
       const hasRules = row.rules.some((r) => r.enabled);
       const base = { hasRules, lastHitAt: row.lastHitAt || null, nextPollSec: hitPollSec(hasRules) };
       if (!row.lastHitAt || row.lastHitAt <= since) return { ...base, hits: [] };
-      return { ...base, hits: await listAlertHits(o.userId, { sinceUtc: since, limit: 20 }) };
+      return { ...base, hits: (await listAlertHits(o.userId, { sinceUtc: since, limit: 20 })).map(publicHit) };
     }
     const from = q.get("from") ?? "";
     const to = q.get("to") ?? "";
@@ -28,5 +28,5 @@ export const GET = (req: NextRequest) =>
       symbol: q.get("symbol") ?? undefined,
       limit: Number(q.get("limit")) || 100,
     });
-    return { hits };
+    return { hits: hits.map(publicHit) };
   });

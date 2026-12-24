@@ -22,7 +22,7 @@ import { ETF_PREMIUM_WARN_PCT } from "@/lib/data/etfPremium";
 import { ALERT_KINDS, alertParamsError, describeAlertRule, normalizeAlertParams, type ServerAlertKind, type ServerAlertRule } from "@/lib/strategy/serverAlertKinds";
 import { decideFire, evaluateAlertRule, hitPollSec, serverAlertSlot, type AlertReading, type RuleState } from "@/lib/strategy/serverAlertEval";
 import { serverHitNotices } from "@/lib/strategy/alertFormat";
-import { deleteServerAlertRule, HIT_KEEP_DAYS, listAlertHits, listAlertRuns, pruneOldHits, readUserAlertRow, ruleView, saveServerAlertRule } from "@/lib/strategy/serverAlertStore";
+import { deleteServerAlertRule, HIT_KEEP_DAYS, listAlertHits, listAlertRuns, pruneOldHits, readUserAlertRow, RUN_KEEP, ruleView, saveServerAlertRule } from "@/lib/strategy/serverAlertStore";
 import { resetServerAlertMemo, runServerAlertsDue, runServerAlertsForUser } from "@/lib/strategy/serverAlerts";
 
 const LABEL = "2330 台積電";
@@ -169,7 +169,7 @@ describe("時段", () => {
 });
 
 describe("開著網站時的通知", () => {
-  const hit = (i: number) => ({ id: `h${i}`, at: "2026-12-24 10:05:00", atUtc: "", symbol: "2330", name: "台積電", kind: i % 2 ? "ma_cross_down" : "etf_premium", dataDate: "2026-12-24", message: `m${i}`, rule: "" });
+  const hit = (i: number) => ({ id: `h${i}`, at: "2026-12-24 10:05:00", atUtc: "", symbol: "2330", name: "台積電", kind: i % 2 ? "ma_cross_down" : "etf_premium", dataDate: "2026-12-24", message: `2330 台積電 m${i}`, rule: "" });
   it("一則一筆觸發並附時間；超過 4 則合併成「另有 N 則」", () => {
     expect(serverHitNotices([hit(1)])).toEqual([{ title: "2330 台積電（伺服器警示）", body: "m1\n觸發時間 12-24 10:05", tone: "sell", icon: "🛎️" }]);
     const many = serverHitNotices([1, 2, 3, 4, 5, 6].map(hit));
@@ -262,6 +262,70 @@ describe("排程評估與紀錄", () => {
     expect((await listAlertHits("UA", {})).map((h) => h.symbol)).toEqual(["2330"]);
     const row = await readUserAlertRow("UA");
     expect(ruleView(r, row.state).checks.map((c) => [c.symbol, c.status])).toEqual([["2330", "fired"], ["0050", "not_met"]]);
+  });
+  it("手動評估：今天的法人還沒公布就用前一個交易日，之後今天的資料出來仍會通知", async () => {
+    await saveServerAlertRule(A, { symbol: "2330", kind: "insti_buy_streak", params: { who: "foreign", days: 1 } });
+    chartLive.mockResolvedValue({ candles: candles([100, 105], "2026-12-24", false) });
+    const days = [{ date: "2026-12-23", foreignNet: 1000 }, { date: "2026-12-24" }];
+    extras.mockImplementation(async (ctx: { chipsDays: unknown }) => (ctx.chipsDays = days));
+    await runServerAlertsDue(new Date("2026-12-24T16:00:00+08:00")); // 排程：等今天的資料
+    expect(await listAlertHits("UA", {})).toEqual([]);
+    const res = await runServerAlertsForUser(A, new Date("2026-12-24T16:01:00+08:00"));
+    expect(res.hits.map((h) => h.dataDate)).toEqual(["2026-12-23"]);
+    extras.mockImplementation(async (ctx: { chipsDays: unknown }) => (ctx.chipsDays = [days[0], { date: "2026-12-24", foreignNet: 2000 }]));
+    await runServerAlertsDue(new Date("2026-12-24T16:05:00+08:00"));
+    expect((await listAlertHits("UA", {})).map((h) => h.dataDate)).toEqual(["2026-12-24", "2026-12-23"]);
+  });
+  it("手動評估融資：今天還沒公布時往前多查一天，5 日增幅照樣算得出來", async () => {
+    await saveServerAlertRule(A, { symbol: "2330", kind: "margin_surge", params: { days: 5, pct: 10 } });
+    chartLive.mockResolvedValue({ candles: candles([1, 2, 3, 4, 5, 6, 7, 8], "2026-12-24", false) });
+    // 仿 getTwChipsHistory：只有給的日期裡最後 6 天有融資；12/24 還沒公布
+    extras.mockImplementation(async (ctx: { candles: Candle[]; chipsDays: unknown }) => {
+      ctx.chipsDays = ctx.candles.map((c, i, all) => ({ date: c.time, ...(i >= all.length - 6 && c.time !== "2026-12-24" ? { marginBalance: 1000 + Number(c.time.slice(8)) * 100 } : {}) }));
+    });
+    const res = await runServerAlertsForUser(A, NOW);
+    expect(res.hits.map((h) => [h.dataDate, Math.round(h.value! * 100) / 100])).toEqual([["2026-12-23", 17.86]]);
+  });
+  it("清理：只有盤中型規則（或完全沒有規則）也會一天清一次；清理失敗不影響評估、下次再試", async () => {
+    await saveServerAlertRule(A, { symbol: "2330", kind: "price_above", params: { price: 104 } });
+    const oldHit: Row = { ID: "old", UserId: "UA", Day: "2026-10-01", AtUtc: "2026-10-01T02:00:00.000Z", Symbol: "2330", Kind: "price_above" };
+    const runs = Array.from({ length: RUN_KEEP + 5 }, (_, i): Row => ({ ID: `R${i}`, Day: "2026-12-01", PerUser: "{}" }));
+    await store.batch([{ op: "upsert", table: "AlertHits", rows: [oldHit] }, { op: "upsert", table: "AlertRuns", rows: runs }]);
+    const real = store.batch.bind(store);
+    const spy = vi.spyOn(store, "batch").mockImplementation((ops) => (ops.some((o) => o.op === "trim") ? Promise.reject(new Error("資料庫暫時連不上")) : real(ops)));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await runServerAlertsDue(NOW)).toContain("觸發 1 條");
+    expect((await rows("AlertRuns")).length).toBe(RUN_KEEP + 6);
+    spy.mockRestore();
+    await runServerAlertsDue(later(5));
+    expect((await rows("AlertRuns")).length).toBe(RUN_KEEP);
+    expect((await rows("AlertHits")).map((r) => r.ID)).not.toContain("old");
+    await runServerAlertsDue(later(10)); // 今天清過了，不再清
+    expect((await rows("AlertRuns")).length).toBe(RUN_KEEP + 1);
+    // 隔天、連規則都停用了，盤中第一次檢查仍會清
+    const id = (await readUserAlertRow("UA")).rules[0].id;
+    await saveServerAlertRule(A, { id, enabled: false });
+    expect(await runServerAlertsDue(later(24 * 60))).toContain("沒有這個時段的規則");
+    expect((await rows("AlertRuns")).length).toBe(RUN_KEEP);
+  });
+  it("清理的記號不會蓋掉盤後時段的完成紀錄", async () => {
+    await saveServerAlertRule(A, { symbol: "2330", kind: "insti_buy_streak", params: { who: "foreign", days: 1 } });
+    chartLive.mockResolvedValue({ candles: candles([100, 105], "2026-12-24", false) });
+    extras.mockImplementation(async (ctx: { chipsDays: unknown }) => (ctx.chipsDays = [{ date: "2026-12-24", foreignNet: 5000 }]));
+    await runServerAlertsDue(new Date("2026-12-24T16:05:00+08:00"));
+    const meta = (((await store.batch([{ op: "read", table: "ServerAlerts" }])) as Row[][])[0]).find((r) => r.ID === "__slots");
+    expect(JSON.parse(meta!.Slots)).toEqual({ day: "2026-12-24", done: ["insti", "cleanup"] });
+  });
+  it("刪除規則：規則不見、觸發紀錄保留、下次評估清掉狀態", async () => {
+    const keep = await saveServerAlertRule(A, { symbol: "2330", kind: "price_above", params: { price: 200 } });
+    const gone = await saveServerAlertRule(A, { symbol: "2330", kind: "price_above", params: { price: 104 } });
+    await runServerAlertsDue(NOW);
+    await deleteServerAlertRule(A, gone.id);
+    await runServerAlertsDue(later(5));
+    const row = await readUserAlertRow("UA");
+    expect(row.rules.map((r) => r.id)).toEqual([keep.id]);
+    expect(Object.keys(row.state)).toEqual([keep.id]);
+    expect((await listAlertHits("UA", {})).length).toBe(1);
   });
   it("規則：部分欄位修改、上限 30 條、找不到代號、只能動自己的", async () => {
     const r = await saveServerAlertRule(A, { symbol: "2330", kind: "price_above", params: { price: 104 }, note: "n" });

@@ -21,6 +21,11 @@ export interface AlertInputs {
   /** 停損用：關注清單裡這檔的持股成本（每股） */
   costBasis?: number | null;
   etf?: EtfPremium | null;
+  /**
+   * 手動評估用：最新一天的法人／融資還沒公布時，改用前一個交易日已公布的資料（說明裡會寫資料日）。
+   * 排程不用這個——排程要等當天的資料。
+   */
+  allowPreviousDay?: boolean;
 }
 
 export interface AlertReading {
@@ -48,6 +53,13 @@ const dayOf = (c: Candle | undefined) => (c ? c.time.slice(0, 10) : "");
 
 function noData(dataDate: string, detail: string): AlertReading {
   return { met: null, value: null, threshold: null, dataDate, detail, message: "" };
+}
+
+/** 逐日籌碼；手動評估時最後一天還沒公布就先拿掉那一天（只拿一天：再往前還缺就是抓不到，照實說沒有資料） */
+function publishedDays(input: AlertInputs, has: (d: TwChipsDay) => boolean): TwChipsDay[] {
+  const days = input.chipsDays ?? [];
+  const last = days[days.length - 1];
+  return input.allowPreviousDay && last && !has(last) ? days.slice(0, -1) : days;
 }
 
 /** 判斷一條規則。label＝「2330 台積電」這種前綴（停損「所有持股」時由呼叫端逐檔帶入） */
@@ -141,7 +153,7 @@ export function evaluateAlertRule(rule: ServerAlertRule, input: AlertInputs, lab
       const need = num(rule, "days", 3);
       const who = String(rule.params.who ?? "total");
       const whoLabel = whoText(who);
-      const days = input.chipsDays ?? [];
+      const days = publishedDays(input, (d) => netOf(d, who) != null);
       const lastD = days[days.length - 1];
       if (!lastD) return noData(dataDate, "法人資料暫時抓不到");
       const lastNet = netOf(lastD, who);
@@ -160,16 +172,17 @@ export function evaluateAlertRule(rule: ServerAlertRule, input: AlertInputs, lab
         value: streak,
         threshold: need,
         dataDate: lastD.date,
-        detail: `${whoLabel}${streak > 0 ? `連買 ${streak} 日` : `${mmdd(lastD.date)} ${lastNet < 0 ? "賣超" : "未買超"}`}，門檻 ${need} 日（近 ${recent.length} 日 ${recentText} 張）`,
+        detail: `${whoLabel}${streak > 0 ? `連買 ${streak} 日` : ` ${mmdd(lastD.date)} ${lastNet < 0 ? "賣超" : "未買超"}`}，門檻 ${need} 日（近 ${recent.length} 日 ${recentText} 張）`,
         message: met ? `${label} ${whoLabel}連續買超 ${streak} 日（${mmdd(lastD.date)} 買超 ${lots(lastNet)} 張；近 ${recent.length} 日 ${recentText} 張）` : "",
       };
     }
     case "margin_surge": {
       const n = num(rule, "days", 5);
       const t = num(rule, "pct", 10);
-      const withBal = (input.chipsDays ?? []).filter((d) => d.marginBalance != null);
+      const days = publishedDays(input, (d) => d.marginBalance != null);
+      const withBal = days.filter((d) => d.marginBalance != null);
       const lastD = withBal[withBal.length - 1];
-      const allLast = (input.chipsDays ?? []).at(-1);
+      const allLast = days.at(-1);
       if (!lastD) return noData(allLast?.date ?? dataDate, "融資餘額資料暫時抓不到");
       if (allLast && allLast.date !== lastD.date) return noData(allLast.date, `${mmdd(allLast.date)} 融資資料尚未公布或抓不到`);
       const base = withBal[withBal.length - 1 - n];
@@ -289,7 +302,8 @@ export function decideFire(
     fire,
     next: {
       sig,
-      day,
+      // 還沒成功判斷過就先不記資料日，之後第一筆有效資料（不論哪一天）才能正常觸發
+      day: reading.met === null ? prev?.day : day,
       fires,
       armed,
       lastFiredAt: fire ? opts.atIso : prev?.lastFiredAt,

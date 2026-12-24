@@ -45,6 +45,8 @@ const CONCURRENCY = 2;
 const LOCK_KEY = "lock:server-alerts";
 const LOCK_TTL_SEC = 150;
 const FAIL_KEEP = 30;
+/** 「今天清理過舊紀錄」的記號，跟盤後時段完成紀錄放同一列 */
+const CLEANUP = "cleanup";
 
 /**
  * 送出管道：每筆新觸發都會交給這裡的每個管道。目前只有「網站」（寫進觸發紀錄，開著網站的瀏覽器會跳通知）；
@@ -119,23 +121,41 @@ export async function runServerAlertsDue(now: Date = new Date(), budgetMs = CRON
     doneMemo.add(`${slot.day}|${slot.timing}`);
     return "略過：今天已評估完成";
   }
+  const done = new Set(doneToday);
   const users = all.users.filter((u) => u.rules.some((r) => r.enabled && timingOf(r) === slot.timing));
-  if (users.length === 0) return "略過：沒有這個時段的規則";
+  if (users.length === 0) {
+    await dailyCleanup(slot.day, done);
+    return "略過：沒有這個時段的規則";
+  }
   if (!(await lock())) return "略過：另一個評估正在進行";
   try {
     const res = await evaluate(users, { timing: slot.timing, source: "cron", today: slot.day, now, budgetMs });
     if (slot.timing !== "intraday" && res.complete) {
       doneMemo.add(`${slot.day}|${slot.timing}`);
-      await markSlotDone(slot.day, [...doneToday, slot.timing]).catch(() => {});
-      // 一天一次的整理：刪掉超過保留天數的觸發紀錄、評估紀錄只留最近 RUN_KEEP 筆
-      if (slot.timing === "insti") {
-        await pruneOldHits(slot.day).catch(() => 0);
-        await getStore().batch([{ op: "trim", table: "AlertRuns", keep: RUN_KEEP }]).catch(() => {});
-      }
+      done.add(slot.timing);
+      await markSlotDone(slot.day, [...done]).catch(() => {});
     }
+    await dailyCleanup(slot.day, done);
     return `${slot.timing}：${res.result.note}`;
   } finally {
     await unlock();
+  }
+}
+
+/**
+ * 一天一次的整理：刪掉超過保留天數的觸發紀錄、評估紀錄只留最近 RUN_KEEP 筆。
+ * 每天第一次進入任何檢查時段就做（評估完才做），跟有沒有設哪一種規則無關；做完記在盤後時段那一列，
+ * 失敗不影響評估，下一次檢查再試。
+ */
+async function dailyCleanup(day: string, done: Set<string>): Promise<void> {
+  if (done.has(CLEANUP)) return;
+  try {
+    await pruneOldHits(day);
+    await getStore().batch([{ op: "trim", table: "AlertRuns", keep: RUN_KEEP }]);
+    done.add(CLEANUP);
+    await markSlotDone(day, [...done]);
+  } catch (err) {
+    console.warn("[server-alerts] 清理舊紀錄失敗，下次再試：", (err as Error).message);
   }
 }
 
@@ -201,7 +221,7 @@ async function evaluate(
     kindsBy.get(j.symbol)!.add(j.rule.kind);
     if ((j.rule.kind === "ma_cross_up" || j.rule.kind === "ma_cross_down") && Number(j.rule.params.period) > LONG_MA) longBy.add(j.symbol);
   }
-  const data = await loadSymbols(kindsBy, longBy, deadline);
+  const data = await loadSymbols(kindsBy, longBy, deadline, opts.source === "manual");
 
   // 3) 判斷、決定觸發
   const hits: AlertHit[] = [];
@@ -225,7 +245,7 @@ async function evaluate(
     } else {
       const label = `${j.symbol}${j.name ? ` ${j.name}` : ""}`;
       try {
-        reading = evaluateAlertRule(j.rule, { quote: d.quote, candles: d.candles, chipsDays: d.chipsDays, etf: d.etf, costBasis: j.costBasis }, label);
+        reading = evaluateAlertRule(j.rule, { quote: d.quote, candles: d.candles, chipsDays: d.chipsDays, etf: d.etf, costBasis: j.costBasis, allowPreviousDay: opts.source === "manual" }, label);
       } catch (err) {
         reading = { met: null, value: null, threshold: null, dataDate: "", detail: `判斷失敗：${(err as Error).message}`, message: "" };
       }
@@ -316,7 +336,7 @@ const NEEDS_CANDLES: ServerAlertKind[] = [
 const NEEDS_QUOTE: ServerAlertKind[] = ["price_above", "price_below", "change_above", "change_below", "stop_loss", "ma_cross_up", "ma_cross_down", "rsi_above", "rsi_below"];
 
 /** 逐檔準備資料；超過 deadline 的代號不抓（記成「時間不夠」），單檔失敗不影響其他檔 */
-export async function loadSymbols(kindsBy: Map<string, Set<ServerAlertKind>>, longBy: Set<string>, deadline: number): Promise<Map<string, SymbolData>> {
+export async function loadSymbols(kindsBy: Map<string, Set<ServerAlertKind>>, longBy: Set<string>, deadline: number, allowPreviousDay = false): Promise<Map<string, SymbolData>> {
   const symbols = [...kindsBy.keys()];
   const out = new Map<string, SymbolData>();
   const quoteSyms = symbols.filter((s) => [...kindsBy.get(s)!].some((k) => NEEDS_QUOTE.includes(k)));
@@ -336,7 +356,7 @@ export async function loadSymbols(kindsBy: Map<string, Set<ServerAlertKind>>, lo
           out.set(sym, { quote: null, candles: null, chipsDays: null, etf: null, error: "這次時間不夠，下次再檢查" });
           continue;
         }
-        out.set(sym, await loadOne(sym, kindsBy.get(sym)!, longBy.has(sym), quotes.get(sym) ?? null, deadline).catch((err) => ({
+        out.set(sym, await loadOne(sym, kindsBy.get(sym)!, longBy.has(sym), quotes.get(sym) ?? null, deadline, allowPreviousDay).catch((err) => ({
           quote: null, candles: null, chipsDays: null, etf: null, error: `資料抓取失敗：${(err as Error).message}`.slice(0, 120),
         })));
       }
@@ -351,6 +371,7 @@ async function loadOne(
   long: boolean,
   q: (NonNullable<AlertInputs["quote"]> & { raw: Awaited<ReturnType<typeof getQuotesBatch>>[number] }) | null,
   deadline: number,
+  allowPreviousDay: boolean,
 ): Promise<SymbolData> {
   const has = (list: ServerAlertKind[]) => [...kinds].some((k) => list.includes(k));
   const d: SymbolData = { quote: q ? { price: q.price, changePercent: q.changePercent, prevClose: q.prevClose } : null, candles: null, chipsDays: null, etf: null };
@@ -364,7 +385,20 @@ async function loadOne(
   if (has(["insti_buy_streak", "margin_surge"]) && d.candles) {
     const official = d.candles.filter((c) => !c.live);
     const ctx: EvalContext = { symbol, market: "TW", candles: official };
-    jobs.push(loadContextExtras(ctx, { symbol, market: "TW", name: symbol }, new Set(["chips"]), false).then(() => (d.chipsDays = ctx.chipsDays ?? null)));
+    jobs.push(
+      (async () => {
+        const target = { symbol, market: "TW" as const, name: symbol };
+        await loadContextExtras(ctx, target, new Set(["chips"]), false);
+        d.chipsDays = ctx.chipsDays ?? null;
+        // 融資逐日只查「最近 6 天」：手動評估時今天的還沒公布就只剩 5 天，5 日增幅算不出來——改用到前一個交易日為止的日期再查一次補齊
+        if (allowPreviousDay && kinds.has("margin_surge") && d.chipsDays?.length && d.chipsDays[d.chipsDays.length - 1].marginBalance == null) {
+          const prev: EvalContext = { symbol, market: "TW", candles: official.slice(0, -1) };
+          await loadContextExtras(prev, target, new Set(["chips"]), false);
+          const balance = new Map((prev.chipsDays ?? []).map((x) => [x.date, x.marginBalance]));
+          d.chipsDays = d.chipsDays.map((x) => (x.marginBalance == null && balance.get(x.date) != null ? { ...x, marginBalance: balance.get(x.date) } : x));
+        }
+      })(),
+    );
   }
   if (kinds.has("etf_premium")) jobs.push(getEtfPremium(symbol).then((e) => (d.etf = e)).catch(() => null));
   await Promise.all(jobs);

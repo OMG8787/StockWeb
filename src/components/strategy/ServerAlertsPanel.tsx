@@ -58,7 +58,7 @@ interface HitFilter {
 }
 
 const STATUS: Record<Status, { text: string; cls: string }> = {
-  fired: { text: "剛觸發", cls: "border-(--accent) text-(--accent)" },
+  fired: { text: "已觸發", cls: "border-(--accent) text-(--accent)" },
   met: { text: "條件成立，已通知過", cls: "border-(--accent) text-(--accent)" },
   not_met: { text: "未達條件", cls: "border-(--gridline) text-(--text-muted)" },
   no_data: { text: "沒有資料", cls: "border-(--gridline) text-(--text-secondary)" },
@@ -220,15 +220,6 @@ export default function ServerAlertsPanel() {
                       {r.rearm && `・條件解除後會再通知（一天最多 ${data.limits.maxFiresPerDay} 次）`}
                       {r.note && `・${r.note}`}
                     </div>
-                    {r.checks.length === 0 && <div className="text-xs text-(--text-muted)">還沒檢查過</div>}
-                    {r.checks.map((c) => (
-                      <div key={c.symbol} className="text-xs break-words text-(--text-secondary)">
-                        <span className={`mr-1.5 inline-block rounded-full border px-2 py-0.5 ${STATUS[c.status].cls}`}>{STATUS[c.status].text}</span>
-                        {r.symbol === data.limits.allHoldingsSymbol && <b>{c.symbol} </b>}
-                        {c.detail}
-                        {c.checkedAt && <span className="text-(--text-muted)">（{new Date(c.checkedAt).toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 檢查）</span>}
-                      </div>
-                    ))}
                   </div>
                   <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
                     <button type="button" className={`${btnGhost} text-xs`} disabled={busy} onClick={() => setDraft(draft?.id === r.id ? null : editDraft(r))}>
@@ -238,6 +229,17 @@ export default function ServerAlertsPanel() {
                       刪除
                     </button>
                   </div>
+                </div>
+                <div className={`mt-1.5 space-y-1 sm:pl-5 ${r.enabled ? "" : "opacity-60"}`}>
+                  {r.checks.length === 0 && <div className="text-xs text-(--text-muted)">還沒檢查過</div>}
+                  {r.checks.map((c) => (
+                    <div key={c.symbol} className="text-xs break-words text-(--text-secondary)">
+                      <span className={`mr-1.5 inline-block rounded-full border px-2 py-0.5 ${STATUS[c.status].cls}`}>{STATUS[c.status].text}</span>
+                      {r.symbol === data.limits.allHoldingsSymbol && <b>{c.symbol} </b>}
+                      {c.detail}
+                      {c.checkedAt && <span className="text-(--text-muted)">（{new Date(c.checkedAt).toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 檢查）</span>}
+                    </div>
+                  ))}
                 </div>
                 {draft?.id === r.id && (
                   <div className="mt-3">
