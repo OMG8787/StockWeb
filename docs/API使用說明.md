@@ -802,7 +802,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/global/macro` — 總體經濟：通膨、央行利率、公債殖利率、就業、經濟成長、PMI
 
 - 權限：行情瀏覽
-- 回傳：items[{key、name、group（inflation|rate|bond|job|growth）、value、unit、date（資料所屬期間）、prev、change、meaning（一般解讀）、frequency、source、history[]、note?}]、missing、unavailable（沒有免費來源的項目）、generatedAt
+- 回傳：items[{key、name、group（inflation|rate|bond|job|growth）、value、unit、date（資料所屬期間）、prev、change、meaning（一般解讀）、frequency、source、history[]、note?}]、missing、reasons（抓不到的原因）、unavailable（沒有免費來源的項目）、generatedAt
 
 #### `GET /api/global/calendar` — 總經行事曆：美國重要數據公布與四大央行利率決議（台北時間）
 
@@ -1043,7 +1043,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`31b2b235476a`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`ba69305b76c3`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
 
 ### 2026-12-25
 

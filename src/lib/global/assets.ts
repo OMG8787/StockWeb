@@ -76,7 +76,6 @@ export const ASSETS: AssetDef[] = [
   { key: "copper", symbol: "HG=F", name: "銅", group: "industrial", unit: "美元／磅", tw: { up: ["利多", "常代表製造業需求好，電線電纜有庫存利益；用銅多的下游成本上升"], down: ["利空", "常代表製造業需求轉弱，電線電纜有庫存損失"] } },
   { key: "aluminum", symbol: "ALI=F", name: "鋁", group: "industrial", unit: "美元／公噸" },
 
-  { key: "us2y", symbol: "2YY=F", name: "美國 2 年期殖利率（期貨）", group: "bond", unit: "%", isRate: true },
   { key: "us10y", symbol: "^TNX", name: "美國 10 年期殖利率", group: "bond", unit: "%", isRate: true, tw: { up: ["利空", "資金成本上升，高本益比的成長股評價受壓"], down: ["利多", "資金成本下降，高本益比的成長股評價有支撐"] } },
 
   { key: "dxy", symbol: "DX-Y.NYB", name: "美元指數 DXY", group: "fx", unit: "點", tw: { up: ["利空", "美元走強時外資較容易匯出新興市場"], down: ["利多", "美元走弱時資金較容易流入新興市場"] } },

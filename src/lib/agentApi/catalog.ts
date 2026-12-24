@@ -258,7 +258,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[4], method: "GET", path: "/api/global/macro", title: "總體經濟：通膨、央行利率、公債殖利率、就業、經濟成長、PMI",
-    returns: "items[{key、name、group（inflation|rate|bond|job|growth）、value、unit、date（資料所屬期間）、prev、change、meaning（一般解讀）、frequency、source、history[]、note?}]、missing、unavailable（沒有免費來源的項目）、generatedAt",
+    returns: "items[{key、name、group（inflation|rate|bond|job|growth）、value、unit、date（資料所屬期間）、prev、change、meaning（一般解讀）、frequency、source、history[]、note?}]、missing、reasons（抓不到的原因）、unavailable（沒有免費來源的項目）、generatedAt",
   },
   {
     group: G[4], method: "GET", path: "/api/global/calendar", title: "總經行事曆：美國重要數據公布與四大央行利率決議（台北時間）",
@@ -398,7 +398,7 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-25",
-    catalogVersion: "31b2b235476a",
+    catalogVersion: "ba69305b76c3",
     items: [
       "新增「全球市場」：GET /api/global/markets（各國股市、加密貨幣、原物料、匯率、殖利率、VIX，附各期間變化與對台股的影響）、GET /api/global/series（最多 6 個市場的走勢疊圖）、GET /api/global/macro（總體經濟）、GET /api/global/calendar（總經行事曆，台北時間）、GET /api/global/linkage（跨資產連動判斷）。網頁在 /global，首頁有精簡版。",
       "新增 GET /api/market/fund-flow：資金流向結論（方向、理由、風險、部位做法），跟今日建議用同一個大盤條件。",
