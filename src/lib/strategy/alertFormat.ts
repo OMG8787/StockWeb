@@ -7,6 +7,8 @@
  * 沒有任何策略出現訊號的股票不通知。
  */
 
+import type { TrackLevel } from "./strategyTrackLabels";
+
 export type Signal = "buy" | "sell" | null;
 
 export interface AlertLine {
@@ -14,6 +16,8 @@ export interface AlertLine {
   name: string;
   current: Signal;
   summary: string;
+  /** 這個策略過去的成績（strategyTrack.ts） */
+  track?: { level: TrackLevel; text: string };
 }
 
 export interface AlertItem {
@@ -21,6 +25,8 @@ export interface AlertItem {
   name: string;
   price: number | null;
   allBuy: boolean;
+  /** 各策略訊號不一致時的一句綜合判斷；一致時沒有 */
+  verdict?: string | null;
   /** 這檔來自哪些追蹤名單（手動／關注清單／AI 建議） */
   from?: Array<"manual" | "watchlist" | "ai" | "smart">;
   lines: AlertLine[];
@@ -53,6 +59,7 @@ export function formatAlert(it: AlertItem): Omit<AlertNotice, "tone"> {
   const head = `${it.symbol} ${it.name !== it.symbol ? it.name : ""}`.trim() + (it.price != null ? `　${it.price}` : "");
   const lines = it.lines.map((l) => `${lineLabel(l)}：${signalText(l)}`);
   if (it.allBuy && it.lines.length > 1) lines.push(`✅ 全部 ${it.lines.length} 個策略都是買進`);
+  if (it.verdict) lines.push(it.verdict);
   return { title: head, body: lines.join("\n") };
 }
 

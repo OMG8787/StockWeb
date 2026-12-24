@@ -10,7 +10,9 @@ import { DataCache, needsOf, rangeFor, warmUniverseBriefly, type Target } from "
 import { ALERT_LIMITS, listIndicators, listStrategies, prefetchStrategyTables, StrategyError } from "./store";
 import { resolveTracked, type AlertTrackConfig, type TrackSource } from "./alertTargets";
 import { readActionListLog } from "@/lib/ai/actionListLog";
-import type { AiRemovalInfo } from "./alertFormat";
+import type { AiRemovalInfo, AlertLine } from "./alertFormat";
+import { readLearningSummary } from "@/lib/ai/learning/learningStore";
+import { aiTrack, signalVerdict, strategyTrack, type StrategyTrack } from "./strategyTrack";
 
 /**
  * 策略疊圖（2026-10-08 使用者要求）：選 1～10 檔股票、疊多個策略（含 AI 建議策略），
@@ -143,6 +145,24 @@ export async function compareStrategies(
   return rows;
 }
 
+const AI_TRACK_TTL_MS = 10 * 60_000;
+let aiTrackMemo: { at: number; value: Promise<StrategyTrack> } | null = null;
+/** 成績彙總一天才變一次；提醒每幾秒檢查一次，只放記憶體、不必每次讀資料庫 */
+function currentAiTrack(): Promise<StrategyTrack> {
+  if (!aiTrackMemo || Date.now() - aiTrackMemo.at > AI_TRACK_TTL_MS) {
+    aiTrackMemo = { at: Date.now(), value: readLearningSummary().then((s) => aiTrack(s?.byCode)).catch(() => aiTrack(null)) };
+  }
+  return aiTrackMemo.value;
+}
+
+/** 每個策略過去的成績（id → 成績） */
+async function tracksFor(userId: string, strategyIds: string[]): Promise<Map<string, StrategyTrack>> {
+  const [strategies, indicators] = await Promise.all([listStrategies(userId), listIndicators(userId)]);
+  const out = new Map(strategies.filter((s) => strategyIds.includes(s.id)).map((s) => [s.id, strategyTrack(s.config, indicators)]));
+  if (strategyIds.includes(AI_STRATEGY_ID)) out.set(AI_STRATEGY_ID, await currentAiTrack());
+  return out;
+}
+
 /** 即時提醒的一次檢查：追蹤名單裡每檔股票、每個策略「現在」的訊號（盤中用即時價補今天的日K），並回傳名單來源與清單內容 */
 export async function checkAlerts(userId: string, cfg: AlertTrackConfig) {
   const marketOpen = getMarketStatus("TW") === "open" || getMarketStatus("US") === "open";
@@ -161,17 +181,22 @@ export async function checkAlerts(userId: string, cfg: AlertTrackConfig) {
   const base = { at: new Date().toISOString(), marketOpen, lists: tracked.lists, aiRemovals, truncated: tracked.truncated, items: [] as AlertCheckItem[] };
   if (tracked.symbols.length === 0 || cfg.strategyIds.length === 0) return base;
   const rows = await compareStrategies(userId, tracked.symbols, cfg.strategyIds, { days: 2, live: true, maxSymbols: ALERT_LIMITS.maxSymbols });
+  const tracks = await tracksFor(userId, cfg.strategyIds);
   return {
     ...base,
-    items: rows.map((r) => ({
-      symbol: r.symbol,
-      name: r.name,
-      price: r.closes.at(-1) ?? null,
-      error: r.error,
-      allBuy: r.lines.length > 0 && r.lines.every((l) => l.current === "buy"),
-      from: tracked.sources[r.symbol] ?? [],
-      lines: r.lines.map((l) => ({ id: l.id, name: l.name, current: l.current, summary: l.summary })),
-    })),
+    items: rows.map((r) => {
+      const lines: AlertLine[] = r.lines.map((l) => ({ id: l.id, name: l.name, current: l.current, summary: l.summary, track: tracks.get(l.id) }));
+      return {
+        symbol: r.symbol,
+        name: r.name,
+        price: r.closes.at(-1) ?? null,
+        error: r.error,
+        allBuy: r.lines.length > 0 && r.lines.every((l) => l.current === "buy"),
+        verdict: signalVerdict(lines),
+        from: tracked.sources[r.symbol] ?? [],
+        lines,
+      };
+    }),
   };
 }
 
@@ -181,6 +206,7 @@ export interface AlertCheckItem {
   price: number | null;
   error?: string;
   allBuy: boolean;
+  verdict: string | null;
   from: TrackSource[];
-  lines: Array<{ id: string; name: string; current: Signal; summary: string }>;
+  lines: AlertLine[];
 }

@@ -8,6 +8,7 @@ import { ALERT_CHECK_NOW_EVENT, ALERT_CONFIG_EVENT, ALERT_TEST_EVENT } from "@/c
 import { api, runBusy, useList, type Strategy } from "@/components/strategy/api";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
 import { getWatchlist } from "@/lib/watchlist";
+import { TRACK_LABEL } from "@/lib/strategy/strategyTrackLabels";
 import { lineLabel, MAX_ALARMS, signalText, type AlarmSetting, type AlertItem, type NamedSymbol } from "@/lib/strategy/alertFormat";
 import { ALERT_EVENTS_CHANGED, clearEvents, readEvents, type AlertEvent } from "@/lib/strategy/alertEvents";
 
@@ -404,11 +405,20 @@ export default function AlertsClient() {
                 {it.allBuy && <p className="mt-1 text-xs font-semibold text-(--price-up)">✅ 全部策略都是買進</p>}
                 <ul className="mt-1 space-y-0.5">
                   {it.lines.map((l) => (
-                    <li key={l.id} className="flex items-center gap-2 text-xs">
-                      {lineLabel(l)}：{chip(l)}
+                    <li key={l.id} className="text-xs">
+                      <span className="flex items-center gap-2">
+                        {lineLabel(l)}：{chip(l)}
+                      </span>
+                      {l.track && (
+                        <details className="mt-0.5 text-[11px] text-(--text-muted)">
+                          <summary className="cursor-pointer">{TRACK_LABEL[l.track.level]}</summary>
+                          <p className="mt-0.5 leading-relaxed">{l.track.text}</p>
+                        </details>
+                      )}
                     </li>
                   ))}
                 </ul>
+                {it.verdict && <p className="mt-2 rounded-lg bg-(--page-plane) px-2 py-1.5 text-xs leading-relaxed">{it.verdict}</p>}
               </div>
             ))}
           </div>
