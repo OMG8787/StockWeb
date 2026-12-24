@@ -1,0 +1,66 @@
+[
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "3105",
+"CompanyName": "穩懋",
+"TradingInformation": "最近六個營業日(自當日之前一個營業日起)之當日沖銷成交量占總成交量比率達73.31%，當日之前一個營業日當日沖銷成交量占總成交量達76.97%（第十三款)",
+"ClosePrice": "518.00",
+"PriceEarningRatio": "49.15"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "3163",
+"CompanyName": "波若威",
+"TradingInformation": "最近六個營業日(自當日之前一個營業日起)之當日沖銷成交量占總成交量比率達67.83%，當日之前一個營業日當日沖銷成交量占總成交量達75.33%（第十三款)",
+"ClosePrice": "337.50",
+"PriceEarningRatio": "45.61"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "3259",
+"CompanyName": "鑫創",
+"TradingInformation": "最近六個營業日(含當日)累積之最後成交價漲幅達52.35%(第一款)",
+"ClosePrice": "11.05",
+"PriceEarningRatio": "N/A"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "3491",
+"CompanyName": "昇達科",
+"TradingInformation": "當日本益比為102.14、股價淨值比為22.37且為其所屬產業類別股價淨值比之5.1倍、當日週轉率達6.09%(第六款)",
+"ClosePrice": "1525.00",
+"PriceEarningRatio": "102.14"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "3558",
+"CompanyName": "神準",
+"TradingInformation": "最近六個營業日(含當日)累積之最後成交價漲幅達35.14%(第一款)當日之成交量較最近六十個營業日日平均成交量放大14.52倍(第三款)",
+"ClosePrice": "131.50",
+"PriceEarningRatio": "62.92"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "4147",
+"CompanyName": "中裕",
+"TradingInformation": "最近六個營業日(含當日)累積之最後成交價漲幅達27.11%，當日之成交量較最近六十個營業日日平均成交量放大6.92倍(第三款)",
+"ClosePrice": "72.40",
+"PriceEarningRatio": "N/A"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "4174",
+"CompanyName": "浩鼎",
+"TradingInformation": "最近三十個營業日(含當日)起迄兩個營業日之最後成交價漲幅達164.54%(第二款)最近六十個營業日(含當日)起迄兩個營業日之最後成交價漲幅達390.72%(第二款)最近九十個營業日(含當日)起迄兩個營業日之最後成交價漲幅達448.02%(第二款)",
+"ClosePrice": "145.50",
+"PriceEarningRatio": "N/A"
+},
+{
+"Date": "1151223",
+"SecuritiesCompanyCode": "4198",
+"CompanyName": "欣大健康",
+"TradingInformation": "最近六個營業日(含當日)累積之最後成交價漲幅達46.6%(第一款)最近三十個營業日(含當日)起迄兩個營業日之最後成交價漲幅達129.94%(第二款)",
+"ClosePrice": "107.50",
+"PriceEarningRatio": "N/A"
+}
+]
