@@ -5,18 +5,21 @@ import { getPollDecision } from "@/lib/pollingSchedule";
 import { useLivePolling } from "@/lib/useLivePolling";
 import type { SimPortfolioView } from "@/lib/simPortfolio/view";
 
+/** 伺服器沒回應時不要無限等（畫面會一直停在載入中） */
+const FETCH_TIMEOUT_MS = 30_000;
+
 /**
  * 首頁卡片與 /portfolio 頁共用：抓 /api/sim-portfolio，台股盤中跟全站同一套輪詢節奏（useLivePolling＋getPollDecision）。
  * 全站自動刷新（lib/autoRefresh.ts）把資料分三類：這裡淨值隨報價變，屬「報價類」，用 useLivePolling＋pollingSchedule（盤中 30 秒、
  * 背景分頁暫停、14:40 補抓一次）正是共用機制；/portfolio 沒有伺服器渲染的即時數字，不需要在 serverRefreshMs 補路徑。
  */
-export function useSimPortfolio(trades?: number): { data: SimPortfolioView | null; failed: boolean } {
+export function useSimPortfolio(trades?: number): { data: SimPortfolioView | null; failed: boolean; retry: () => void } {
   const [data, setData] = useState<SimPortfolioView | null>(null);
   const [failed, setFailed] = useState(false);
   const url = `/api/sim-portfolio${trades ? `?trades=${trades}` : ""}`;
   const onFetch = useCallback(async () => {
     try {
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!res.ok) throw new Error(String(res.status));
       setData((await res.json()) as SimPortfolioView);
       setFailed(false);
@@ -25,7 +28,11 @@ export function useSimPortfolio(trades?: number): { data: SimPortfolioView | nul
     }
   }, [url]);
   useLivePolling({ decide: (now, settled) => getPollDecision("TW", now, settled), onFetch, fetchOnMount: true, restartKey: url });
-  return { data, failed: failed && !data };
+  const retry = useCallback(() => {
+    setFailed(false);
+    void onFetch();
+  }, [onFetch]);
+  return { data, failed: failed && !data, retry };
 }
 
 export const ntd = (v: number) => `${v < 0 ? "-" : ""}${Math.abs(Math.round(v)).toLocaleString("en-US")}`;

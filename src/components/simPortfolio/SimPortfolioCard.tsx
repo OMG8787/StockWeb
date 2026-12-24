@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import AllocationBar from "./AllocationBar";
+import SimLoadState from "./SimLoadState";
 import { fmtTime, ntd, pct, SIM_DISCLAIMER, tone, useSimPortfolio } from "./useSimPortfolio";
 
 /** 首頁卡片顯示的持股與交易筆數。 */
@@ -13,7 +14,7 @@ const CARD_TRADES = 3;
  * 2026-10-06 使用者：「一樣要顯示在首頁讓人能直接看到AI的成效表現。」
  */
 export default function SimPortfolioCard() {
-  const { data, failed } = useSimPortfolio(CARD_TRADES);
+  const { data, failed, retry } = useSimPortfolio(CARD_TRADES);
   const perf = data?.perf;
   return (
     <section className="rounded-lg border border-(--gridline) bg-(--surface-1) p-5">
@@ -23,10 +24,8 @@ export default function SimPortfolioCard() {
           查看完整持股與交易 →
         </Link>
       </div>
-      {failed ? (
-        <p className="mt-2 text-sm text-(--text-muted)">模擬投資組合目前無法取得，請稍後再試。</p>
-      ) : !data ? (
-        <div className="mt-3 h-28 animate-pulse rounded-md bg-(--page-plane)" aria-hidden />
+      {!data ? (
+        <SimLoadState failed={failed} onRetry={retry} />
       ) : !data.started || !perf ? (
         <p className="mt-2 text-sm text-(--text-secondary)">
           {data.enabled ? "下一個交易時點（09:30／11:00／12:30）開始自動建倉。" : "這個環境沒有設定資料庫，模擬投資組合未啟用。"}

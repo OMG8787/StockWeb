@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import WatchlistButton from "@/components/WatchlistButton";
 import { AiTagBadges, type AiHoldRow, type AiPickRow } from "@/components/AiListsContext";
@@ -64,7 +65,8 @@ export function AiHoldingsTable({ rows }: { rows: AiHoldRow[] }) {
             // 損益用組合本身的數字（已扣假設賣出成本，跟首頁卡片、/portfolio 一致），不用即時價重算，避免三處數字對不上
             const { pnl: pnlAmount, pnlPct } = r;
             return (
-              <tr key={r.symbol} className="whitespace-nowrap border-b border-(--gridline) last:border-0 hover:bg-(--page-plane)">
+              <Fragment key={r.symbol}>
+              <tr className="whitespace-nowrap hover:bg-(--page-plane)">
                 <td className="py-2 pr-1">
                   <WatchlistButton symbol={r.symbol} market="TW" name={r.name} />
                 </td>
@@ -81,6 +83,13 @@ export function AiHoldingsTable({ rows }: { rows: AiHoldRow[] }) {
                 <td className="py-2 pr-2 text-right tabular-nums text-(--text-secondary)">{r.buyDay}</td>
                 <td className="py-2 pr-2 text-right tabular-nums text-(--text-secondary)">{r.stopPrice != null ? formatPrice(r.stopPrice, "TWD") : "—"}</td>
               </tr>
+              <tr className="border-b border-(--gridline) last:border-0">
+                <td />
+                <td colSpan={9} className="pb-2 pr-2 text-xs text-(--text-secondary)">
+                  買進理由：{r.reason ?? "紀錄較早，沒有保存理由文字"}　<Link href="/portfolio" prefetch={false} className="text-(--accent) hover:underline">完整依據</Link>
+                </td>
+              </tr>
+              </Fragment>
             );
           })}
         </tbody>

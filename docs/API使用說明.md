@@ -954,7 +954,9 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/sim-portfolio` — AI 模擬組合（虛擬 100 萬照本站評等自動買賣）
 
 - 權限：AI 模擬組合
-- 網址參數：trades=N（只回最近 N 筆交易）
+- 網址參數：trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
+- 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews
+- 💡 basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。
 
 #### `GET /api/sim-portfolio/archive` — AI 模擬組合完整紀錄
 
@@ -994,10 +996,12 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`57cb2c825c5e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`72eedba09b55`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
 
 ### 2026-12-25
 
+- GET /api/sim-portfolio 的 holdings 新增 reason（一句話買進理由）與 basis（當時評等、各面向、價位、最近檢視、訊號是否仍成立、資料來源）；basis 只有不帶 trades 時才附。
+- API 金鑰可以同時有多把：在帳號設定頁新增不會讓舊的失效，排程與小工具請各用一把。完整內容只在產生時顯示一次，忘記就再開一把。
 - 新聞 check：消息方向與股價相反但不到 3%、或平盤，改判「無法比對」（以前誤判「一致」）；check.symbols 每檔新增 reason 寫明理由。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定。
 - 新增 GET /api/strategy/alerts/notices：網站跳過的每一則通知（帳號、來源、規則、時間、內容）。
 - POST /api/strategy/alerts/check 新增 marketPause（本站暫停新的建議買進時的說明）與 lines[].paused、lines[].unavailable；暫停期間網站不再通知 AI 策略的買進。

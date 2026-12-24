@@ -17,6 +17,7 @@ import {
   sellFee,
   type SimPerformance,
 } from "./rules";
+import { buildBasis, buyReason, readBasisRecords, type SimHoldingBasis } from "./basis";
 import { readSimStateCached, simStoreEnabled } from "./store";
 import type { SimBase, SimNavPoint, SimPendingOrder, SimReview, SimTrade } from "./types";
 import { TW_BUY_COMMISSION_RATE, TW_SELL_COMMISSION_RATE, TW_SELL_TAX_RATE } from "@/lib/tradingCosts";
@@ -38,6 +39,10 @@ export interface SimHoldingView {
   buyDay: string;
   stopPrice: number | null;
   label: string | null;
+  /** 一句話買進理由（買進日、價格、當時評等與理由） */
+  reason: string | null;
+  /** 完整判斷依據（只有不帶 trades 參數時才附，見 basis.ts） */
+  basis?: SimHoldingBasis;
 }
 
 export interface SimPortfolioView {
@@ -129,6 +134,11 @@ export async function getSimPortfolioView(opts: { tradeLimit?: number } = {}): P
   const lev = prices.get(SIM_LEVERAGED_ETF) ?? lastNav?.lev ?? null;
   const index = indices.find((i) => i.symbol === "TAIEX")?.price ?? lastNav?.index ?? null;
   const perf = computePerformance(state, { prices: prices, etf, index, lev }, taipeiDayKey());
+  // 完整頁才讀封存紀錄；讀不到時只少了依據，不影響其他數字
+  const records =
+    opts.tradeLimit === undefined
+      ? await readBasisRecords(state.holdings, taipeiDayKey(), state.lastRun?.at ?? "").catch(() => null)
+      : null;
   const holdings: SimHoldingView[] = state.holdings.map((h) => {
     const price = prices.get(h.symbol) ?? h.avgCost;
     const marketValue = Math.round(price * h.shares);
@@ -147,6 +157,8 @@ export async function getSimPortfolioView(opts: { tradeLimit?: number } = {}): P
       buyDay: h.buyDay,
       stopPrice: h.stopPrice,
       label: h.lastLabel ?? null,
+      reason: buyReason(h, state.trades),
+      ...(records ? { basis: buildBasis(h, price, records.trades.length ? records.trades : state.trades, records.decisions) } : {}),
     };
   });
   holdings.sort((a, b) => b.marketValue - a.marketValue);

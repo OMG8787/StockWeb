@@ -6,15 +6,16 @@ import NavChart from "./NavChart";
 import SimArchiveSection from "./SimArchiveSection";
 import AllocationBar from "./AllocationBar";
 import SimPortfolioHoldingsTable from "./SimPortfolioHoldingsTable";
+import HoldingBasisList from "./HoldingBasisList";
+import SimLoadState from "./SimLoadState";
 import { fmtTime, ntd, pct, SIM_DISCLAIMER, tone, useSimPortfolio } from "./useSimPortfolio";
 
 const card = "rounded-lg border border-(--gridline) bg-(--surface-1) p-4 sm:p-5";
 
 /** /portfolio 完整頁：成效、淨值走勢、持股表、AI 每日檢討、交易紀錄、規則與成交假設。 */
 export default function SimPortfolioPage() {
-  const { data, failed } = useSimPortfolio();
-  if (failed) return <p className="text-sm text-(--text-muted)">模擬投資組合目前無法取得，請稍後再試。</p>;
-  if (!data) return <div className="h-96 animate-pulse rounded-lg border border-(--gridline) bg-(--surface-1)" aria-hidden />;
+  const { data, failed, retry } = useSimPortfolio();
+  if (!data) return <SimLoadState failed={failed} onRetry={retry} />;
   const perf = data.perf;
   const r = data.rules;
   // 00631L 是 2026-10-07 才加的對照：舊資料沒有基準價，從第一次記到的那天起算；建倉當天就有的與其他對照同一天。
@@ -74,6 +75,7 @@ export default function SimPortfolioPage() {
             <div className="mt-4">
               <SimPortfolioHoldingsTable holdings={data.holdings ?? []} />
             </div>
+            <HoldingBasisList holdings={data.holdings ?? []} />
             <p className="mt-2 text-[12px] text-(--text-muted)">未實現損益已扣假設現在賣出的手續費與證交稅（跟關注清單同一套算法）。</p>
           </section>
 

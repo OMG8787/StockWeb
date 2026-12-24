@@ -41,6 +41,8 @@ export interface AiHoldRow {
   weightPct: number;
   buyDay: string;
   stopPrice: number | null;
+  /** 一句話買進理由 */
+  reason: string | null;
 }
 
 export interface AiLists {
@@ -98,6 +100,7 @@ export function AiListsProvider({ children }: { children: ReactNode }) {
             weightPct: h.weightPct,
             buyDay: h.buyDay,
             stopPrice: h.stopPrice,
+            reason: h.reason ?? null,
           }))
         : null,
       picksFailed: briefState.failed,

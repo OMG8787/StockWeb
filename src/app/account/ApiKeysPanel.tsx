@@ -117,13 +117,17 @@ export default function ApiKeysPanel({ myAccount }: { myAccount: string }) {
           產生 API 金鑰交給 AI 代理（例如 Muse）或排程程式，它就能自動登入、查資料、操作模擬倉與策略、回報問題、寫入新聞。金鑰的權限＝那個帳號在網站上的權限。
           <a href="/help/api" className="ml-1 text-(--accent) underline">API 使用說明</a>
         </p>
+        <p className="mt-1 text-xs text-(--text-secondary)">
+          <b>可以同時有很多把，新增不會讓舊的失效。</b>例如 AI 排程用一把、手機小工具再開一把（只看資料就選「只能讀取」），各自停用、互不影響。
+          金鑰完整內容只在產生時顯示一次：本站只存加密後的比對碼，任何人（包括管理員）之後都看不到原文，所以忘記了請直接再開一把，不用停掉舊的。
+        </p>
         <p className="mt-1 text-xs text-(--text-muted)">⚠️ 金鑰等於帳號權限，請當作密碼保管；不用了就按「停用」。管理員重設密碼或刪除帳號時，該帳號的金鑰會全部刪除。</p>
       </div>
 
       <form onSubmit={create} className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-xs">
           名稱（用途）
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="例如：Muse 自動操作" className={inputCls} />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="例如：手機小工具" className={inputCls} />
         </label>
         <label className="flex flex-col gap-1 text-xs">
           範圍
