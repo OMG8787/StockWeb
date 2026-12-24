@@ -423,6 +423,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 - ✅ 12/23 18:33 法人資料補齊（樣本外 194／194、樣本內 198／198，快取 scratchpad\A\bt），重跑 recQuality both（`bdce497`）：**結論改變**——現行 C8（近端停損＋弱市最多 2 檔）三段組合模擬都輸 V5（弱市暫停新推薦）與 C9（近端停損＋弱市暫停）：樣本外 C8 −15.3%／−32.1% vs V5 +10.6%／−14.9% vs C9 +2.5%／−16.0%（0050 +39.5%）。詳見 docs/backtest/2026-12-rec-quality.md 第五節。✅ 使用者 12/23 選「都嘗試看看，看哪種勝率最高」→ 照建議操作勝率 A（V5 弱市暫停＋遠端出場）樣本內 44.9%、樣本外 44.4% 最高，已上線（`6296545` `0a5edc0`：WEAK_MARKET_LIST_LIMIT 2→0、ratingPriceFramework 出場價改回遠端、stock-rating v10、action-list v10、暫停時名單空的原因改寫）。全套 921 過；正式站 21:40 今日建議 picks 0、寫「本站暫停新的建議買進（原本 9 檔符合條件）」。⏳ 未驗：需登入的畫面（首頁 AI 建議清單分頁、個股頁出場價），出場價由單元測試保證等於價位框架原值。✅ CLAUDE.md「評等表現」已補名單層級基準（12/24；評等分類未變，評等基準不變）。⏳ 跨模型評測待補。
 - 已指派 Muse 任務 FBb246e3…：讀 /api/agent/guide 新功能、驗證 7 筆已處理回報、排查小工具「連不上（網路或跨網域被擋）」——本站 CORS 已實測正常且那次請求沒進站，是 Muse 小工具環境擋連外。
 - ⏳ 12/24 09:30 `py scripts/measure-latency.py --rounds 15`（確認隔天盤中不回前一晚報價；22b2554 另加「上一交易時段」下限）；12/24 08:30～09:00 看 Muse 複測今日建議／提醒檢查秒數（FB1712）。
+- ⏳ 台指期日盤（`38cd3ca`）：首頁畫面待使用者登入確認；AI 參考資料（marketOverview.describeTaifexNightFutures）加日盤要等跨模型評測。
 - ✅ 12/23 22:07 使用者同意（「請完成」）→ main 用 gh 把 SERVICE_API_KEY（值取自 .env.local、未顯示）存進 GitHub OMG8787/StockWeb Secrets；手動觸發「每日歸檔」回 200 `configured:false`（紀錄庫還沒設，屬預期）、「版本紀錄」回 200 `added:true`。12/22 晚～12/23 21:40 的版本紀錄因當時沒有金鑰沒寫進去（只補了 ee69c56）。
 - ⏳ 紀錄庫要永久保存溝通紀錄：使用者需完成正式啟用清單第二階段並重貼新版 gas/Archive.gs（七張表，含 CommLog）。
 - ⏳ 之後：Muse 的歷史事件（kind=event）累積後接進 scripts/backtest/macro 當因子；每週自動回測（評分規則樣本外勝出才改）；跨模型評測待補（大盤行加點數、A 的措辭、Muse 題）。
@@ -518,6 +519,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-24 早上：台指期加日盤（`38cd3ca`）
+- 使用者：「需要加上夜盤」（附首頁截圖：台指期卡只有一列、08:5x 顯示前一晚夜盤收盤）→ 原本只抓交易所 MarketType 1（夜盤），開盤時看不到日盤。改成日盤（MarketType 0）／夜盤共用 fetchTaifexFutures＋getTaifexFutures（各自快取與 last-known），卡片兩列、台股盤中也輪詢；/api/taifex-futures 回 day／night（quote 保留＝夜盤），API 更新紀錄 catalogVersion 71607208782c。
+- 驗證：新增 taifexSessions 測試、全套 928 過；正式站 API 09:00 日盤 37,811 交易中、夜盤 38,162 已收盤。⏳ 首頁畫面需登入，請使用者看一眼；AI 參考資料仍只帶夜盤（加日盤要先跑跨模型評測）。
 
 ### 2026-12-24 早上：Yahoo 日 K 缺漏補值（`7b41609`）
 - Muse 回報美股 changePercent 基準停在 12/21：查到 Yahoo 所有美股 12/22 日 K 整根 null（小時線證實有交易），fetchUsQuote 往回拿 12/21 當昨收。fetchYahooChart（日 K 唯一入口）偵測近 28 天整根空的日 K，抓小時線補開高低收量，報價與歷史 K 線一起修好。
