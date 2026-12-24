@@ -41,7 +41,8 @@ export type TableName =
   | "ServerAlerts"
   | "AlertHits"
   | "AlertRuns"
-  | "AlertNotices";
+  | "AlertNotices"
+  | "AccountLinks";
 export type Row = Record<string, string>;
 
 export const TABLE_KEYS: Record<TableName, string> = {
@@ -70,6 +71,7 @@ export const TABLE_KEYS: Record<TableName, string> = {
   AlertHits: "ID",
   AlertRuns: "ID",
   AlertNotices: "ID",
+  AccountLinks: "ID",
 };
 
 export type StoreOp =
@@ -394,7 +396,7 @@ export class MemoryStore implements TableStore {
     const empty: Record<TableName, Row[]> = {
       Users: [], Sessions: [], LoginLog: [], Feedback: [], Holdings: [], Indicators: [], Strategies: [], Sims: [], SimTrades: [], SimNav: [],
       RatingLog: [], RatingConfirm: [], Learning: [], SimPortfolio: [], BriefArchive: [], ModelStats: [], Alerts: [], VolumeHistory: [], ApiKeys: [], AgentNews: [],
-      ServerAlerts: [], AlertHits: [], AlertRuns: [], AlertNotices: [], AgentBoard: [],
+      ServerAlerts: [], AlertHits: [], AlertRuns: [], AlertNotices: [], AgentBoard: [], AccountLinks: [],
     };
     // 檔案模式每次都重讀：proxy 與 API 在 next dev 裡是不同的模組實例，不能各自快取
     if (!this.file) return (this.data ??= empty);

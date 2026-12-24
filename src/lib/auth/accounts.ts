@@ -130,6 +130,15 @@ export async function getUserById(userId: string): Promise<User | null> {
   return row ? toUser(row) : null;
 }
 
+/** 依帳號名稱找（不分大小寫）；查無回 null */
+export async function getUserByAccount(account: string): Promise<User | null> {
+  const want = normAccount(account);
+  if (!want) return null;
+  const [rows] = await readTables("Users");
+  const row = rows.find((r) => normAccount(r.Account ?? "") === want);
+  return row ? toUser(row) : null;
+}
+
 /** 帳號目前能不能用（已核准、啟用中）。登入與 API 金鑰共用同一個判斷。 */
 export function userUsable(u: User): boolean {
   return u.isActive && u.approval === APPROVAL.APPROVED;
@@ -623,6 +632,8 @@ export async function deleteUser(actor: SessionPayload, userId: string): Promise
     { op: "deleteWhere", table: "AlertHits", col: "UserId", values: [userId] },
     { op: "deleteWhere", table: "AlertNotices", col: "UserId", values: [userId] },
     { op: "deleteWhere", table: "ApiKeys", col: "UserId", values: [userId] },
+    { op: "deleteWhere", table: "AccountLinks", col: "UserA", values: [userId] },
+    { op: "deleteWhere", table: "AccountLinks", col: "UserB", values: [userId] },
     // 最後才刪帳號本身：前面任何一步失敗，帳號還在，可以再按一次刪除
     { op: "delete", table: "Users", key: userId },
   ];

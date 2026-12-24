@@ -390,7 +390,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（93 個） {#endpoints}
+## 8. API 一覽（95 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -535,6 +535,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：模擬倉與策略
 - 網址參數：id=SM…
+
+#### `GET /api/strategy/accounts` — 合併比較：自己與已連結帳號的模擬倉績效、策略、回報
+
+- 權限：模擬倉與策略
+- 回傳：accounts[{account、name、self、canOperate（對方是否開放你代操作）、sims[{id、name、strategyName、equity、returnPct、from、to、bench0050Pct、excessVs0050Pct、maxDrawdownPct、sells、winRate、positions、lastRunNote}]、strategies[{id、name、summary、status、history}]、issues{open、latest}}]
+- 💡 連結要本人在網頁帳號設定「連結帳號」申請、由對方同意（或管理員綁定），不能用 API 金鑰建立、同意或開放代操作。連結後，/api/strategy/sims（含明細）、/api/strategy/strategies、/api/strategy/indicators 的 GET 可加 ?account=對方帳號 讀對方的資料；對方開放代操作時，模擬倉的 POST（設定、run、trade）也可加 account，但不能刪除、不能改策略。不帶 account 一律是自己的。
+
+#### `GET /api/strategy/accounts/judgement` — 合併判斷：各帳號持股的差異、原因與本站評等結論
+
+- 權限：模擬倉與策略
+- 回傳：marketPause、items[{symbol、market、name、rating{label（還沒持有）、holding（已持有）、reason}、views[{account、held、reasons[]}]、conclusion}]（持有金額最大的 12 檔）、omitted（沒列出的檔數）
+- 💡 要比對每檔股票在各策略的目前訊號，可能要半分鐘；結果快取 5 分鐘。
 
 #### `GET /api/strategy/sims/{id}` — 模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）
 
@@ -1057,7 +1069,12 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`a84c11b912c7`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`f8797b6b7436`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-25
+
+- 新增帳號連結：GET /api/strategy/accounts（自己與已連結帳號的模擬倉績效、贏 0050、最大回撤、勝率、策略、回報）、GET /api/strategy/accounts/judgement（各帳號持股差異、原因與本站評等結論）。網頁在 /sim/accounts。
+- /api/strategy/sims（含明細）、/api/strategy/strategies、/api/strategy/indicators 的 GET 可加 ?account=對方帳號；要先在網頁帳號設定連結。對方開放代操作時，模擬倉 POST 也可加 account；刪除與改策略一律不行。
 
 ### 2026-12-25
 

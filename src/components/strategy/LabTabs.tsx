@@ -3,6 +3,7 @@ import Link from "next/link";
 /** 模擬倉／策略庫／參考指標三頁共用的切換列 */
 const TABS = [
   { href: "/sim", label: "📈 模擬倉" },
+  { href: "/sim/accounts", label: "🔗 合併比較" },
   { href: "/strategies", label: "🧠 策略庫" },
   { href: "/strategies/compare", label: "📊 策略疊圖" },
   { href: "/strategies/backtest", label: "⏪ 策略回測" },

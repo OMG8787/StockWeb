@@ -7,6 +7,7 @@ import { MIN_PASSWORD_LENGTH_CLIENT } from "@/lib/auth/clientConstants";
 import { useProfile } from "@/lib/auth/useProfile";
 import { btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import PasswordInput from "@/components/auth/PasswordInput";
+import AccountLinksPanel from "./AccountLinksPanel";
 import ApiKeysPanel from "./ApiKeysPanel";
 import SystemSettingsPanel from "./SystemSettingsPanel";
 import DbStatusPanel from "./DbStatusPanel";
@@ -131,6 +132,7 @@ export default function AccountClient() {
         </button>
       </form>
 
+      {profile && !force && hasPerm(profile.perms, [PERM.STRATEGY_LAB]) && <AccountLinksPanel myAccount={profile.account} admin={isAdmin(profile.perms)} />}
       {profile && !force && isAdmin(profile.perms) && <SystemSettingsPanel />}
       {profile && !force && isAdmin(profile.perms) && <DbStatusPanel />}
       {profile && !force && (hasPerm(profile.perms, [PERM.API]) || isAdmin(profile.perms)) && <ApiKeysPanel myAccount={profile.account} />}

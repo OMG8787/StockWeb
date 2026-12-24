@@ -8,12 +8,15 @@ import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
 /** 建立或編輯模擬倉（初始資金只有建立時能設定） */
 export default function SimForm({
   sim,
+  account,
   strategies,
   strategiesLoading = false,
   onSaved,
   onCancel,
 }: {
   sim?: Sim;
+  /** 代操作已連結帳號的模擬倉 */
+  account?: string;
   strategies: Strategy[];
   /** 策略清單還在載入（下拉選單先顯示載入中，避免以為自己沒有策略） */
   strategiesLoading?: boolean;
@@ -37,7 +40,7 @@ export default function SimForm({
     try {
       // 儲存＋重新載入列表一起遮住，完成時直接看到新的模擬倉
       await runBusy(sim ? "儲存模擬倉中…" : "建立模擬倉中…", async () => {
-        const r = await api<{ item: Sim }>("/api/strategy/sims", {
+        const r = await api<{ item: Sim }>(`/api/strategy/sims${account ? `?account=${encodeURIComponent(account)}` : ""}`, {
           body: { id: sim?.id, name, strategyId, sources, sourceMode, initialCash, autoTrade, schedule },
         });
         await onSaved(r.item);

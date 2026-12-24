@@ -389,25 +389,40 @@ export interface SimTradeView {
   reason: string;
 }
 
-export async function listSimHistory(userId: string, simId: string): Promise<{ trades: SimTradeView[]; nav: Array<{ day: string; equity: number; cash: number; indexClose: number | null }> }> {
+export interface SimHistory {
+  trades: SimTradeView[];
+  nav: Array<{ day: string; equity: number; cash: number; indexClose: number | null }>;
+}
+
+/** 這些帳號所有模擬倉的交易與每日淨值（模擬倉 id → 紀錄；交易新到舊、淨值舊到新） */
+export async function listSimHistories(userIds: string[]): Promise<Map<string, SimHistory>> {
   const [trades, nav] = (await getStore().batch([
     { op: "read", table: "SimTrades" },
     { op: "read", table: "SimNav" },
   ])) as Row[][];
-  return {
-    trades: trades
-      .filter((r) => r.SimId === simId && r.UserId === userId)
-      .map((r) => ({
-        id: r.ID, day: r.Day, at: r.At, side: r.Side === "sell" ? "sell" as const : "buy" as const, market: r.Market === "US" ? "US" as const : "TW" as const,
-        symbol: r.Symbol, name: r.Name, shares: Number(r.Shares), price: Number(r.Price), fee: Number(r.Fee),
-        pnl: r.Pnl === "" || r.Pnl == null ? null : Number(r.Pnl), source: r.Source === "manual" ? "manual" as const : "auto" as const, reason: r.Reason ?? "",
-      }))
-      .reverse(),
-    nav: nav
-      .filter((r) => r.SimId === simId && r.UserId === userId)
-      .map((r) => ({ day: r.Day, equity: Number(r.Equity), cash: Number(r.Cash), indexClose: r.IndexClose ? Number(r.IndexClose) : null }))
-      .sort((a, b) => a.day.localeCompare(b.day)),
-  };
+  const out = new Map<string, SimHistory>();
+  const of = (id: string) => out.get(id) ?? out.set(id, { trades: [], nav: [] }).get(id)!;
+  for (const r of trades) {
+    if (!userIds.includes(r.UserId)) continue;
+    of(r.SimId).trades.push({
+      id: r.ID, day: r.Day, at: r.At, side: r.Side === "sell" ? "sell" : "buy", market: r.Market === "US" ? "US" : "TW",
+      symbol: r.Symbol, name: r.Name, shares: Number(r.Shares), price: Number(r.Price), fee: Number(r.Fee),
+      pnl: r.Pnl === "" || r.Pnl == null ? null : Number(r.Pnl), source: r.Source === "manual" ? "manual" : "auto", reason: r.Reason ?? "",
+    });
+  }
+  for (const r of nav) {
+    if (!userIds.includes(r.UserId)) continue;
+    of(r.SimId).nav.push({ day: r.Day, equity: Number(r.Equity), cash: Number(r.Cash), indexClose: r.IndexClose ? Number(r.IndexClose) : null });
+  }
+  for (const h of out.values()) {
+    h.trades.reverse();
+    h.nav.sort((x, y) => x.day.localeCompare(y.day));
+  }
+  return out;
+}
+
+export async function listSimHistory(userId: string, simId: string): Promise<SimHistory> {
+  return (await listSimHistories([userId])).get(simId) ?? { trades: [], nav: [] };
 }
 
 /** 交易後寫回：模擬倉狀態＋新增交易紀錄＋當天淨值（同一天重跑會覆蓋那天的淨值）。 */

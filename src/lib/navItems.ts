@@ -49,6 +49,7 @@ export const NAV_ITEMS: NavItem[] = [
     alsoActive: ["/strategies", "/indicators"],
     children: [
       { href: "/sim", label: "📈 模擬倉", desc: "用虛擬資金依策略自動買賣，或手動下單" },
+      { href: "/sim/accounts", label: "🔗 合併比較", desc: "把已連結帳號的模擬倉放在一起比績效與持股" },
       { href: "/strategies", label: "🧠 策略庫", desc: "建立買賣規則與股票篩選" },
       { href: "/strategies/compare", label: "📊 策略疊圖", desc: "1～10 檔股票疊多個策略看訊號" },
       { href: "/strategies/backtest", label: "⏪ 策略回測", desc: "用策略回頭跑過去 1～3 年，看照做會不會賺" },

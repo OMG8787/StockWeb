@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import LabTabs from "@/components/strategy/LabTabs";
+import type { AccountLink } from "@/lib/auth/accountLinks";
 import SimForm from "@/components/strategy/SimForm";
 import { api, runBusy, money, pct, universeLabel, upDownCls, useList, type Sim, type Strategy } from "@/components/strategy/api";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
@@ -80,7 +81,17 @@ function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }
   );
 }
 
-export default function SimDetailClient({ id }: { id: string }) {
+/** account 有給＝看已連結帳號的模擬倉：沒開放代操作就只能看，而且一律不能刪除 */
+export default function SimDetailClient({ id, account }: { id: string; account?: string }) {
+  const q = account ? `?account=${encodeURIComponent(account)}` : "";
+  const [canOperate, setCanOperate] = useState(!account);
+  useEffect(() => {
+    if (!account) return;
+    fetch("/api/auth/links", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { items?: AccountLink[] } | null) => setCanOperate(!!d?.items?.some((l) => l.status === "已連結" && l.theyAllow && l.other.account.toLowerCase() === account.toLowerCase())))
+      .catch(() => {});
+  }, [account]);
   const router = useRouter();
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState("");
@@ -91,16 +102,16 @@ export default function SimDetailClient({ id }: { id: string }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [symbol, setSymbol] = useState("");
   const [shares, setShares] = useState(1000);
-  const strategies = useList<Strategy>("/api/strategy/strategies");
+  const strategies = useList<Strategy>(`/api/strategy/strategies${q}`);
 
   const load = useCallback(async () => {
     try {
-      setData(await api<Detail>(`/api/strategy/sims/${encodeURIComponent(id)}`));
+      setData(await api<Detail>(`/api/strategy/sims/${encodeURIComponent(id)}${q}`));
       setError("");
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [id]);
+  }, [id, q]);
 
   useEffect(() => {
     const t = setTimeout(load, 0);
@@ -160,8 +171,8 @@ export default function SimDetailClient({ id }: { id: string }) {
     <div className="space-y-5 pb-24">
       <LabTabs active="/sim" intro="" />
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/sim" className="text-sm text-(--accent)">
-          ← 全部模擬倉
+        <Link href={account ? "/sim/accounts" : "/sim"} className="text-sm text-(--accent)">
+          {account ? "← 合併比較" : "← 全部模擬倉"}
         </Link>
         <h1 className="text-xl font-semibold">{sim.name}</h1>
         <span className="text-sm text-(--text-muted)">
@@ -170,6 +181,11 @@ export default function SimDetailClient({ id }: { id: string }) {
         </span>
       </div>
 
+      {account && (
+        <p className="rounded-md border border-(--gridline) px-3 py-2 text-sm">
+          這是 {account} 的模擬倉。{canOperate ? "對方已開放你操作，下單與設定會直接改到對方的模擬倉。" : "你只能查看；要操作，請對方到帳號設定打開「允許操作」。"}
+        </p>
+      )}
       {error && <p className="text-sm text-(--price-up)">⚠️ {error}</p>}
       {notice && <p className="rounded-md border border-(--accent) bg-(--accent-soft) px-3 py-2 text-sm">{notice}</p>}
 
@@ -191,7 +207,7 @@ export default function SimDetailClient({ id }: { id: string }) {
         {sim.lastRunNote && `・最近執行：${sim.lastRunDay && !sim.lastRunNote.startsWith(sim.lastRunDay) ? `${sim.lastRunDay} ` : ""}${sim.lastRunNote}`}
       </p>
 
-      <div className="flex flex-wrap gap-2">
+      {canOperate && <div className="flex flex-wrap gap-2">
         {sim.strategyId && (
           <button
             type="button"
@@ -199,7 +215,7 @@ export default function SimDetailClient({ id }: { id: string }) {
             disabled={busy}
             onClick={() =>
               act(async () => {
-                const r = await api<{ note: string; trades: number }>(`/api/strategy/sims/${id}/run`, { body: {} });
+                const r = await api<{ note: string; trades: number }>(`/api/strategy/sims/${id}/run${q}`, { body: {} });
                 return `執行完成：${r.note}`;
               })
             }
@@ -210,7 +226,7 @@ export default function SimDetailClient({ id }: { id: string }) {
         <button type="button" className={btnGhost} onClick={() => setEditing((e) => !e)}>
           ⚙️ 設定
         </button>
-        <button
+        {!account && <button
           type="button"
           className={btnGhost}
           disabled={busy}
@@ -224,12 +240,13 @@ export default function SimDetailClient({ id }: { id: string }) {
           }
         >
           🗑 刪除
-        </button>
-      </div>
+        </button>}
+      </div>}
 
       {editing && (
         <SimForm
           sim={sim}
+          account={account}
           strategies={strategies.items ?? []}
           onCancel={() => setEditing(false)}
           onSaved={async () => {
@@ -245,7 +262,7 @@ export default function SimDetailClient({ id }: { id: string }) {
         <NavChart nav={nav} initialCash={sim.initialCash} />
       </section>
 
-      <section className={`${cardCls} space-y-3`}>
+      {canOperate && <section className={`${cardCls} space-y-3`}>
         <h2 className="font-semibold">手動下單</h2>
         <div className="flex flex-wrap items-end gap-2 text-sm">
           <select value={side} onChange={(e) => setSide(e.target.value as "buy" | "sell")} className={`${inputCls} !w-24`}>
@@ -261,7 +278,7 @@ export default function SimDetailClient({ id }: { id: string }) {
             disabled={busy || !symbol.trim() || !(shares >= 1)}
             onClick={() =>
               act(async () => {
-                const r = await api<{ price: number; fee: number; pnl?: number; priceNote: string }>(`/api/strategy/sims/${id}/trade`, { body: { side, symbol, shares } });
+                const r = await api<{ price: number; fee: number; pnl?: number; priceNote: string }>(`/api/strategy/sims/${id}/trade${q}`, { body: { side, symbol, shares } });
                 return `已${side === "buy" ? "買進" : "賣出"} ${symbol.toUpperCase()} ${shares} 股，成交價 ${r.price}（${r.priceNote}），手續費／稅 ${money(r.fee)}${r.pnl != null ? `，損益 ${money(r.pnl)}` : ""}`;
               })
             }
@@ -270,7 +287,7 @@ export default function SimDetailClient({ id }: { id: string }) {
           </button>
         </div>
         <p className="text-xs text-(--text-muted)">以送出當下的最新報價成交（盤中為即時價，收盤後為收盤價）。</p>
-      </section>
+      </section>}
 
       <section className="space-y-2">
         <h2 className="font-semibold">目前持股（{live.rows.length}）</h2>
@@ -304,9 +321,9 @@ export default function SimDetailClient({ id }: { id: string }) {
                     <td className={`${td} ${upDownCls(r.pnlPct ?? 0)}`}>{r.pnlPct == null ? "—" : pct(r.pnlPct)}</td>
                     <td className={td}>{r.buyDay}</td>
                     <td className={td}>
-                      <button type="button" className={`${btnGhost} text-xs`} onClick={() => { setSide("sell"); setSymbol(r.symbol); setShares(r.shares); }}>
+                      {canOperate && <button type="button" className={`${btnGhost} text-xs`} onClick={() => { setSide("sell"); setSymbol(r.symbol); setShares(r.shares); }}>
                         賣出
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}

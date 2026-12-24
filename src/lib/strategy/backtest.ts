@@ -105,7 +105,7 @@ export function unsupportedIndicators(cfg: StrategyConfig, indicators: UserIndic
     .map((i) => i.name);
 }
 
-function maxDrawdown(values: number[]): number {
+export function maxDrawdown(values: number[]): number {
   let peak = -Infinity;
   let mdd = 0;
   for (const v of values) {
