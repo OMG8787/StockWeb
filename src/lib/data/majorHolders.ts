@@ -27,8 +27,11 @@ import { DAILY_DATA_SWR_MS } from "./swrPolicy";
  *       （token 綁 session，每次查詢都要重拿），再帶同一個 cookie POST。
  */
 
-/** [人數, 股數, 大戶持股比例(%)] */
-type MajorRow = [number, number, number];
+/**
+ * [人數, 股數, 大戶持股比例(%), 散戶持股比例(%), 400 張以上持股比例(%)]。第 4、5 欄 2026-12-24 起才有
+ * （散戶指數、籌碼集中度用），更早寫進週快照的列只有前 3 欄——讀的時候一律當選填。
+ */
+type MajorRow = [number, number, number, number?, number?];
 
 interface WeekSnapshot {
   /** YYYYMMDD */
@@ -62,6 +65,13 @@ const WEB_WEEK_TTL_MS = 30 * 24 * 60 * 60_000;
 
 const MAJOR_TIER = "15";
 const TOTAL_TIER = "17";
+/**
+ * 「散戶」定義：持股 50 張以下＝持股分級第 1～8 級（1～50,000 股），散戶指數用（2026-12-24）。
+ * 比例自己算：第 1～8 級股數合計 ÷ 第 17 級合計股數，跟大戶比例同一套四捨五入。
+ */
+export const RETAIL_MAX_TIER = 8;
+/** 「籌碼集中度」：持股 400 張以上＝第 12～15 級（400,001 股以上）占比（2026-12-24 個股主力動向用）。 */
+export const CONCENTRATION_MIN_TIER = 12;
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -78,27 +88,40 @@ async function fetchLatestWeekFromCsv(): Promise<WeekSnapshot> {
   const text = await res.text();
   const major = new Map<string, [number, number]>();
   const totals = new Map<string, number>();
+  const retail = new Map<string, number>();
+  const conc = new Map<string, number>();
   let date = "";
   for (const line of text.split(/\r?\n/)) {
     // 欄位：資料日期,證券代號,持股分級,人數,股數,占集保庫存數比例%
     const cols = line.split(",");
     if (cols.length < 5) continue;
     const tier = cols[2]?.trim();
-    if (tier !== MAJOR_TIER && tier !== TOTAL_TIER) continue;
+    const tierNum = Number(tier);
+    const isRetailTier = Number.isInteger(tierNum) && tierNum >= 1 && tierNum <= RETAIL_MAX_TIER;
+    const isConcTier = Number.isInteger(tierNum) && tierNum >= CONCENTRATION_MIN_TIER && tierNum <= Number(MAJOR_TIER);
+    if (tier !== MAJOR_TIER && tier !== TOTAL_TIER && !isRetailTier && !isConcTier) continue;
     // 證券代號欄位尾端有空白（例如 "6488  "），一定要 trim。
     const code = cols[1]?.trim();
     const shares = parseIntSafe(cols[4]);
     if (!code || shares == null) continue;
+    if (isConcTier) conc.set(code, (conc.get(code) ?? 0) + shares);
     if (!date && /^\d{8}$/.test(cols[0].trim())) date = cols[0].trim();
     if (tier === TOTAL_TIER) totals.set(code, shares);
-    else major.set(code, [parseIntSafe(cols[3]) ?? 0, shares]);
+    else if (isRetailTier) retail.set(code, (retail.get(code) ?? 0) + shares);
+    else if (tier === MAJOR_TIER) major.set(code, [parseIntSafe(cols[3]) ?? 0, shares]);
   }
   if (!date || totals.size === 0) throw new Error("TDCC CSV: no rows parsed");
   const rows: Record<string, MajorRow> = {};
   for (const [code, [holders, shares]] of major) {
     const total = totals.get(code);
     if (!total) continue;
-    rows[code] = [holders, shares, round2((shares / total) * 100)];
+    rows[code] = [
+      holders,
+      shares,
+      round2((shares / total) * 100),
+      round2(((retail.get(code) ?? 0) / total) * 100),
+      round2(((conc.get(code) ?? 0) / total) * 100),
+    ];
   }
   return { date, rows };
 }
@@ -118,7 +141,10 @@ async function loadWeeks(): Promise<WeeksBlob> {
     (await peekCached<WeeksBlob>(HISTORY_KEY).catch(() => undefined));
   const older = (history?.weeks ?? []).filter((w) => w.date < latest.date);
   const weeks = [latest, ...older].slice(0, MAJOR_HOLDER_WEEKS_KEPT);
-  if (history?.weeks[0]?.date !== latest.date) {
+  // 同一週但快照是散戶欄位上線前寫的（列只有 3 欄）也要覆寫一次，否則下週起「上一週散戶比例」會缺。
+  const stored = history?.weeks[0];
+  const storedLacksRetail = !!stored && Object.values(stored.rows).some((r) => r[3] == null || r[4] == null);
+  if (stored?.date !== latest.date || storedLacksRetail) {
     await writeCached(HISTORY_KEY, { weeks } satisfies WeeksBlob, HISTORY_TTL_MS).catch(() => undefined);
   }
   // 回傳值同時是 getWeeks() 的 6 小時快取內容，只放本週與上一週（見 MAJOR_HOLDER_WEEKS_KEPT）。
@@ -142,7 +168,8 @@ function snapshotPreviousWeek(weeks: WeekSnapshot[]): WeekSnapshot | undefined {
 }
 
 function getWeeks(): Promise<WeeksBlob> {
-  return cached("major-holders:TW:v1", LATEST_TTL_MS, loadWeeks, { staleWhileRevalidateMs: DAILY_DATA_SWR_MS });
+  // v2：2026-12-24 每列多散戶持股比例、400 張以上持股比例（第 4、5 欄），舊快取沒有，換 key。
+  return cached("major-holders:TW:v2", LATEST_TTL_MS, loadWeeks, { staleWhileRevalidateMs: DAILY_DATA_SWR_MS });
 }
 
 // ---------------------------------------------------------------------------
@@ -236,6 +263,14 @@ export interface MajorHolding {
   prevDate?: string;
   prevHolders?: number;
   prevHoldingPercent?: number;
+  /** 散戶（50 張以下，集保第 1～8 級）持股比例(%)；舊週快照沒有時 undefined */
+  retailPercent?: number;
+  /** 上一週散戶持股比例；只來自本站週快照（集保官網備援只查大戶那一列），沒有就 undefined */
+  prevRetailPercent?: number;
+  /** 籌碼集中度：400 張以上（第 12～15 級）持股比例(%)；舊週快照沒有時 undefined */
+  concentrationPercent?: number;
+  /** 上一週籌碼集中度（只來自本站週快照） */
+  prevConcentrationPercent?: number;
 }
 
 function toIso(yyyymmdd: string): string {
@@ -247,11 +282,15 @@ function buildMajorHolding(symbol: string, latest: WeekSnapshot, prev: WeekSnaps
   const row = latest.rows[symbol];
   if (!row) return undefined;
   const result: MajorHolding = { date: toIso(latest.date), holders: row[0], shares: row[1], holdingPercent: row[2] };
+  if (row[3] != null) result.retailPercent = row[3];
+  if (row[4] != null) result.concentrationPercent = row[4];
   const prevRow = prev?.rows[symbol];
   if (prev && prevRow) {
     result.prevDate = toIso(prev.date);
     result.prevHolders = prevRow[0];
     result.prevHoldingPercent = prevRow[2];
+    if (prevRow[3] != null) result.prevRetailPercent = prevRow[3];
+    if (prevRow[4] != null) result.prevConcentrationPercent = prevRow[4];
   }
   return result;
 }

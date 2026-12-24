@@ -302,6 +302,14 @@ export interface ChipsRatios {
     prevDate?: string;
     prevHolders?: number;
     prevHoldingPercent?: number;
+    /** 散戶（50 張以下，集保第 1～8 級）持股比例(%)；2026-12-24 起才有，舊快照 undefined */
+    retailPercent?: number;
+    /** 上一週散戶持股比例（只來自本站週快照） */
+    prevRetailPercent?: number;
+    /** 籌碼集中度：400 張以上（集保第 12～15 級）持股比例(%)；2026-12-24 起才有 */
+    concentrationPercent?: number;
+    /** 上一週籌碼集中度（只來自本站週快照） */
+    prevConcentrationPercent?: number;
   };
 }
 
