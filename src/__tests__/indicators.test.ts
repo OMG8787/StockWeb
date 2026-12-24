@@ -24,7 +24,7 @@ import {
   usageScore,
 } from "@/lib/indicators/score";
 import { breadthDivergenceNote, fearComponents, FEAR_LABEL_BREADTH, FEAR_LABEL_MA20, FEAR_LABEL_MOMENTUM, retailGauge } from "@/lib/indicators/market";
-import { institutionalVolumeRatio, relativeReturn, getStockGauges } from "@/lib/indicators/stock";
+import { institutionalVolumeRatio, relativeReturn, getStockGauges, isDegradedStockGauges } from "@/lib/indicators/stock";
 import { buildFuturesPositioning, parsePcRatioHtml } from "@/lib/data/taifexOpenData";
 import { parseMarketBreadth } from "@/lib/data/marketBreadth";
 import { aggregateMarginTotals, getChipsRatios } from "@/lib/data/chipsRatios";
@@ -248,5 +248,14 @@ describe("推薦度只來自 getStockRating（唯一評等來源）", () => {
     expect(rec.score).toBeNull();
     expect(rec.level).toBeNull();
     expect(g!.gauges.map((x) => x.key)).toEqual(["retail", "mainForce", "marginUse", "shortUse", "relStrength", "recommend"]);
+  });
+  it("部分儀表暫缺算降級（只短快取），全部有分數才正常快取", () => {
+    const gauge = (key: string, score: number | null, comps?: Array<number | null>) =>
+      ({ key, score, components: comps?.map((c) => ({ label: "", score: c, text: "" })) }) as never;
+    const base = { symbol: "2330", name: "台積電", market: "TW" as const, generatedAt: "", mascot: { mood: "calm" as const, line: "" } };
+    expect(isDegradedStockGauges(null)).toBe(true);
+    expect(isDegradedStockGauges({ ...base, gauges: [gauge("relStrength", null), gauge("recommend", 20)] })).toBe(true);
+    expect(isDegradedStockGauges({ ...base, gauges: [gauge("mainForce", 50, [null, 40]), gauge("recommend", 20)] })).toBe(true);
+    expect(isDegradedStockGauges({ ...base, gauges: [gauge("mainForce", 50, [60, 40]), gauge("recommend", 20)] })).toBe(false);
   });
 });

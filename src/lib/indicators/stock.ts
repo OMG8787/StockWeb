@@ -4,7 +4,7 @@ import { getChipsRatios } from "@/lib/data/chipsRatios";
 import { getTwChipsHistory, type TwChipsDay } from "@/lib/data/chipsHistory";
 import { ensureTwUniverseWarm } from "@/lib/data/universe";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "@/lib/data/symbols";
-import { cachedWithDegradedNullTtl } from "@/lib/data/degradedCache";
+import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import type { Candle, ChipsRatios, Market } from "@/lib/data/types";
 import { getStockRating, type StockRatingResult } from "@/lib/ai/stockRating";
 import { RATING_LABEL, ratingConfidence } from "@/lib/ai/siteRating";
@@ -38,7 +38,8 @@ import type { Gauge, GaugeComponent, StockGauges } from "./types";
 
 const STOCK_TTL_MS = 10 * 60_000;
 const STOCK_DEGRADED_TTL_MS = 60_000;
-const PART_BUDGET_MS = 10_000;
+/** 日K（冷快取時櫃買 3 個月要逐月查）等單段資料最多等多久。 */
+const PART_BUDGET_MS = 15_000;
 /** 法人逐日回補先回傳部分結果的時間點（冷快取時 TWSE 逐日查表）。 */
 const CHIPS_HISTORY_DEADLINE_MS = 6_000;
 export const REL_STRENGTH_DAYS = [20, 60] as const;
@@ -362,15 +363,27 @@ async function loadStockGauges(symbol: string, marketHint: Market | undefined): 
   };
 }
 
-/** 個股儀表（唯一入口）；查不到報價回 null。10 分鐘快取（抓不到只快取 60 秒）。 */
+/**
+ * 部分資料暫缺也算降級（只快取 60 秒）：有儀表整個暫缺（例如日K冷快取逾時→比較指數、推薦度都沒有），
+ * 或台股的近 5 日法人占比算不出來。2026-12-24 正式站實測：6488 第一次日K逾時，暫缺結果被當正常結果快取 10 分鐘。
+ */
+export function isDegradedStockGauges(g: StockGauges | null): boolean {
+  if (!g) return true;
+  if (g.gauges.some((x) => x.score == null)) return true;
+  const mainForce = g.gauges.find((x) => x.key === "mainForce");
+  return !!mainForce && mainForce.components?.[0]?.score == null;
+}
+
+/** 個股儀表（唯一入口）；查不到報價回 null。10 分鐘快取（抓不到或部分暫缺只快取 60 秒）。 */
 export async function getStockGauges(symbolInput: string, marketHint?: Market): Promise<StockGauges | null> {
   const symbol = normalizeSymbol(symbolInput);
   const market = marketHint ?? detectMarket(symbol);
-  return cachedWithDegradedNullTtl<StockGauges>(
-    // v1：2026-12-24 首版
-    `indicators:stock:v1:${market}:${symbol}`,
+  return cachedWithDegradedPredicate<StockGauges | null>(
+    // v2：部分暫缺改短快取（v1 會把暫缺結果快取 10 分鐘）
+    `indicators:stock:v2:${market}:${symbol}`,
     STOCK_TTL_MS,
     STOCK_DEGRADED_TTL_MS,
+    isDegradedStockGauges,
     () => loadStockGauges(symbol, market)
   );
 }
