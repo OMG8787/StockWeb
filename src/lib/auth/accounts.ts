@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { markAccountChanged } from "./accountChange";
 import { getStore, type Row, type StoreOp } from "./store";
 import {
   DEFAULT_STRATEGY,
@@ -597,6 +598,7 @@ export async function updateUser(actor: SessionPayload, userId: string, input: U
     for (const s of sessions.filter((r) => r.UserId === userId)) ops.push(...endSessionOps(s, `帳號停用（${admin.name}）`, now));
   }
   await getStore().batch(ops);
+  await markAccountChanged(userId);
   return next;
 }
 
@@ -639,6 +641,7 @@ export async function deleteUser(actor: SessionPayload, userId: string): Promise
     { op: "delete", table: "Users", key: userId },
   ];
   await getStore().batch(ops);
+  await markAccountChanged(userId);
   return { account: target.account, name: target.name };
 }
 
@@ -664,6 +667,7 @@ export async function resetUserPassword(actor: SessionPayload, userId: string): 
     // 重設密碼＝帳號可能外洩：這個帳號的 API 金鑰全部刪除（同 FonegleWeb 規則）
     { op: "deleteWhere", table: "ApiKeys", col: "UserId", values: [userId] },
   ]);
+  await markAccountChanged(userId);
   return { tempPassword: pw };
 }
 
@@ -695,6 +699,7 @@ export async function reviewUser(
       patch: { ApprovalStatus: APPROVAL.APPROVED, Permissions: formatPerms(perms), Strategy: strategy, IsActive: "TRUE", UpdatedAt: now },
     },
   ]);
+  await markAccountChanged(userId);
   return { ...old, approval: APPROVAL.APPROVED, perms, strategy, isActive: true };
 }
 

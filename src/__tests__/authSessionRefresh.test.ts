@@ -96,3 +96,18 @@ describe("背景登入確認（sessionRefresh）", () => {
     expect(await refreshSession(s, null, () => {}, s.chk + REVALIDATE_MS + 1)).toEqual({ kind: "revoked" });
   });
 });
+
+describe("管理員改帳號後立即套用（2026-12-25「我已經關閉了為何還是有看的到」）", () => {
+  it("5 分鐘內但帳號被標記改過 → 立刻回資料庫確認；沒標記就沿用", async () => {
+    const { accountChangedSince } = await import("@/lib/auth/accountChange");
+    const store = new Map<string, unknown>();
+    const kv = { get: async <T,>(k: string) => (store.get(k) as T) ?? null, set: async (k: string, v: unknown) => { store.set(k, v); return "OK"; } };
+    expect(await accountChangedSince(kv, "U9", 1000, 2000)).toBe(false);
+    store.set("auth:changed:U9", 1500);
+    // 15 秒內用本機暫存（剛查過是 0）
+    expect(await accountChangedSince(kv, "U9", 1000, 2000 + 5_000)).toBe(false);
+    // 超過 15 秒重新查 Redis
+    expect(await accountChangedSince(kv, "U9", 1000, 2000 + 20_000)).toBe(true);
+    expect(await accountChangedSince(kv, "U9", 1600, 2000 + 40_000)).toBe(false);
+  });
+});

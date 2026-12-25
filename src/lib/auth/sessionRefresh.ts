@@ -1,5 +1,6 @@
 import { revalidate } from "./accounts";
 import { REVALIDATE_MS, type SessionPayload } from "./sessionCookie";
+import { accountChangedSince } from "./accountChange";
 
 /**
  * 「每 5 分鐘回試算表確認登入」的排程邏輯（proxy 呼叫）。
@@ -41,7 +42,18 @@ export async function refreshSession(
   waitUntil: (p: Promise<unknown>) => void,
   now = Date.now(),
 ): Promise<RefreshOutcome> {
-  if (now - session.chk <= REVALIDATE_MS) return { kind: "keep" };
+  if (now - session.chk <= REVALIDATE_MS) {
+    // 管理員剛改過這個帳號（權限、停用…）：不等 5 分鐘，立刻回資料庫確認（accountChange.ts）
+    if (!kv || !(await accountChangedSince(kv, session.uid, session.chk, now))) return { kind: "keep" };
+    try {
+      const r = await revalidate(session);
+      if (r.touch) waitUntil(r.touch().catch(() => {}));
+      return r.payload ? { kind: "refresh", session: { ...r.payload, chk: now } } : { kind: "revoked" };
+    } catch (err) {
+      console.warn("[auth] 帳號變更後的立即確認失敗，暫時沿用舊資料", err);
+      return { kind: "keep" };
+    }
+  }
 
   if (!kv) {
     // 同步確認（本機開發）；試算表暫時連不上就沿用舊資料，下一次請求再試
