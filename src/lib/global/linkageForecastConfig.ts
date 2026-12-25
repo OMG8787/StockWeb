@@ -24,3 +24,19 @@ export const LK_MIN_TEST_LIFT = 0.03;
 export const LK_MIN_TEST_N = 15;
 /** 樣本外每一條自己也要單尾 p ≤ 0.05（BH 之外再加的門檻，避免候選很多時 BH 放進 z 只有 1.4 的規則） */
 export const LK_MAX_TEST_P = 0.05;
+
+/**
+ * 同源／同步配對（2026-12-26 main 核對要求）：同一市場同一時段、或數值本身就是由對方算出來的資產，
+ * 彼此「誰先動」沒有預測意義（例如費半對那斯達克、VIX 由 S&P 500 選擇權算出、日圓占美元指數權重），
+ * 不列入預測規則，關係庫標「同源」。另外同日相關 |r| ≥ LK_SYNC_MAX 的配對也自動當同源。
+ */
+export const LK_SAME_SOURCE_GROUPS: ReadonlyArray<readonly string[]> = [
+  ["spx", "ixic", "sox", "vix"],
+  ["dxy", "usdjpy"],
+  ["hsi", "sse"],
+];
+export const LK_SYNC_MAX = 0.8;
+export function isSameSource(a: string, b: string, syncCorr: number | null): boolean {
+  if (syncCorr != null && Math.abs(syncCorr) >= LK_SYNC_MAX) return true;
+  return LK_SAME_SOURCE_GROUPS.some((g) => g.includes(a) && g.includes(b));
+}
