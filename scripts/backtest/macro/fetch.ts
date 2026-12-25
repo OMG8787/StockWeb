@@ -57,7 +57,7 @@ async function get(url: string): Promise<string> {
   throw err;
 }
 
-async function fetchFred(code: string): Promise<[string, number][]> {
+export async function fetchFred(code: string): Promise<[string, number][]> {
   const t = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${code}`);
   const out: [string, number][] = [];
   for (const line of t.split("\n").slice(1)) {
@@ -68,7 +68,7 @@ async function fetchFred(code: string): Promise<[string, number][]> {
   return out;
 }
 
-async function fetchYahoo(code: string): Promise<[string, number][]> {
+export async function fetchYahoo(code: string): Promise<[string, number][]> {
   const now = Math.floor(Date.now() / 1000);
   const t = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(code)}?period1=0&period2=${now}&interval=1d&events=div%7Csplit`);
   const j = JSON.parse(t);

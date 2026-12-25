@@ -13,6 +13,7 @@ import { PRICE_LEVELS_TITLE } from "./grounding/priceLevels";
 import { MARKET_HISTORY_TITLE } from "./marketHistoryText";
 import { TOPIC_NEWS_TITLE } from "@/lib/data/topicNews";
 import { MUSE_NEWS_TITLE } from "./grounding/agentNews";
+import { MACRO_SECTOR_TITLE } from "@/lib/global/macroSector";
 import {
   SYSTEM_ROLE,
   RULE_HONESTY,
@@ -35,6 +36,7 @@ import {
   RULE_INTRADAY_TW,
   RULE_INTRADAY_US,
   RULE_MACRO,
+  RULE_MACRO_SECTOR,
   RULE_TOPIC_NEWS,
   RULE_SOCIAL_UNVERIFIED,
   RULE_RATE_HIKE_NUANCE,
@@ -86,6 +88,7 @@ export const BLOCK_MARKERS = {
   socialSentiment: "社群情緒（", // grounding/sentiment.ts
   institutional: "三大法人", // grounding/stock.ts、movers.ts、techScreen.ts
   macro: "美國總體經濟", // macroText.ts
+  macroSector: MACRO_SECTOR_TITLE, // global/macroSector.ts（共用常數）
   nightFutures: "夜盤", // marketIndices / marketOverview.ts
   indicators: /RSI|KD|MACD|黃金交叉|死亡交叉/,
   similarCases: SIMILAR_CASES_TITLE, // learning/similar.ts（共用常數）
@@ -191,6 +194,7 @@ export function composeAskSystemPrompt(c: AskPromptContext): string {
     c.usMarketOpen && (hasStockLike || c.moversText || c.techScreenText) ? RULE_INTRADAY_US : "",
     // 大盤／總經
     c.indexText.includes(BLOCK_MARKERS.macro) ? RULE_MACRO : "",
+    c.indexText.includes(BLOCK_MARKERS.macroSector) ? RULE_MACRO_SECTOR : "",
     (c.topicNewsText ?? "").includes(BLOCK_MARKERS.topicNews) ? RULE_TOPIC_NEWS : "",
     dataText.includes(BLOCK_MARKERS.museNews) ? RULE_SOCIAL_UNVERIFIED : "",
     RATE_TOPIC_PATTERN.test(asked) ? RULE_RATE_HIKE_NUANCE : "",

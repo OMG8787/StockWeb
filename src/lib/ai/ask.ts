@@ -1,5 +1,6 @@
 import { findInUniverse, getIndices, getMacroSnapshot, getTaifexNightFutures } from "@/lib/data";
 import { buildMarketOverviewText } from "./marketOverview";
+import { describeMacroSectorOutlook, getMacroSectorOutlook, MACRO_SECTOR_TOPIC_PATTERN } from "@/lib/global/macroSector";
 import type { Market } from "@/lib/data";
 import { fetchIntlMarketNews, fetchNews, fetchUsMarketNews } from "@/lib/data/news";
 import { formatTopicNewsBlock, searchTopicNews } from "@/lib/data/topicNews";
@@ -296,8 +297,14 @@ export async function answerQuestion(
           })
         )
       ),
-      Promise.all([getIndices(), getTaifexNightFutures().catch(() => null), getMacroSnapshot()])
-        .then(([indices, taifexFutures, macro]) => buildMarketOverviewText(indices, taifexFutures, macro))
+      Promise.all([
+        getIndices(),
+        getTaifexNightFutures().catch(() => null),
+        getMacroSnapshot(),
+        // 產業輪動／總經／資金流向題才附回測推估（global/macroSector.ts，程式算好、AI 只解說）
+        MACRO_SECTOR_TOPIC_PATTERN.test(question) ? getMacroSectorOutlook().then(describeMacroSectorOutlook).catch(() => "") : Promise.resolve(""),
+      ])
+        .then(([indices, taifexFutures, macro, sectorText]) => [buildMarketOverviewText(indices, taifexFutures, macro), sectorText].filter(Boolean).join("\n"))
         .catch(() => ""),
       wantsMovers ? buildMoversGrounding() : Promise.resolve(""),
       wantsTechScreen

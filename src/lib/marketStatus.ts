@@ -66,14 +66,15 @@ export const TW_PRE_MARKET_START_MINUTES = 8 * 60 + 30;
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/** 每個時區只建一次格式器（建立 Intl.DateTimeFormat 很貴；找下一個交易日會連續呼叫好幾次） */
+const PARTS_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
 function localParts(date: Date, timeZone: string): { weekday: number; minutes: number } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
+  let fmt = PARTS_FORMATTERS.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    PARTS_FORMATTERS.set(timeZone, fmt);
+  }
+  const parts = fmt.formatToParts(date);
   const weekdayStr = parts.find((p) => p.type === "weekday")?.value ?? "Sun";
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
   const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");

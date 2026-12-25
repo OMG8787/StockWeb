@@ -106,8 +106,9 @@ interface TaipeiClock {
   dayKey: string;
 }
 
+let taipeiClockFormatter: Intl.DateTimeFormat | null = null;
 function taipeiClock(now: Date): TaipeiClock {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  taipeiClockFormatter ??= new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Taipei",
     weekday: "short",
     year: "numeric",
@@ -117,7 +118,8 @@ function taipeiClock(now: Date): TaipeiClock {
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(now);
+  });
+  const parts = taipeiClockFormatter.formatToParts(now);
   const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   const hour = Number(pick("hour") || "0");
   const minute = Number(pick("minute") || "0");
