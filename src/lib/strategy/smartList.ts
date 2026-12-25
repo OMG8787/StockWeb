@@ -28,7 +28,7 @@ import {
  *
  * 資料：日K用回測同一份 Yahoo 5 年日K（一檔一天抓一次、共用快取，不打證交所逐月 API——300 檔逐月抓會被限流），
  * 今天這根用全市場報價表（盤中＝即時、收盤後＝收盤）補上；籌碼、基本面跟模擬倉同一個載入函式（runner.loadContextExtras）。
- * 本站評等、即時五檔很貴：先用其他條件判斷，還有可能符合的才去算（每次最多 PHASE2_MAX 檔）。
+ * 本站評等、即時五檔、本益比百分位很貴：先用其他條件判斷，還有可能符合的才去算（每次最多 PHASE2_MAX 檔）。
  * 儲存：Redis `smart-list:v1:{userId}`（一個 JSON）；設定存在即時提醒設定（Alerts 列的 SmartList 欄）。
  */
 
@@ -38,7 +38,7 @@ const memory = new Map<string, SmartListData>();
 const PHASE2_MAX = 60;
 /** 日K只取最近幾根（指標最長 240 日均線，留暖機） */
 const CANDLES_KEEP = 300;
-const EXPENSIVE: IndicatorNeed[] = ["rating", "orderbook", "stockGauge"];
+const EXPENSIVE: IndicatorNeed[] = ["rating", "orderbook", "stockGauge", "valuation"];
 
 export async function getSmartList(userId: string): Promise<SmartListData> {
   if (!kvEnabled || !redis) return memory.get(userId) ?? EMPTY_SMART_DATA;
@@ -169,7 +169,7 @@ export async function runSmartList(
   const note = [
     `${live ? "盤中即時" : "收盤後"}掃描 ${scanned} 檔（成交值前 ${top.length} 名＋清單裡原有的 ${prev.entries.length} 檔，重複的只算一次${noHistory ? `；${noHistory} 檔日K不足 30 天或抓不到、先略過` : ""}）`,
     `符合 ${qualifiedNow} 檔`,
-    phase2.length ? `需本站評等的有 ${phase2.length} 檔、這次算 ${phase2Done} 檔${left.length ? `、其餘 ${left.length} 檔下次輪到再算` : ""}` : "",
+    phase2.length ? `需${expensiveNeeds.has("valuation") ? "本站評等／本益比百分位" : "本站評等"}的有 ${phase2.length} 檔、這次算 ${phase2Done} 檔${left.length ? `、其餘 ${left.length} 檔下次輪到再算` : ""}` : "",
     unfinished ? `${unfinished} 檔時間不夠先略過` : "",
   ]
     .filter(Boolean)

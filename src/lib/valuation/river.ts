@@ -144,14 +144,22 @@ export function buildRiver(kind: RiverKind, rows: ValuationRow[], closes: Map<st
     points.push({ date: r.date, close, base, bands });
   }
 
-  let current: RiverPosition | null = null;
-  const latest = [...sortedRows].reverse().find((r) => valueOf(r) != null && (valueOf(r) as number) > 0);
-  if (latest && values.length >= MIN_HISTORY_POINTS) {
-    const v = valueOf(latest) as number;
-    const percentile = percentRank(values, v);
-    current = { value: v, percentile, level: levelFor(kind, percentile) };
-  }
-  return { kind, lines, points, current, skippedMonths: skipped };
+  return { kind, lines, points, current: currentPosition(kind, sortedRows), skippedMonths: skipped };
+}
+
+/**
+ * 最新一筆有效值在這批資料裡的百分位（河流圖與選股條件「本益比百分位」共用的唯一算法）。
+ * 有效值少於 MIN_HISTORY_POINTS 天回 null。要看幾年由呼叫端先把 rows 裁好。
+ */
+export function currentPosition(kind: RiverKind, rows: ValuationRow[]): RiverPosition | null {
+  const valid = rows
+    .map((r) => ({ date: r.date, v: kind === "per" ? r.per : r.yieldPct }))
+    .filter((r): r is { date: string; v: number } => r.v != null && Number.isFinite(r.v) && r.v > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (valid.length < MIN_HISTORY_POINTS) return null;
+  const v = valid[valid.length - 1].v;
+  const percentile = percentRank(valid.map((r) => r.v), v);
+  return { value: v, percentile, level: levelFor(kind, percentile) };
 }
 
 const LEVEL_HINT: Record<ValuationLevel, string> = {

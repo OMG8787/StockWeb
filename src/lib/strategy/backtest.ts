@@ -96,7 +96,7 @@ export function backtestWarning(r: Pick<BacktestResult, "unsupported" | "stats" 
   return { reliable: r.unsupported.length === 0 && r.stats.buys > 0 && r.skipped.length < symbolCount, warning: notes.length ? notes.join("；") : null };
 }
 
-/** 這個策略用到、但沒有逐日歷史的參考指標（籌碼、基本面、月營收、本站評等、即時五檔） */
+/** 這個策略用到、但沒有逐日歷史的參考指標（籌碼、大戶持股、基本面、本益比百分位、月營收、本站評等、即時五檔） */
 export function unsupportedIndicators(cfg: StrategyConfig, indicators: UserIndicator[]): string[] {
   const ids = new Set(cfg.mode === "score" ? Object.keys(cfg.weights) : [...cfg.buy.ids, ...cfg.sell.ids]);
   return indicators

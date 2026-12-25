@@ -174,6 +174,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[3], method: "POST", path: "/api/strategy/indicators", title: "建立／修改參考指標（給 id＝修改）",
     body: "{ id?, typeId, params, name?, note? }；typeId 與 params 見 GET /api/strategy/catalog",
+    note: "選股常用的 typeId：major_holding_change（大戶持股較上週增減，params：dir=up|down、value=百分點）、pe_percentile（本益比在自己近 years 年裡的百分位，params：years=1～5、op=lt|gt、value=0～100）。這兩個都沒有接回測；取不到資料時 pass＝null（資料不足）。",
   },
   { group: G[3], method: "DELETE", path: "/api/strategy/indicators", title: "刪除參考指標", query: "id=…" },
   { group: G[3], method: "GET", path: "/api/strategy/catalog", title: "參考指標種類與參數（建立指標前先看）" },
@@ -434,6 +435,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "ddb16513c37f",
+    items: [
+      "參考指標新增兩種選股條件（POST /api/strategy/indicators 的 typeId）：major_holding_change（大戶持股較上週增加／減少幾個百分點）、pe_percentile（本益比在這檔自己近 1～5 年的百分位）。只適用台股、沒有接回測、資料不足不當成成立。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "e1400c84dd82",

@@ -1,6 +1,6 @@
-import { fetchWithTimeout } from "./cache";
+import { fetchWithTimeout, peekCached } from "./cache";
 import { cachedWithDegradedNullTtl } from "./degradedCache";
-import { buildRiver, valuationConclusion, type River, type ValuationRow } from "@/lib/valuation/river";
+import { buildRiver, currentPosition, valuationConclusion, type River, type ValuationRow } from "@/lib/valuation/river";
 import { getChart } from "./chart";
 import { ensureTwUniverseWarm, findInUniverse } from "./universe";
 import { normalizeSymbol } from "./symbols";
@@ -150,8 +150,10 @@ async function fetchExchangeRecent(symbol: string, exchange: "TWSE" | "TPEx"): P
   return rows;
 }
 
+const rowsKey = (symbol: string) => `valuation:rows:${symbol}:v2`;
+
 export function getValuationRows(symbol: string, exchange: "TWSE" | "TPEx"): Promise<ValuationHistoryRows | null> {
-  return cachedWithDegradedNullTtl<ValuationHistoryRows>(`valuation:rows:${symbol}:v2`, HISTORY_TTL_MS, HISTORY_DEGRADED_TTL_MS, async () => {
+  return cachedWithDegradedNullTtl<ValuationHistoryRows>(rowsKey(symbol), HISTORY_TTL_MS, HISTORY_DEGRADED_TTL_MS, async () => {
     try {
       return await fetchFinMind(symbol);
     } catch (err) {
@@ -161,6 +163,60 @@ export function getValuationRows(symbol: string, exchange: "TWSE" | "TPEx"): Pro
       return { rows: await fetchExchangeRecent(symbol, exchange), source: "exchange", closes: {} };
     } catch (err) {
       console.error("[valuation] exchange fallback failed:", symbol, err instanceof Error ? err.message : err);
+      return null;
+    }
+  });
+}
+
+// ---------- 本益比百分位（選股條件用） ----------
+
+export interface PerPercentile {
+  /** 最新一筆估值資料日 */
+  asOf: string;
+  /** 最新一天的本益比；虧損或沒有資料是 null */
+  per: number | null;
+  /** 看 1～5 年各自的百分位與實際資料起日；有效天數太少是 null */
+  byYears: Record<number, { percentile: number; start: string } | null>;
+}
+
+/** 純函式：逐日估值 → 1～5 年的本益比百分位（算法＝河流圖的 currentPosition）。 */
+export function summarizePerPercentile(rows: ValuationRow[]): PerPercentile | null {
+  if (rows.length === 0) return null;
+  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  const latest = sorted[sorted.length - 1];
+  const byYears: PerPercentile["byYears"] = {};
+  for (let years = 1; years <= HISTORY_YEARS; years++) {
+    const cutoff = `${Number(latest.date.slice(0, 4)) - years}${latest.date.slice(4)}`;
+    const win = sorted.filter((r) => r.date >= cutoff);
+    // 最新一天沒有本益比（轉虧損）時不能拿幾個月前的舊值當現在
+    const pos = latest.per != null ? currentPosition("per", win) : null;
+    byYears[years] = pos ? { percentile: pos.percentile, start: win[0].date } : null;
+  }
+  return { asOf: latest.date, per: latest.per, byYears };
+}
+
+/** FinMind 回限流（402／429）後暫停多久不再打，避免整批掃描一直撞、連河流圖一起被擋 */
+const FINMIND_PAUSE_MS = 10 * 60_000;
+let finMindPausedUntil = 0;
+
+/**
+ * 選股條件用：只抓本益比歷史（一檔一個 FinMind 請求），快取的是算好的百分位（很小）。
+ * 不退回證交所／櫃買逐月備援——那只有半年（不足以算百分位），整批掃描還會把證交所打到限流。
+ * 抓不到回 null（呼叫端要顯示「資料不足」）。
+ */
+export function getPerPercentile(symbol: string): Promise<PerPercentile | null> {
+  return cachedWithDegradedNullTtl<PerPercentile>(`valuation:per-pct:${symbol}:v1`, HISTORY_TTL_MS, HISTORY_DEGRADED_TTL_MS, async () => {
+    // 河流圖剛算過同一檔就直接用，不重抓
+    const river = await peekCached<ValuationHistoryRows | null>(rowsKey(symbol)).catch(() => undefined);
+    if (river?.source === "finmind") return summarizePerPercentile(river.rows);
+    if (Date.now() < finMindPausedUntil) return null;
+    try {
+      const rows = parseFinMindPer(await fetchFinMindDataset("TaiwanStockPER", symbol));
+      return rows.length < 30 ? null : summarizePerPercentile(rows);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/HTTP (402|429)/.test(message)) finMindPausedUntil = Date.now() + FINMIND_PAUSE_MS;
+      console.error("[valuation] PER history failed:", symbol, message);
       return null;
     }
   });

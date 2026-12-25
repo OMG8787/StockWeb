@@ -1,6 +1,8 @@
 import type { OrderBook } from "@/lib/data/orderBook";
 import type { Candle, Fundamentals, Earnings } from "@/lib/data/types";
 import type { TwChipsDay } from "@/lib/data/chipsHistory";
+import type { MajorHolding } from "@/lib/data/majorHolders";
+import type { PerPercentile } from "@/lib/data/valuationHistory";
 import {
   computeBollingerSeries,
   computeKdSeries,
@@ -28,6 +30,10 @@ export interface EvalContext {
   earnings?: Earnings | null;
   /** 近期每日三大法人（台股；舊到新） */
   chipsDays?: TwChipsDay[] | null;
+  /** 集保大戶持股（週資料，含上一週；台股）。來源只有 getMajorHoldingsBatch() */
+  majorHolding?: MajorHolding | null;
+  /** 本益比在自己歷史裡的百分位（台股）。來源只有 getPerPercentile() */
+  perPercentile?: PerPercentile | null;
   /** 本站綜合評等代碼（buy／buy-on-pullback／avoid） */
   ratingCode?: string | null;
   /** 本站綜合評等的組成（各面向、支持／不支持數、價位框架、持有中建議、把握程度）；「AI 策略」拆解條件用 */
@@ -62,7 +68,7 @@ export type ParamDef =
   | { key: string; label: string; type: "number"; default: number; min: number; max: number; step?: number; unit?: string }
   | { key: string; label: string; type: "select"; default: string; options: Array<{ value: string; label: string }> };
 
-export type IndicatorNeed = "candles" | "fundamentals" | "earnings" | "chips" | "rating" | "orderbook" | "marketGauge" | "stockGauge";
+export type IndicatorNeed = "candles" | "fundamentals" | "earnings" | "chips" | "majorHolders" | "valuation" | "rating" | "orderbook" | "marketGauge" | "stockGauge";
 
 export interface EvalResult {
   /** 條件是否成立；資料不足時為 null（不當成立也不當不成立，策略會略過這檔） */
@@ -473,6 +479,58 @@ export const INDICATOR_TYPES: IndicatorType[] = [
       if (nets.some((x) => x == null)) return NO_DATA;
       const lots = (nets as number[]).reduce((a, x) => a + x, 0) / 1000;
       return { pass: cmp(lots, p.op, n(p.lots, 1000)), detail: `${days} 日累計 ${fmt(lots, 0)} 張` };
+    },
+  },
+  {
+    id: "major_holding_change",
+    label: "大戶持股增減",
+    group: "籌碼面",
+    description:
+      "集保大戶（持股 1,000 張以上）持股比例較上一週增加或減少幾個百分點。集保每週公布一次（週資料）。沒有逐日歷史，回測時列為「不能回測的指標」；沒有上一週資料時視為資料不足。",
+    params: [
+      { key: "dir", label: "方向", type: "select", default: "up", options: [{ value: "up", label: "增加" }, { value: "down", label: "減少" }] },
+      { key: "value", label: "至少幾個百分點", type: "number", default: 0.5, min: 0, max: 100, step: 0.1, unit: "百分點" },
+    ],
+    needs: ["majorHolders"],
+    twOnly: true,
+    describe: (p) => `大戶持股較上週${p.dir === "down" ? "減少" : "增加"} ≥ ${n(p.value, 0.5)} 百分點`,
+    evaluate(ctx, p) {
+      const m = ctx.majorHolding;
+      if (!m) return { pass: null, detail: "資料不足：沒有集保大戶持股資料" };
+      if (m.prevHoldingPercent == null) return { pass: null, detail: `資料不足：大戶持股 ${fmt(m.holdingPercent)}%（${m.date}），沒有上一週資料可比` };
+      const change = Math.round((m.holdingPercent - m.prevHoldingPercent) * 100) / 100;
+      const moved = p.dir === "down" ? -change : change;
+      return {
+        pass: moved > 0 && moved >= n(p.value, 0.5),
+        detail: `大戶持股 ${fmt(m.holdingPercent)}%（前週 ${fmt(m.prevHoldingPercent)}%，${change > 0 ? "+" : ""}${fmt(change)} 百分點；${m.date} 週資料）`,
+      };
+    },
+  },
+  {
+    id: "pe_percentile",
+    label: "本益比百分位",
+    group: "基本面",
+    description:
+      "目前本益比在這檔股票自己過去幾年本益比裡的百分位（0～100，越低代表比自己的歷史越便宜；算法與個股頁的本益比河流圖相同）。虧損、ETF 或歷史取不到時視為資料不足。回測時列為「不能回測的指標」。歷史來自免費來源、有流量限制，大範圍掃描時部分股票可能暫時取不到。",
+    params: [
+      { key: "years", label: "看過去幾年", type: "number", default: 5, min: 1, max: 5, unit: "年" },
+      { key: "op", label: "條件", type: "select", default: "lt", options: OP_OPTIONS },
+      { key: "value", label: "百分位（0～100）", type: "number", default: 30, min: 0, max: 100 },
+    ],
+    needs: ["valuation"],
+    twOnly: true,
+    describe: (p) => `本益比百分位（近 ${Math.round(n(p.years, 5))} 年）${opText(p.op)} ${n(p.value, 30)}`,
+    evaluate(ctx, p) {
+      const v = ctx.perPercentile;
+      if (!v) return { pass: null, detail: "資料不足：本益比歷史取不到或太短" };
+      if (v.per == null) return { pass: null, detail: `資料不足：目前虧損或沒有本益比（${v.asOf}）` };
+      const years = Math.round(n(p.years, 5));
+      const w = v.byYears[years];
+      if (!w) return { pass: null, detail: `資料不足：近 ${years} 年有效的本益比天數太少` };
+      return {
+        pass: cmp(w.percentile, p.op, n(p.value, 30)),
+        detail: `本益比 ${fmt(v.per, 1)} 倍，近 ${years} 年第 ${w.percentile} 百分位（${v.asOf}；資料自 ${w.start}）`,
+      };
     },
   },
   {

@@ -4,6 +4,8 @@ import { getQuotesBatch } from "@/lib/data/quoteBatch";
 import type { Quote } from "@/lib/data/types";
 import { detectMarket, getChart, getEarnings, getFundamentals, getIndices, getQuote, normalizeSymbol } from "@/lib/data";
 import { getTwChipsHistory, type TwChipsDay } from "@/lib/data/chipsHistory";
+import { getMajorHoldingsBatch } from "@/lib/data/majorHolders";
+import { getPerPercentile } from "@/lib/data/valuationHistory";
 import { getOrderBook } from "@/lib/data/orderBook";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { getMarketDashboard } from "@/lib/indicators/market";
@@ -168,6 +170,9 @@ export async function loadContextExtras(ctx: EvalContext, t: Target, needs: Set<
       })().catch(() => null),
     );
   }
+  if (needs.has("majorHolders") && t.market === "TW")
+    jobs.push(getMajorHoldingsBatch([t.symbol]).then((m) => (ctx.majorHolding = m.get(t.symbol) ?? null)).catch(() => (ctx.majorHolding = null)));
+  if (needs.has("valuation") && t.market === "TW") jobs.push(getPerPercentile(t.symbol).then((v) => (ctx.perPercentile = v)).catch(() => (ctx.perPercentile = null)));
   // 儀表分數：只能從 getMarketDashboard()／getStockGauges() 兩個唯一入口取（它們自己有快取，同一次執行內所有股票共用同一份市場儀表）
   if (needs.has("marketGauge")) jobs.push(getMarketDashboard().then((d) => (ctx.marketGauges = gaugeScores(d.gauges))).catch(() => (ctx.marketGauges = null)));
   if (needs.has("stockGauge")) jobs.push(getStockGauges(t.symbol, t.market).then((g) => (ctx.stockGauges = g ? gaugeScores(g.gauges) : null)).catch(() => (ctx.stockGauges = null)));
