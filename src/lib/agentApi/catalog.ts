@@ -123,6 +123,17 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     query: "kind=snapshot|event|finding（必填）、from、to（YYYY-MM-DD；預設歷史事件全部、其餘最近 31 天）、region、slot、q（關鍵字）、limit（預設 100，最多 1000）",
     returns: "items（新到舊）",
   },
+  {
+    group: G[2], method: "POST", path: "/api/agent/predictions", title: "寫入自己的預測（每班快照同步寫；一次最多 40 筆，寫入後不能修改）",
+    body: "{ predictions: [{ kind?: linkage（預設）|rrg-rotation, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name）, expect（linkage：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }",
+    example: '{"predictions":[{"target":"taiex","expect":"down","horizon":1,"expectedMove":-0.8,"leader":"vix","basis":"VIX 單日大漲 25%，系統回測 2019 年起 VIX 大漲後台股隔天下跌 83%；另查到…","confidence":0.6}]}',
+    returns: "ok、date（帳本日期＝台北今天）、saved[id]、rejected[{id、reason}]（今天已寫過同一個 id）",
+  },
+  {
+    group: G[2], method: "GET", path: "/api/agent/predictions", title: "查雙方預測與計分、準確度比較（同 /api/global/predictions）",
+    query: "同 /api/global/predictions",
+    returns: "同 /api/global/predictions",
+  },
 
   // ───────── 模擬倉與策略 ─────────
   { group: G[3], method: "GET", path: "/api/strategy/sims", title: "我的模擬倉列表", returns: "items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易" },
@@ -299,6 +310,18 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     note: "程式計算、不用 AI；reference＝兩段期間方向一致但統計不夠強，只能當參考。方法見 docs/backtest/2026-12-macro-sector.md。",
   },
   {
+    group: G[4], method: "GET", path: "/api/global/linkage-forecast", title: "跨指數連動預測：關係庫、今日異動牽動清單（附回測命中率）、模擬某資產異動",
+    query: "asset（資產 key：taiex、spx、ixic、sox、n225、ks11、hsi、sse、dax、btc、gold、brent、copper、us10y、dxy、usdtwd、usdjpy、vix）、dir（up|down）、type（bigMove 單日大漲跌|maBreak 突破／跌破 20 日均線；不帶＝兩種都列）——帶 asset 才有 simulate",
+    returns: "meta{generated、train、testStart、combos、sameSourcePairs、candidates、verified}、assets[{key、name}]、anomalies[{key、name、date、trigger{type、dir、move、z}、triggerName、text、impacts[]}]（以已收盤資料判斷）、simulate{asset、name、dir、type、impacts[]}、pairs[{leader、target、sync（同日相關）、lead[領先 1～3 日相關]、bestLead、sameSource、verifiedRules}]、note、generatedAt；impacts[] 項目＝{target、targetName、expect（up|down）、horizon（交易日）、verified、hitRate／baseRate／sampleSize（2019 年起樣本外命中率、不看訊號的基準、事件數）、trainHitRate、expectedMove、avgMove、maxError、type、text}",
+    note: "程式計算、不用 AI；2010～2018 找規則、2019 起樣本外驗證（多重比較控制、同源配對排除），verified＝false 的規則不會產生預測。方法見 docs/backtest/2026-12-cross-asset-linkage.md。",
+  },
+  {
+    group: G[4], method: "GET", path: "/api/global/predictions", title: "預測帳本：系統與 Muse 雙方的預測、事後計分、準確度比較",
+    query: "from、to（YYYY-MM-DD，預設最近 14 天）、source（system|muse）、kind（linkage|rrg-rotation）、summaryDays（比較摘要看最近幾天，預設 90）",
+    returns: "predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}}、note、generatedAt",
+    note: "預測寫入後不能修改；系統預測每天台北 06:30～07:55 產生，同時計分到期的預測（雙方同一套計分）。",
+  },
+  {
     group: G[4], method: "GET", path: "/api/market/fund-flow", title: "資金流向結論：方向、理由、風險、部位做法",
     returns: "stance（保守|中性|偏積極）、headline、directions[{kind（現金|類股|避險）、text}]、reasons[]、risks[]、position、note、generatedAt",
     note: "跟今日建議用同一個大盤條件：加權指數跌破 60 日均線、暫停新推薦時一定是保守。",
@@ -436,6 +459,14 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-26",
+    catalogVersion: "a8d29e5d8843",
+    items: [
+      "新增 GET /api/global/linkage-forecast：跨指數連動預測。18 檔資產兩兩的關係庫（同日與領先 1～3 日相關、同源標示）、以已收盤資料判斷的今日異動（單日大漲跌、突破／跌破 20 日均線）與牽動清單，每條附 2019 年起樣本外命中率、不看訊號的基準與事件數；帶 asset、dir、type 可模擬某資產異動會牽動誰。未驗證的規則標 verified=false、不產生預測。",
+      "新增預測帳本：GET /api/global/predictions、GET /api/agent/predictions 查系統與 Muse 雙方的預測、事後計分與準確度比較（方向正確率、命中率、樣本少標示、同題對照）；POST /api/agent/predictions 寫自己的預測（kind=linkage 或 rrg-rotation），寫入後不能修改，同一天同一 id 再寫回 rejected。系統每天台北 06:30～07:55 產生連動與類股輪動預測並計分到期的預測，雙方同一套計分。",
+    ],
+  },
   {
     date: "2026-12-26",
     catalogVersion: "474d5818e1b6",

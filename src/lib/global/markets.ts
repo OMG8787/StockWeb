@@ -38,7 +38,7 @@ interface HistoryEntry extends History {
  * overlayLatest＝false：不把 meta 的即時價接到日 K 最後一天。期貨連續代號用：Yahoo 的 BZ=F 報價可能已換到下一張合約、
  * 日 K 還是近月（2026-12-25 FB36f3c8），接上去會把兩張合約混成一條線；期貨現價改由合約本身提供。
  */
-async function fetchHistory(symbol: string, range = "1y", overlayLatest = true): Promise<HistoryEntry> {
+export async function fetchHistory(symbol: string, range = "1y", overlayLatest = true): Promise<HistoryEntry> {
   const res = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`, 6000, {
     headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
   });

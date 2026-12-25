@@ -30,6 +30,7 @@ import { runLearningUpdate } from "@/lib/ai/learning/learningStore";
 import { runSimPortfolio } from "@/lib/simPortfolio/run";
 import { getMarketStatus } from "@/lib/marketStatus";
 import { redis } from "@/lib/data/kv";
+import { runLinkageForecastDaily } from "@/lib/global/linkageForecastJob";
 
 // Triggered every few minutes by an external scheduler (see
 // .github/workflows/warm-cache.yml — Vercel's own Cron is limited to once a
@@ -182,6 +183,9 @@ export async function GET(req: NextRequest) {
       { label: "server alerts", run: () => runServerAlertsDue() },
       // 策略庫「盤中型」模擬倉：10:00／11:30／13:00 用即時價檢查並記錄（simIntraday.ts；窗口外立刻略過）
       { label: "strategy sims intraday", run: () => runIntradaySimChecks() },
+      // 跨指數連動預測帳本（linkageForecastJob.ts）：台北 06:30～07:55 一天一次——先計分到期的系統與 Muse 預測，再寫今天的系統預測
+      // （連動＋類股輪動）；其他時間立刻略過、不碰 Redis。
+      { label: "linkage forecast daily", run: () => runLinkageForecastDaily() },
       { label: "sim portfolio", run: () => runSimPortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
     ];
     const due = entries.filter((e) => (!e.slow || slowDue) && (e.market !== "TW" || twActive) && (e.market !== "US" || usActive));

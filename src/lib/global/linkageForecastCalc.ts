@@ -128,6 +128,18 @@ export function pearson(xs: number[], ys: number[]): number | null {
   return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
 }
 
+const CRYPTO = new Set(["btc", "eth", "sol", "bnb"]);
+
+/**
+ * 只留已定案的收盤（正式站每日預測、畫面、計分共用）：日期 ≥ 台北今天的一律去掉（還沒收盤）；
+ * 加密貨幣用 UTC 日期，當天那根還沒結束也去掉。
+ */
+export function completedSeries(key: string, s: Series, now = Date.now()): Series {
+  const cut = CRYPTO.has(key) ? new Date(now).toISOString().slice(0, 10) : new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
+  const n = s.dates.findIndex((d) => d >= cut);
+  return n < 0 ? s : { dates: s.dates.slice(0, n), closes: s.closes.slice(0, n) };
+}
+
 // ---------- 計分（每日預測帳本共用：系統與 Muse 用同一套） ----------
 
 /** 實際變動小於這個比例的預期幅度仍算「方向正確」，但不算「命中」 */

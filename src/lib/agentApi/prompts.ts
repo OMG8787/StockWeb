@@ -103,7 +103,8 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
         `4. 市場快照寫入 POST ${u}/api/agent/research：kind:\"snapshot\"、date（台北日期；24:00 用當天日期）、slot（這次的時點）、title（例如「15:00 台股收盤快照」）、summary（300～800 字：各市場發生什麼、主要原因、接下來要看什麼）、regions、importance、assets、data。data 放數字：{\"indices\":{\"TAIEX\":{\"price\":…,\"changePct\":…},\"SPX\":…,\"NDX\":…,\"SOX\":…,\"N225\":…,\"HSI\":…},\"commodities\":{\"WTI\":…,\"Brent\":…,\"Gold\":…,\"Copper\":…},\"fx\":{\"USDTWD\":…,\"USDJPY\":…,\"USDCNY\":…,\"DXY\":…},\"rates\":{\"US10Y\":…,\"US2Y\":…},\"other\":{\"VIX\":…}}。數字要寫資料時間；查不到的欄位不要填，不要猜。`,
         "5. 台股數字以網站為準：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW。你查到的數字跟網站不一樣（差超過 0.3%）時，用 POST /api/agent/issues 回報 category「資料錯誤」，附兩邊的數字、時間與來源網址。",
         "6. 15:00 與 05:00 兩次另外看 GET /api/action-brief（今日建議）與 /api/rec-ledger（推薦紀錄），對照當天實際走勢；推薦後大跌、不推薦卻大漲的，回報 category「推薦／策略表現」。",
-        "7. 每次結束回報：寫入幾則新聞、快照是否成功、發現哪些異常或回報了哪些問題。這次想做卻沒有 API 可用的，用 POST /api/agent/issues（category「建議優化」）回報。",
+        `7. 跨指數連動預測（系統與你各自預測、事後計分比準確度）：每班 GET ${u}/api/global/linkage-forecast 看已收盤資料的異動與牽動清單（每條附 2019 年起命中率與不看訊號的基準），GET ${u}/api/agent/predictions 看系統今天的預測與雙方計分。再加上你查到的消息面，寫自己的預測 POST ${u}/api/agent/predictions：target（資產 key）、expect（up／down）、horizon（幾個交易日）、expectedMove、leader（誰先動）、basis（依據與消息面查證）；類股輪動用 kind:\"rrg-rotation\"（target＝類股名稱、expect＝leading／weakening…）。預測寫入後不能修改，同一天同一題只寫一次，可以跟系統不同。每週五看 summary 寫一筆 finding 檢討雙方方向正確率、命中率與樣本數（已計分少於 30 筆只當參考），說明錯在哪裡、下次怎麼修正。`,
+        "8. 每次結束回報：寫入幾則新聞、快照是否成功、寫了幾則預測、發現哪些異常或回報了哪些問題。這次想做卻沒有 API 可用的，用 POST /api/agent/issues（category「建議優化」）回報。",
       ].join("\n"),
   },
   {
