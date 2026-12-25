@@ -38,9 +38,9 @@ function List({ items, today, empty }: { items: CalendarItem[]; today: string; e
             <p className="font-semibold">
               {i.title}
               {i.importance === 3 && <span className="ml-1.5 rounded-full bg-(--candy-lemon-soft) px-2 py-0.5 text-xs font-medium">重要</span>}
-              {i.status === "等待更新" && i.values.length > 0 && <span className="ml-1.5 text-xs font-normal text-(--text-muted)">已到公布時間，資料來源還沒更新</span>}
+              {i.status === "等待更新" && <span className={`ml-1.5 text-xs font-normal ${i.waitNote?.delayed ? "text-amber-600" : "text-(--text-muted)"}`}>{i.waitNote?.text ?? "已到公布時間，資料來源還沒更新"}</span>}
             </p>
-            {i.status !== "未公布" && i.values.length === 0 && <p className="text-[13px] text-(--text-muted)">這項數字目前沒有可用的免費來源</p>}
+            {i.status === "已公布" && i.values.length === 0 && <p className="text-[13px] text-(--text-muted)">這項數字目前沒有可用的免費來源</p>}
             {i.status !== "等待更新" && i.values.map((v) => (
               <p key={v.name} className="text-[13px] text-(--text-secondary)">
                 {v.name}：{v.actual ? `實際 ${v.actual}，前值 ${v.prev ?? "—"}` : v.prev ? `目前 ${v.prev}` : "這次的數字已被更新的一期取代，請看「總經」分頁"}

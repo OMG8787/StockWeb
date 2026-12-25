@@ -282,7 +282,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[4], method: "GET", path: "/api/global/calendar", title: "總經行事曆：美國重要數據公布與四大央行利率決議（台北時間）",
-    returns: "today、items[{date、time（null＝時間不固定）、title、kind（數據公布|利率決議）、importance（1～3）、status（未公布|已公布|等待更新）、values[{name、actual、prev、surprise}]}]、missing、unavailable",
+    returns: "today、items[{date、time（null＝時間不固定）、title、kind（數據公布|利率決議）、importance（1～3）、status（未公布|已公布|等待更新）、waitNote{delayed（公布超過 24 小時仍未更新＝true）、text（原因：來源抓不到或仍是上一期）}（只在等待更新時有）、values[{name、actual、prev、surprise}]}]、missing、unavailable",
     note: "涵蓋過去 14 天到未來 35 天。沒有免費的市場預期值，surprise 是跟前一期比較。",
   },
   {
@@ -416,6 +416,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "03cc4e8cb87f",
+    items: [
+      "GET /api/global/calendar：status＝等待更新時附 waitNote{delayed、text}（公布超過 24 小時仍未更新＝delayed true，text 寫原因）。網站已設定 FRED 金鑰，PCE、零售銷售、初領失業金會在來源更新後自動填入 actual／prev，跟 /api/global/macro、linkage 同一來源。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "20d150e5c058",

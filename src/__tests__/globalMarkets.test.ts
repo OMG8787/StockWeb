@@ -94,6 +94,18 @@ describe("總經行事曆", () => {
     const [i] = cal("2026-12-11", macro({ date: "2026-10-01" }));
     expect(i.status).toBe("等待更新");
     expect(i.values[0].actual).toBeNull();
+    // 12/10 21:30 公布、12/11 12:00 才 14.5 小時：還不算延遲
+    expect(i.waitNote).toMatchObject({ delayed: false });
+    expect(i.waitNote!.text).toContain("2026-10");
+  });
+  it("公布超過 24 小時仍是上一期：標延遲並寫原因；來源缺項也寫原因", () => {
+    const [i] = cal("2026-12-12", macro({ date: "2026-10-01" }));
+    expect(i.waitNote).toMatchObject({ delayed: true });
+    expect(i.waitNote!.text).toContain("超過 24 小時");
+    const none = buildCalendar([], "2026-12-12", "12:00").find((x) => x.title.includes("CPI") && x.date === "2026-12-10")!;
+    expect(none.status).toBe("等待更新");
+    expect(none.waitNote!.text).toContain("抓不到");
+    expect(cal("2026-12-20", macro({}))[0].waitNote).toBeUndefined();
   });
   it("負的非農新增就業保留負號", () => {
     const items = buildCalendar([macro({ key: "payrolls", name: "非農", unit: "萬人", value: -2.5, prev: 4, change: -6.5 })], "2026-12-10");

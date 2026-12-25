@@ -45,6 +45,8 @@ export interface CalendarItem {
   kind: "數據公布" | "利率決議";
   importance: 1 | 2 | 3;
   status: "未公布" | "已公布" | "等待更新";
+  /** 只在「等待更新」時有：為什麼還沒填、超過 24 小時是否算延遲（delayed） */
+  waitNote?: { delayed: boolean; text: string };
   /** 公布前是目前最新值；公布後是這次的實際值與前值 */
   values: Array<{ name: string; actual: string | null; prev: string | null; surprise: string }>;
 }
@@ -64,6 +66,21 @@ export const formatMacro = (v: number | null, unit: string): string | null =>
 /** 公布日的資料期間：月資料公布的是上個月以前的數字；用「資料期間第一天到公布日的天數」判斷 FRED 是否已更新成這次的值 */
 const MAX_LAG_DAYS = { 每日: 5, 每週: 13, 每月: 62, 每季: 190 } as Record<string, number>;
 
+/** 公布後超過幾小時還沒更新算「延遲」 */
+export const CALENDAR_DELAY_HOURS = 24;
+
+/** 「等待更新」的原因：來源抓不到，或來源還是上一期（超過 24 小時標延遲） */
+export function calendarWaitNote(items: MacroItem[], releasedAtMs: number, nowMs: number): { delayed: boolean; text: string } {
+  const hours = (nowMs - releasedAtMs) / 3_600_000;
+  const delayed = hours > CALENDAR_DELAY_HOURS;
+  if (items.length === 0) return { delayed, text: "資料來源目前抓不到這一項（總經資料缺項），恢復後會自動填入" };
+  const m = items[0];
+  const period = m.date.slice(0, 7);
+  return delayed
+    ? { delayed, text: `公布已超過 ${CALENDAR_DELAY_HOURS} 小時，資料來源（${m.source}）最新仍是 ${period} 的上一期，來源延後更新；更新後會自動填入` }
+    : { delayed, text: `剛公布，資料來源（${m.source}）通常幾小時內更新，目前仍是 ${period} 的上一期；更新後會自動填入` };
+}
+
 export function buildCalendar(macro: MacroItem[], today: string, nowTaipei = ""): CalendarItem[] {
   const byKey = new Map(macro.map((m) => [m.key, m]));
   const from = shiftDay(today, -CALENDAR_PAST_DAYS);
@@ -81,9 +98,11 @@ export function buildCalendar(macro: MacroItem[], today: string, nowTaipei = "")
       const items = r.keys.map((k) => byKey.get(k)).filter((m): m is MacroItem => !!m);
       // 剛公布時 FRED 可能還沒更新：最新資料期間離公布日太久＝還是上一期
       const fresh = items.length > 0 && items.every((m) => (Date.parse(day) - Date.parse(m.date)) / 86_400_000 <= (MAX_LAG_DAYS[m.frequency] ?? 62));
+      const waiting = done && latest && !fresh;
       out.push({
         ...t, title: r.title, kind: "數據公布", importance: r.importance,
-        status: !done ? "未公布" : latest && !fresh ? "等待更新" : "已公布",
+        status: !done ? "未公布" : waiting ? "等待更新" : "已公布",
+        ...(waiting ? { waitNote: calendarWaitNote(items, Date.parse(`${t.date}T${t.time}:00+08:00`), Date.parse(`${today}T${nowTaipei || "00:00"}:00+08:00`)) } : {}),
         values: items.map((m) =>
           latest && fresh
             ? { name: m.name, actual: formatMacro(m.value, m.unit), prev: formatMacro(m.prev, m.unit), surprise: m.meaning ? `較前期${m.change! > 0 ? "上升" : "下降"}：${m.meaning}` : "跟前期差不多" }
