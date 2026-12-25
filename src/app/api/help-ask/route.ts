@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { answerHelpQuestion } from "@/lib/help/helpAnswer";
+import { sessionFrom } from "@/lib/auth/server";
 import type { ChatTurn } from "@/lib/ai/types";
 
 export const maxDuration = 60;
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
         .map((t) => ({ role: t.role, content: t.content.slice(0, 1500) }))
     : [];
   try {
-    return NextResponse.json(await answerHelpQuestion(question, history));
+    return NextResponse.json(await answerHelpQuestion(question, history, sessionFrom(req)?.perms));
   } catch (err) {
     console.error("[help-ask] failed:", err);
     return NextResponse.json({ error: "教學助手暫時無法使用，請稍後再試，或到「📖 操作手冊」自己查" }, { status: 503 });

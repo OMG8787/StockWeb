@@ -188,7 +188,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
         <Link href={account ? "/sim/accounts" : "/sim"} className="text-sm text-(--accent)">
           {account ? "← 合併比較" : "← 全部模擬倉"}
         </Link>
-        <h1 className="text-xl font-semibold">{sim.name}</h1>
+        <h1 className="text-xl font-semibold" data-no-gloss>{sim.name}</h1>
         <span className="text-sm text-(--text-muted)">
           {strategy ? `策略：${strategy.name}` : sim.strategyId ? "（策略已刪除）" : "只手動下單"}・
           {universeLabel(sim)}・{sim.autoTrade ? "自動交易中" : "未開自動交易"}

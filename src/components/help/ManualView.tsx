@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MarkdownLite from "../MarkdownLite";
-import { MANUAL, MANUAL_GROUPS, type ManualSection } from "@/lib/help/manual";
+import { MANUAL as ALL_MANUAL, MANUAL_GROUPS, type ManualSection } from "@/lib/help/manual";
+import { canSeeManualSection } from "@/lib/help/manualAccess";
 import { filterManual } from "@/lib/help/search";
 import { canSeePath } from "@/lib/auth/permissions";
 import { useProfile } from "@/lib/auth/useProfile";
@@ -25,6 +26,8 @@ export default function ManualView({
 }) {
   const profile = useProfile();
   // 帳號沒有權限的頁面：連結改成灰字說明（點了會被擋，全站驗證 10/16 發現）
+  // 只列看得到的章節（沒有權限的功能不介紹）
+  const MANUAL = useMemo(() => ALL_MANUAL.filter((s) => canSeeManualSection(s, profile?.perms)), [profile]);
   const canOpen = (href: string) => !profile || canSeePath(profile.perms, href.split("?")[0].split("#")[0]);
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -39,7 +42,7 @@ export default function ManualView({
     return () => clearTimeout(t);
   }, [openId]);
 
-  const shown = useMemo(() => filterManual(query), [query]);
+  const shown = useMemo(() => filterManual(query, MANUAL), [query, MANUAL]);
   const searching = query.trim().length > 0;
   const toggle = (id: string) =>
     setOpened((prev) => {
