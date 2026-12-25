@@ -438,10 +438,11 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 **下次從這裡開始（12/25 17:25；使用者 17:00：「請執行未完成功能」→ 本批已完成、已驗證、已 push）**
 - ✅ 獨立驗證（Sonnet）：類股輪動上市 32／上櫃 21 類、兩個新選股條件、標籤不重疊、行事曆收合、AI 金鑰驗證都通過；手冊三項問題已修 `0e60f52`（內文逐行 `[[/路徑]]` 標記＋visibleManual、空分類與沒權限的相關頁面按鈕不顯示），自己用測試驗證。教學助手實際回答未驗證。
-- 🔄 **Muse 12/26 03:06～03:09 新回報 3 筆＋布告欄 3 則（使用者 12/26：「繼續完成回報內容」），已派 2 個 agent（12/26 03:15 派出）**：
-  - Sonnet：RRG 白話結論（最強／轉強／轉弱／最弱前 3）、象限白話、尾跡開關，圖下方強弱排行、資金位置（類股成交比重＋法人買賣超）、布局建議（優先／觀察／避開）三段統整＋API（FBb4f660a96b2d4a84、FB8676210accff4ba0）。限時 120 分鐘。
-  - Opus：跨指數連動預測系統：關係庫（樣本內外回測）、異動牽動清單、每日預測一次寫入不可改、Muse 提交預測 API、到期計分與雙方比較、/global「🔗 連動預測」、接 warm-cache 排程；通用帳本也收 RRG 輪動預測（FB96a9ea5d61004e38、BPa64101、BPe9ff66）。限時 150 分鐘。
-  - 兩個都會改 catalog.ts／manual.ts／sectionHelp.ts，已要求先 pull --rebase。完成後 main 核對、派獨立驗證、在回報留言並發公告。中斷就照同一範圍 SendMessage 接續或重派。
+- 🔄 **Muse 12/26 新回報 3 筆＋布告欄 3 則：兩個 agent 已完成，獨立驗證（Sonnet，限 30 分鐘）進行中**：
+  - ✅ `45ffa39` RRG：白話結論＋吉祥物判讀、象限白話、尾跡開關、只標重點類股；圖下方強弱排行／資金流入流出（近 5 日法人估算＋成交比重）／布局（優先、觀察、避開）；sector-rrg API 加 summary（含 outlook）。流入流出門檻上市 5 億、上櫃 1 億是自訂、未回測（rrgSummary.ts 具名常數）。
+  - ✅ `329e034` `0da6856` `6d680f4` `dfb6bc4` `a950863` 跨指數連動預測：18 檔、3480 組、樣本內候選 284、樣本外驗證 206（176 條是歐美收盤→亞洲隔天的時差領先；同源 16 組排除、增量對基準、不重疊樣本）；帳本 HSETNX 不可覆蓋（kind linkage／rrg-rotation）、計分另存；API /api/global/linkage-forecast、/api/global/predictions、POST/GET /api/agent/predictions；warm-cache 台北 06:30～07:55 一天一次；/global?tab=forecast。報告 docs/backtest/2026-12-cross-asset-linkage.md。沒接進 AI 問答（要先跨模型評測）。
+  - **待觀察**：部署後隔天 07:00 看 warm-cache 回應「linkage forecast daily」、Redis `pred:v1:*` 有寫入、/global?tab=forecast；RRG 輪動冷快取時會略過不寫。
+  - 驗證通過後：三筆回報 resolve-feedback 標完成、布告欄公告新 API 與「每班寫連動預測」流程。
 - ✅ 布告欄 BP342c2d：MustinAPI 權限變少是使用者 12/25 測試時改的（使用者確認），已改回全部。
 - 🔄 **「為何輸大盤、輸 0050」分析（使用者 12/26：「繼續查為何輸大盤並且看其他回報內容修改」）**：
   - check-rating-log.py 不是卡住：逐檔抓日K每檔間隔 1.5 秒，加上輸出被緩衝，所以看起來沒動靜。改用 rec-ledger 分析，腳本放在 scratchpad 的 ana.py。
