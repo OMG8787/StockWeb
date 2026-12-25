@@ -179,7 +179,7 @@ export default function ApiKeysPanel({ myAccount }: { myAccount: string }) {
 
       {newKey && (
         <div className="space-y-2 rounded-md border border-(--accent) bg-(--accent-soft) p-3 text-sm">
-          <p className="font-medium">✅ 已產生「{newKey.item.name}」給 {newKey.item.account}——金鑰只會顯示這一次，請馬上複製：</p>
+          <p className="font-medium">✅ 已產生「{newKey.item.name}」給 {newKey.item.account}——請複製保存（之後也可以在下面「金鑰清單」按「顯示」再看）：</p>
           <div className="flex flex-wrap items-center gap-2">
             <code className="min-w-0 flex-1 break-all rounded bg-(--surface-2) px-2 py-1 font-mono text-xs">{newKey.key}</code>
             <button type="button" className={btnGhost} onClick={() => copy("金鑰", newKey.key)}>
