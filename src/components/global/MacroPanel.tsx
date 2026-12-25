@@ -1,5 +1,6 @@
 "use client";
 
+import ChartHover from "@/components/charts/ChartHover";
 import type { GlobalMacroResult, MacroItem } from "@/lib/global/macro";
 import { MACRO_GROUPS, type MacroGroup } from "@/lib/global/macroDefs";
 import { LoadState, Panel, useJson } from "./shared";
@@ -19,12 +20,21 @@ function Spark({ item }: { item: MacroItem }) {
   if (v.length < 3) return null;
   const lo = Math.min(...v);
   const span = Math.max(...v) - lo || 1;
-  const pts = v.map((x, i) => `${(i / (v.length - 1)) * 118 + 1},${29 - ((x - lo) / span) * 26}`).join(" ");
+  const x = (i: number) => (i / (v.length - 1)) * 118 + 1;
+  const y = (value: number) => 29 - ((value - lo) / span) * 26;
+  const hoverPoints = item.history.map((p, i) => ({
+    key: p.date,
+    x: x(i),
+    title: period(p.date, item.frequency),
+    rows: [{ name: item.name, color: "var(--series-1)", value: fmt(p.value, item.unit), y: y(p.value) }],
+    note: `區間最高 ${fmt(Math.max(...v), item.unit)}、最低 ${fmt(lo, item.unit)}`,
+  }));
   return (
-    <svg viewBox="0 0 120 32" className="h-8 w-full" preserveAspectRatio="none" role="img" aria-label={`${item.name}走勢，${item.history[0].date} 到 ${item.date}`}>
-      <title>{`${period(item.history[0].date, item.frequency)} ${fmt(v[0], item.unit)} → ${period(item.date, item.frequency)} ${fmt(item.value, item.unit)}；最高 ${Math.max(...v)}、最低 ${lo}`}</title>
-      <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-    </svg>
+    <ChartHover width={120} height={32} points={hoverPoints} label={`${item.name}走勢`}>
+      <svg viewBox="0 0 120 32" className="block h-8 w-full" preserveAspectRatio="none" role="img" aria-label={`${item.name}走勢，${item.history[0].date} 到 ${item.date}`}>
+        <polyline points={v.map((value, i) => `${x(i)},${y(value)}`).join(" ")} fill="none" stroke="var(--series-1)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      </svg>
+    </ChartHover>
   );
 }
 

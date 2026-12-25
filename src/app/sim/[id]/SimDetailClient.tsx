@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import LabTabs from "@/components/strategy/LabTabs";
+import ChartHover from "@/components/charts/ChartHover";
 import type { AccountLink } from "@/lib/auth/accountLinks";
 import SimForm from "@/components/strategy/SimForm";
 import { api, runBusy, money, pct, universeLabel, upDownCls, useList, type Sim, type Strategy } from "@/components/strategy/api";
@@ -61,14 +62,33 @@ function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }
   const x = (i: number) => (i / (nav.length - 1)) * W;
   const line = (vals: Array<number | null>) =>
     vals.map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean).join(" ");
+  const lines = [
+    { name: "模擬倉", color: "var(--accent)", values: simR as Array<number | null> },
+    { name: "加權指數", color: "var(--text-muted)", values: idxR },
+    { name: "0050", color: "var(--text-muted)", values: benchR },
+  ];
+  const points = nav.map((p, i) => ({
+    key: p.day,
+    x: x(i),
+    title: p.day,
+    rows: [
+      ...lines.map((l) => {
+        const v = l.values[i];
+        return { name: l.name, color: l.color, value: v == null ? "—" : pct(v), y: v == null ? undefined : y(v) };
+      }),
+      { name: "淨值", value: `${money(p.equity)} 元` },
+    ],
+  }));
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-40 w-full" preserveAspectRatio="none" role="img" aria-label="淨值走勢">
+      <ChartHover width={W} height={H} points={points} label="淨值走勢">
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-40 w-full" preserveAspectRatio="none" role="img" aria-label="淨值走勢">
         <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--gridline)" strokeDasharray="4 4" />
         <polyline points={line(idxR)} fill="none" stroke="var(--text-muted)" strokeWidth={1.5} />
         <polyline points={line(benchR)} fill="none" stroke="var(--text-muted)" strokeWidth={1.5} strokeDasharray="5 3" />
         <polyline points={line(simR)} fill="none" stroke="var(--accent)" strokeWidth={2.5} />
       </svg>
+      </ChartHover>
       <div className="flex justify-between text-xs text-(--text-muted)">
         <span>{nav[0].day}</span>
         <span>

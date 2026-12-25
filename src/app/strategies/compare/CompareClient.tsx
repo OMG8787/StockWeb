@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import LabTabs from "@/components/strategy/LabTabs";
+import ChartHover from "@/components/charts/ChartHover";
 import OrderBookPanel from "@/components/strategy/OrderBookPanel";
 import { api, useList, type Strategy } from "@/components/strategy/api";
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
@@ -94,12 +95,18 @@ function OverlayChart({ row }: { row: Row }) {
   const posPct = hi > lo ? Math.round(((close - lo) / (hi - lo)) * 100) : 50;
   const stage = chg5 == null ? "" : chg5 >= 3 ? "近 5 日上漲" : chg5 <= -3 ? "近 5 日下跌" : "近 5 日盤整";
 
-  function pick(e: React.PointerEvent<SVGSVGElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    const vx = ((e.clientX - r.left) / r.width) * W;
-    if (vx < LABEL_W) return setHover(null);
-    setHover(Math.min(n - 1, Math.max(0, Math.floor((vx - LABEL_W) / cellW))));
-  }
+  const unit = row.market === "US" ? "美元" : "元";
+  const points = row.days.map((day, i) => ({
+    key: String(i),
+    x: x(i),
+    title: day,
+    rows: [
+      { name: "收盤", color: "var(--accent)", value: `${row.closes[i]} ${unit}`, y: y(row.closes[i]) },
+      ...(i > 0 ? [{ name: "當日", value: pctText(((row.closes[i] - row.closes[i - 1]) / row.closes[i - 1]) * 100) }] : []),
+      ...row.lines.map((l) => ({ name: shortName(l), color: signalColor(l.signals[i] ?? null), value: signalText(l.signals[i] ?? null, l.id) })),
+    ],
+    note: showConsensus && row.consensus[i] ? "✅ 全部同時買進" : undefined,
+  }));
 
   return (
     <div className="space-y-1">
@@ -127,15 +134,21 @@ function OverlayChart({ row }: { row: Row }) {
       </div>
       {/* 手機上整張圖縮到 390 寬會小到看不清：圖至少 620 寬，窄螢幕可左右滑動看（觸控點一下仍可換日期） */}
       <div className="overflow-x-auto">
+      <ChartHover
+        width={W}
+        height={H}
+        points={points}
+        label={`${row.name} 策略訊號疊圖`}
+        hitLeft={LABEL_W}
+        touchAction="pan-x pan-y"
+        className="min-w-[620px]"
+        onActive={(k) => setHover(k == null ? null : Number(k))}
+      >
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full min-w-[620px] touch-pan-x touch-pan-y select-none"
+        className="block w-full select-none"
         role="img"
         aria-label={`${row.name} 策略訊號疊圖`}
-        onPointerMove={pick}
-        onPointerDown={pick}
-        // 觸控點一下之後瀏覽器會馬上送出 pointerleave：只有滑鼠移出才清掉，手機點完會停在那一天
-        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
       >
         {row.consensus.map((c, i) =>
           showConsensus && c ? <rect key={`band-${i}`} x={LABEL_W + i * cellW} y={0} width={cellW} height={PRICE_H} fill="var(--price-up)" opacity={0.12} /> : null,
@@ -170,13 +183,8 @@ function OverlayChart({ row }: { row: Row }) {
             </g>
           );
         })}
-        {hover != null && (
-          <g pointerEvents="none">
-            <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="var(--text-primary)" strokeWidth={1} strokeDasharray="3 3" opacity={0.7} />
-            <circle cx={x(hover)} cy={y(close)} r={4} fill="var(--accent)" stroke="var(--surface-1)" strokeWidth={1.5} />
-          </g>
-        )}
       </svg>
+      </ChartHover>
       </div>
       <div className="space-y-0.5 text-xs text-(--text-muted)">
         <div>

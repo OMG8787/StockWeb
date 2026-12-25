@@ -54,6 +54,7 @@ export default function ChartHover({
   bottom = height,
   hitLeft = 0,
   touchAction = "pan-y",
+  className = "",
   onActive,
   onLeave,
 }: {
@@ -72,6 +73,8 @@ export default function ChartHover({
   hitLeft?: number;
   /** 觸控時保留給瀏覽器捲動的方向 */
   touchAction?: "pan-y" | "pan-x pan-y";
+  /** 外框要跟 SVG 同寬高：SVG 有最小寬度、置中或最大寬度時，寫在這裡 */
+  className?: string;
   onActive?: (key: string | null) => void;
   onLeave?: () => void;
 }) {
@@ -153,7 +156,7 @@ export default function ChartHover({
       tabIndex={0}
       role="group"
       aria-label={`${label}（可用左右鍵查看各點數值）`}
-      className="relative outline-none focus-visible:ring-2 focus-visible:ring-(--accent)"
+      className={`relative outline-none focus-visible:ring-2 focus-visible:ring-(--accent) ${className}`}
       style={{ touchAction }}
       data-no-gloss
       onPointerMove={pick}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ChartHover from "@/components/charts/ChartHover";
 import type { River } from "@/lib/valuation/river";
 
 interface Props {
@@ -55,8 +56,19 @@ export default function ValuationRiverChart({ per, yld, asOf }: Props) {
     }
     const ticks = [0, 1, 2, 3].map((i) => lo + ((hi - lo) * i) / 3);
     const years = Array.from(new Set(pts.map((p) => p.date.slice(0, 4))));
+    const hoverPoints = pts.map((p) => ({
+      key: p.date,
+      x: x(p.date),
+      title: p.date,
+      rows: [
+        { name: "股價（收盤）", color: "var(--text-primary)", value: `${p.close.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} 元`, y: y(p.close) },
+        // 由高到低列出，跟圖上色帶的上下順序一致
+        ...river.lines.map((l, k) => ({ name: l.label, value: `${p.bands[k].toFixed(1)} 元`, price: p.bands[k] })).sort((a, b) => b.price - a.price),
+      ],
+    }));
     return (
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${kind === "per" ? "本益比" : "殖利率"}河流圖`}>
+      <ChartHover width={W} height={H} points={hoverPoints} label={`${kind === "per" ? "本益比" : "殖利率"}河流圖`} top={PAD.t} bottom={H - PAD.b}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`${kind === "per" ? "本益比" : "殖利率"}河流圖`}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--gridline)" strokeWidth={1} />
@@ -79,6 +91,7 @@ export default function ValuationRiverChart({ per, yld, asOf }: Props) {
           );
         })}
       </svg>
+      </ChartHover>
     );
   })();
 
@@ -100,7 +113,7 @@ export default function ValuationRiverChart({ per, yld, asOf }: Props) {
           </button>
         ))}
       </div>
-      <div ref={boxRef} className="min-w-0 overflow-hidden">{content}</div>
+      <div ref={boxRef} className="min-w-0">{content}</div>
       {last && river.lines.length > 0 && (
         <ul className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-(--text-secondary) sm:grid-cols-2">
           {river.lines.map((l, k) => (
