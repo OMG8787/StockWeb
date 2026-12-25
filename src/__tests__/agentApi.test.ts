@@ -4,9 +4,12 @@ import {
   API_RATE_PER_MIN,
   apiKeyFromHeaders,
   createApiKey,
+  decryptApiKey,
+  encryptApiKey,
   isApiKeyBlocked,
   listApiKeys,
   resolveApiKey,
+  revealApiKey,
   revokeApiKey,
   withinRateLimit,
   type ApiKeyKv,
@@ -99,6 +102,27 @@ describe("API 金鑰", () => {
     await revokeApiKey(admin, item.id);
     expect(await resolveApiKey(key, kv)).not.toBeNull(); // 暫存期間內仍有效（最慢 60 秒生效，文件有寫）
     expect(await resolveApiKey(key, null)).toBeNull();
+  });
+
+  it("金鑰可以再顯示：本人／管理員可看、別人不行、停用後不行、舊金鑰（沒有加密全文）提示重開；清單不回傳全文", async () => {
+    const { admin, muse } = await seed();
+    const { key, item } = await createApiKey(admin, { name: "Muse", userId: muse.userId });
+    expect(item.revealable).toBe(true);
+    expect((await revealApiKey(admin, item.id)).key).toBe(key);
+    const museSession = (await resolveApiKey(key, null))!.session;
+    expect((await revealApiKey(museSession, item.id)).key).toBe(key);
+    const own = await createApiKey(admin, { name: "admin 自己的" });
+    await expect(revealApiKey(museSession, own.item.id)).rejects.toThrow("只能查看自己的金鑰");
+    expect(JSON.stringify(await listApiKeys(admin))).not.toContain(key);
+    await revokeApiKey(admin, item.id);
+    await expect(revealApiKey(admin, item.id)).rejects.toThrow("已停用");
+    expect((await listApiKeys(admin)).find((k) => k.id === item.id)?.revealable).toBe(false);
+    // 加解密：同一把每次密文不同、竄改後解不開
+    const a = encryptApiKey(key), b = encryptApiKey(key);
+    expect(a).not.toBe(b);
+    expect(decryptApiKey(a)).toBe(key);
+    expect(decryptApiKey(a.slice(0, -2) + (a.endsWith("A") ? "BB" : "AA"))).toBeNull();
+    expect(decryptApiKey("壞掉的")).toBeNull();
   });
 
   it("API 目錄的 allowed 跟權限、金鑰範圍一致", () => {

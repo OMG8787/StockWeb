@@ -42,6 +42,11 @@ export interface ProfileCookie {
 
 const DEV_SECRET = "stockweb-dev-only-secret-do-not-use-in-production";
 
+/** 網站的伺服器密鑰（簽 session cookie；apiKeys.ts 也用它衍生金鑰加密用的鑰匙） */
+export function authSecret(): string {
+  return secret();
+}
+
 function secret(): string {
   const s = process.env.AUTH_SECRET;
   if (s && s.length >= 16) return s;

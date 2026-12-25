@@ -38,7 +38,7 @@ describe("數據變化 → 台股產業推估", () => {
     expect(classify(-3, { low: -3, high: 4 })).toBe("down");
     expect(classify(0, { low: -3, high: 4 })).toBeNull();
     const rule = { driver: "twd", dir: "down" as const, sector: "steel", level: "reference" as const, train: { n: 400, mean: -1.5, t: -1.8, hit: 65 }, test: { n: 380, mean: -2.1, t: -1.4, hit: 62 } };
-    const drivers: DriverState[] = [{ id: "twd", name: "美元兌台幣", unit: "%", change: -3, asOf: "2026-12-24", state: "down", low: -2, high: 2, basis: "近 20 個交易日漲跌幅" }];
+    const drivers: DriverState[] = [{ id: "twd", name: "美元兌台幣", unit: "%", change: -3, asOf: "2026-12-24", state: "down", low: -2, high: 2, basis: "近 20 個交易日漲跌幅", source: { kind: "fred", code: "DEXTAUS" }, latest: { date: "2026-12-24", value: 31.2 }, recent: [] }];
     const [o] = buildOutlooks(drivers, [rule]);
     expect(o).toMatchObject({ sector: "steel", name: "鋼鐵", tone: "偏弱" });
     expect(o.signals[0].text).toContain("未來 20 個交易日");

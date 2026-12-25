@@ -51,6 +51,7 @@ export default function SectorOutlookPanel() {
             <thead>
               <tr className="border-b border-(--gridline) text-left text-xs text-(--text-muted)">
                 <th className="py-2 pr-3 font-medium">數據</th>
+                <th className="px-2 text-right font-medium">最新數值</th>
                 <th className="px-2 text-right font-medium">現在的變化</th>
                 <th className="px-2 text-right font-medium">大跌門檻</th>
                 <th className="px-2 text-right font-medium">大漲門檻</th>
@@ -65,6 +66,7 @@ export default function SectorOutlookPanel() {
                     {d.name}
                     <span className="block text-xs font-normal text-(--text-muted)">{d.basis}</span>
                   </th>
+                  <td className="px-2 py-2 text-right tabular-nums" title={d.latest ? `${d.source.kind === "fred" ? "FRED" : "Yahoo"} ${d.source.code}，${d.latest.date}` : undefined}>{d.latest ? d.latest.value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : "—"}</td>
                   <td className={`px-2 py-2 text-right tabular-nums ${pctTextClass(d.change)}`} title={d.error}>{d.error ? "抓不到" : fmt(d.change, d.unit)}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-(--text-muted)">{fmt(d.low, d.unit)}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-(--text-muted)">{fmt(d.high, d.unit)}</td>

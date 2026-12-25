@@ -5,7 +5,7 @@ import { btnGhost, btnPrimary, cardCls, inputCls, sendJson } from "@/components/
 import { AGENT_PROMPTS } from "@/lib/agentApi/prompts";
 
 /**
- * 帳號設定頁「🔌 API 與 AI 串接」（2026-12-22 使用者要求，做法參考 FonegleWeb）：產生 API 金鑰（只顯示一次）、
+ * 帳號設定頁「🔌 API 與 AI 串接」（2026-12-22 使用者要求，做法參考 FonegleWeb）：產生 API 金鑰（2026-12-25 起可在清單按「顯示」再看）、
  * 複製已經填好網址與金鑰的提示詞給 Muse 等 AI 代理、停用金鑰。管理員可以替其他帳號產生。
  */
 
@@ -21,6 +21,7 @@ interface KeyItem {
   createdBy: string;
   lastUsedAt: string;
   revokedAt: string;
+  revealable: boolean;
 }
 
 interface UserOpt {
@@ -51,6 +52,8 @@ export default function ApiKeysPanel({ myAccount }: { myAccount: string }) {
   const [busy, setBusy] = useState(false);
   const [newKey, setNewKey] = useState<{ key: string; item: KeyItem } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  /** 按「顯示」解開的金鑰全文（id → key），按「隱藏」移除 */
+  const [shown, setShown] = useState<Record<string, string>>({});
   const baseUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   // reload 每加 1 就重抓一次清單（產生、停用後）
@@ -102,6 +105,22 @@ export default function ApiKeysPanel({ myAccount }: { myAccount: string }) {
     }
   }
 
+  async function reveal(k: KeyItem) {
+    setError(null);
+    try {
+      const r = await sendJson<{ key: string }>("/api/auth/api-keys/reveal", { id: k.id });
+      setShown((m) => ({ ...m, [k.id]: r.key }));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  const hide = (id: string) =>
+    setShown((m) => {
+      const next = { ...m };
+      delete next[id];
+      return next;
+    });
+
   async function copy(label: string, text: string) {
     setCopied((await copyText(text)) ? label : "複製失敗，請手動選取");
     setTimeout(() => setCopied(null), 2500);
@@ -119,7 +138,7 @@ export default function ApiKeysPanel({ myAccount }: { myAccount: string }) {
         </p>
         <p className="mt-1 text-xs text-(--text-secondary)">
           <b>可以同時有很多把，新增不會讓舊的失效。</b>例如 AI 排程用一把、手機小工具再開一把（只看資料就選「只能讀取」），各自停用、互不影響。
-          金鑰完整內容只在產生時顯示一次：本站只存加密後的比對碼，任何人（包括管理員）之後都看不到原文，所以忘記了請直接再開一把，不用停掉舊的。
+          之後忘記了，可以在下面「金鑰清單」按「顯示」再看一次（只有本人或管理員登入後能看；金鑰本身不能拿來查金鑰）。2026-12-25 以前產生的舊金鑰只存比對碼，無法顯示，需要的話再開一把新的。
         </p>
         <p className="mt-1 text-xs text-(--text-muted)">⚠️ 金鑰等於帳號權限，請當作密碼保管；不用了就按「停用」。管理員重設密碼或刪除帳號時，該帳號的金鑰會全部刪除。</p>
       </div>
@@ -204,11 +223,28 @@ export default function ApiKeysPanel({ myAccount }: { myAccount: string }) {
                 <span className="text-(--text-muted)">建立 {k.createdAt.slice(0, 16)}（{k.createdBy}）</span>
                 <span className="text-(--text-muted)">最後使用 {k.lastUsedAt ? k.lastUsedAt.slice(0, 16) : "—"}</span>
                 {k.active ? (
-                  <button type="button" className={`${btnGhost} ml-auto !py-0.5 text-xs`} onClick={() => revoke(k)}>
-                    停用
-                  </button>
+                  <span className="ml-auto flex items-center gap-2">
+                    {k.revealable ? (
+                      <button type="button" className={`${btnGhost} !py-0.5 text-xs`} onClick={() => (shown[k.id] ? hide(k.id) : reveal(k))}>
+                        {shown[k.id] ? "隱藏" : "顯示"}
+                      </button>
+                    ) : (
+                      <span className="text-(--text-muted)" title="2026-12-25 以前產生的金鑰只存雜湊，無法顯示；要看全文請產生一把新的">舊金鑰無法顯示</span>
+                    )}
+                    <button type="button" className={`${btnGhost} !py-0.5 text-xs`} onClick={() => revoke(k)}>
+                      停用
+                    </button>
+                  </span>
                 ) : (
                   <span className="ml-auto text-(--text-muted)">已停用 {k.revokedAt.slice(0, 16)}</span>
+                )}
+                {shown[k.id] && (
+                  <span className="flex w-full items-center gap-2">
+                    <code className="min-w-0 flex-1 break-all rounded bg-(--surface-2) px-2 py-1 font-mono">{shown[k.id]}</code>
+                    <button type="button" className={`${btnGhost} !py-0.5 text-xs`} onClick={() => copy("金鑰", shown[k.id])}>
+                      複製
+                    </button>
+                  </span>
                 )}
               </li>
             ))}

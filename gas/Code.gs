@@ -59,7 +59,7 @@ const TABLES = {
     // API 金鑰（給 Muse 等 AI 代理；只存雜湊）與 AI 代理寫入的新聞（含程式比對結果）
     ApiKeys: {
         key: 'ID',
-        cols: ['ID', 'UserId', 'Account', 'Name', 'Scope', 'KeyHash', 'Last4', 'Status', 'CreatedAt', 'CreatedBy', 'LastUsedAt', 'RevokedAt']
+        cols: ['ID', 'UserId', 'Account', 'Name', 'Scope', 'KeyHash', 'Last4', 'Status', 'CreatedAt', 'CreatedBy', 'LastUsedAt', 'RevokedAt', 'KeyEnc']
     },
     AgentNews: {
         key: 'ID',

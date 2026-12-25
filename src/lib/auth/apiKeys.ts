@@ -1,13 +1,15 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { AuthError, getUserById, taipeiNow, userUsable } from "./accounts";
 import { PERM, hasPerm, isAdmin, type PermCode } from "./permissions";
-import type { SessionPayload } from "./sessionCookie";
+import { authSecret, type SessionPayload } from "./sessionCookie";
 import { getStore, type Row } from "./store";
 
 /**
  * API 金鑰（2026-12-22 使用者要求，讓 Muse 等 AI 代理自動登入、操作、回報；做法參考 FonegleWeb）。
  *
- * - 金鑰 `swk_` 開頭，只在產生當下顯示一次；資料庫只存雜湊與最後 4 碼。
+ * - 金鑰 `swk_` 開頭；資料庫存雜湊（驗證用）、最後 4 碼，以及用伺服器密鑰（AUTH_SECRET）AES-256-GCM 加密的全文（KeyEnc）。
+ *   2026-12-25 使用者要求「金鑰要可以點開來看，不然要看只能停用後重新申請」：本人或管理員登入網站後可以按「顯示」解密查看
+ *   （revealApiKey；路徑在 /api/auth/ 底下，金鑰本身不能呼叫）。這天以前產生的金鑰只有雜湊、沒有 KeyEnc，無法顯示。
  * - 呼叫時帶 `Authorization: Bearer swk_…`（或 `X-Api-Key: swk_…`），proxy 驗證後把它換成這個帳號的
  *   登入身分，所有既有 API 不用改就能用——權限＝帳號「當下」的網站權限（帳號停用、權限被拿掉，金鑰跟著失效）。
  * - 只有「API 串接」權限（37）或管理員的帳號能用金鑰；範圍 read＝只能讀（GET），rw＝照帳號權限可讀可寫。
@@ -41,6 +43,30 @@ export function hashApiKey(key: string): string {
   return createHash("sha256").update("sw-apikey:" + key).digest("hex");
 }
 
+const ENC_VERSION = "v1";
+const encKey = () => createHash("sha256").update("sw-apikey-enc:" + authSecret()).digest();
+
+/** 金鑰全文加密成 `v1.<iv>.<tag>.<密文>`（base64url） */
+export function encryptApiKey(key: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", encKey(), iv);
+  const data = Buffer.concat([c.update(key, "utf8"), c.final()]);
+  return [ENC_VERSION, iv.toString("base64url"), c.getAuthTag().toString("base64url"), data.toString("base64url")].join(".");
+}
+
+/** 解密；格式不對、伺服器密鑰換過或被竄改都回 null */
+export function decryptApiKey(enc: string): string | null {
+  const [v, iv, tag, data] = enc.split(".");
+  if (v !== ENC_VERSION || !iv || !tag || !data) return null;
+  try {
+    const d = createDecipheriv("aes-256-gcm", encKey(), Buffer.from(iv, "base64url"));
+    d.setAuthTag(Buffer.from(tag, "base64url"));
+    return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
 export function newApiKey(): string {
   return API_KEY_PREFIX + randomBytes(30).toString("base64url");
 }
@@ -65,6 +91,8 @@ export interface ApiKeyView {
   createdBy: string;
   lastUsedAt: string;
   revokedAt: string;
+  /** 能不能按「顯示」看全文（有加密全文且仍在使用中） */
+  revealable: boolean;
 }
 
 const scopeOf = (v: string | undefined): ApiKeyScope => (v === "read" ? "read" : "rw");
@@ -82,6 +110,7 @@ function toView(r: Row): ApiKeyView {
     createdBy: r.CreatedBy ?? "",
     lastUsedAt: r.LastUsedAt ?? "",
     revokedAt: r.RevokedAt ?? "",
+    revealable: (r.Status ?? "") === "active" && !!r.KeyEnc,
   };
 }
 
@@ -98,7 +127,7 @@ export async function listApiKeys(actor: SessionPayload): Promise<ApiKeyView[]> 
 
 /**
  * 產生金鑰。target＝幫誰產生（只有管理員能幫別的帳號產生，例如替 Muse 的帳號產生後把提示詞交給它）。
- * 回傳的 key 只有這一次拿得到。
+ * 回傳 key 全文；之後本人或管理員可用 revealApiKey 再看。
  */
 export async function createApiKey(
   actor: SessionPayload,
@@ -122,6 +151,7 @@ export async function createApiKey(
     Name: name,
     Scope: scope,
     KeyHash: hashApiKey(key),
+    KeyEnc: encryptApiKey(key),
     Last4: key.slice(-4),
     Status: "active",
     CreatedAt: taipeiNow(),
@@ -130,6 +160,18 @@ export async function createApiKey(
     RevokedAt: "",
   };
   await getStore().batch([{ op: "append", table: "ApiKeys", row }]);
+  return { key, item: toView(row) };
+}
+
+/** 顯示金鑰全文：本人或管理員、只限使用中且有加密全文的金鑰。 */
+export async function revealApiKey(actor: SessionPayload, id: string): Promise<{ key: string; item: ApiKeyView }> {
+  const row = (await readKeys()).find((r) => r.ID === id);
+  if (!row) throw new AuthError("查無這把金鑰", 404);
+  if (row.UserId !== actor.uid && !isAdmin(actor.perms)) throw new AuthError("只能查看自己的金鑰", 403);
+  if (row.Status !== "active") throw new AuthError("這把金鑰已停用，不能再查看", 409);
+  if (!row.KeyEnc) throw new AuthError("這把是 2026-12-25 以前產生的金鑰，當時只存雜湊、無法顯示；要看全文請產生一把新的", 409);
+  const key = decryptApiKey(row.KeyEnc);
+  if (!key || hashApiKey(key) !== row.KeyHash) throw new AuthError("解不開這把金鑰（伺服器密鑰可能換過），請產生一把新的", 409);
   return { key, item: toView(row) };
 }
 

@@ -27,6 +27,12 @@ export interface DriverState {
   high: number | null;
   /** 怎麼算的一句話 */
   basis: string;
+  /** 原始數據來源（FRED 序列代號或 Yahoo 代號） */
+  source: { kind: "fred" | "yahoo"; code: string };
+  /** 最新一筆原始數值（FRED 給什麼就是什麼，例如 CPI 是指數、失業率是 %） */
+  latest: { date: string; value: number } | null;
+  /** 最近的原始觀測值 [日期, 數值]，由舊到新（日資料約 21 筆、週 5 筆、月 13 筆） */
+  recent: Array<[string, number]>;
   error?: string;
 }
 
@@ -89,6 +95,9 @@ export function currentChange(d: Pick<DriverDef, "freq" | "kind" | "monthly">, r
   return last ? { change: +last[1].toFixed(4), asOf: last[0] } : { change: null, asOf: raw.at(-1)![0] };
 }
 
+/** 回傳給 API／畫面的原始觀測值筆數（日資料涵蓋 20 個交易日的起點、月資料涵蓋年增率的基期） */
+const RECENT_POINTS = { D: SIGNAL_DAYS + 1, W: 5, M: 13 } as const;
+
 const basisOf = (d: DriverDef) =>
   d.freq === "D" ? `近 ${SIGNAL_DAYS} 個交易日${d.kind === "ret" ? "漲跌幅" : "變化"}` : d.freq === "W" ? "較 4 週前" : d.monthly === "momChange" ? "最新一期較前期" : "最新一期年增率較前期";
 
@@ -120,19 +129,21 @@ const DEGRADED_TTL_MS = 10 * 60_000;
 
 export function getMacroSectorOutlook(): Promise<MacroSectorOutlook> {
   return cachedWithDegradedPredicate(
-    "global:macro-sector:v1",
+    "global:macro-sector:v2",
     TTL_MS,
     DEGRADED_TTL_MS,
     (v) => v.drivers.some((d) => d.error),
     async () => {
       const drivers = await mapWithConcurrency(DRIVERS, 4, async (d): Promise<DriverState> => {
         const t = MACRO_SECTOR_THRESHOLDS[d.id];
-        const base = { id: d.id, name: d.name, unit: d.unit, low: t?.low ?? null, high: t?.high ?? null, basis: basisOf(d) };
+        const base = { id: d.id, name: d.name, unit: d.unit, low: t?.low ?? null, high: t?.high ?? null, basis: basisOf(d), source: { kind: d.live.kind, code: d.live.code } };
         try {
-          const { change, asOf } = currentChange(d, await loadRaw(d));
-          return { ...base, change, asOf, state: change != null && t ? classify(change, t) : null };
+          const raw = await loadRaw(d);
+          const { change, asOf } = currentChange(d, raw);
+          const last = raw.at(-1);
+          return { ...base, change, asOf, state: change != null && t ? classify(change, t) : null, latest: last ? { date: last[0], value: last[1] } : null, recent: raw.slice(-RECENT_POINTS[d.freq]) };
         } catch (err) {
-          return { ...base, change: null, asOf: null, state: null, error: `抓不到資料：${(err as Error).message.slice(0, 80)}` };
+          return { ...base, change: null, asOf: null, state: null, latest: null, recent: [], error: `抓不到資料：${(err as Error).message.slice(0, 80)}` };
         }
       });
       const states = new Map(drivers.map((d) => [d.id, d]));

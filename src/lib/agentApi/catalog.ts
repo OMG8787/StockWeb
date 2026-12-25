@@ -292,7 +292,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[4], method: "GET", path: "/api/global/macro-sector", title: "數據變化 → 台股產業推估（本站回測規則＋最新數據）",
-    returns: "meta{pairs（檢定組合數）、verified、reference}、drivers[{id、name、unit、change（近 20 個交易日或最新一期的變化）、asOf、state（up 大漲|down 大跌|null 平常）、low、high（門檻）、basis}]、outlooks[{sector、name、tone（偏強|偏弱|訊號分歧，相對大盤）、signals[{driver、dir、level（verified|reference）、expected（2019 年後平均相對大盤異常超額％，未來 20 個交易日）、train、test、text}]}]、rules[全部規則＋active]、note、generatedAt",
+    returns: "meta{pairs（檢定組合數）、verified、reference}、drivers[{id、name、unit、change（近 20 個交易日或最新一期的變化）、asOf、state（up 大漲|down 大跌|null 平常）、low、high（門檻）、basis、source{kind（fred|yahoo）、code（序列代號）}、latest{date、value}（最新一筆原始數值）、recent[[日期,數值]]（最近的原始觀測值，日資料 21 筆、週 5 筆、月 13 筆）}]、outlooks[{sector、name、tone（偏強|偏弱|訊號分歧，相對大盤）、signals[{driver、dir、level（verified|reference）、expected（2019 年後平均相對大盤異常超額％，未來 20 個交易日）、train、test、text}]}]、rules[全部規則＋active]、note、generatedAt",
     note: "程式計算、不用 AI；reference＝兩段期間方向一致但統計不夠強，只能當參考。方法見 docs/backtest/2026-12-macro-sector.md。",
   },
   {
@@ -421,6 +421,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "7e354094e2a0",
+    items: [
+      "GET /api/global/macro-sector 的 drivers[] 新增原始數據：source{kind（fred|yahoo）、code（FRED 序列代號，如 CPIAUCSL、UNRATE、ICSA、DGS10）}、latest{date、value}（最新一筆原始數值）、recent[[日期,數值]]（最近的原始觀測值：日資料 21 筆、週 5 筆、月 13 筆）。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "52ac06dac7d3",

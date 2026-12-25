@@ -7,7 +7,7 @@ import { authErrorResponse, readJson, sessionFrom } from "@/lib/auth/server";
 /**
  * API 金鑰管理（帳號設定頁「🔌 API 與 AI 串接」）。proxy 不讓 API 金鑰呼叫這裡（金鑰不能管理金鑰）。
  * - GET：自己的金鑰（管理員：全部，另附可以幫忙產生金鑰的帳號清單）
- * - POST `{ name, scope: "rw" | "read", userId? }`：產生金鑰，回傳 `key`（只有這一次）
+ * - POST `{ name, scope: "rw" | "read", userId? }`：產生金鑰，回傳 `key`（之後可用 /api/auth/api-keys/reveal 再看）
  * - DELETE `?id=K…`：停用
  */
 export async function GET(req: NextRequest) {
