@@ -46,7 +46,7 @@ import { buildMarketPulseGrounding, buildMoversGrounding } from "./grounding/mov
 import { answerCardIssues, ensureFuzzyConfirmation, looksTruncated, pickForComparison, renderCardFallback, TRUNCATION_ISSUE_PREFIX } from "./decisionCard";
 import { stripNameMarkersInText } from "./fuzzyName";
 import { MARKET_JUDGMENT_PATTERN } from "./askSystemCompose";
-import { isTwTradingDay } from "@/lib/marketStatus";
+import { isTwTradingDay, prevTwTradingDay, twClosedReason } from "@/lib/marketStatus";
 import { buildTechScreenGrounding } from "./grounding/techScreen";
 import { conditionsForQuestion } from "./techScreenConditions";
 import { buildConceptScreenGrounding } from "./grounding/conceptScreen";
@@ -549,7 +549,8 @@ export async function answerQuestion(
     { text: notFoundNote, userSafe: false },
     { text: partialNotFoundNote, userSafe: false },
     { text: specialDateNote ? `【台股特殊日期】\n${specialDateNote}` : "", userSafe: false },
-    { text: indexText ? `【大盤概況（台股＋美股）】\n${indexText}` : "", userSafe: true },
+    // 台股休市（週末／國定假日）時標題寫明台股數字是哪一天的收盤：AI 全掛時使用者直接看到這段（2026-12-25 驗證：假日顯示 +2.06% 沒標日期）
+    { text: indexText ? `【大盤概況（台股＋美股）${twClosedReason() ? `；今天${twClosedReason()}，台股數字是最近一個交易日 ${prevTwTradingDay().slice(5).replace("-", "/")} 的收盤` : ""}】\n${indexText}` : "", userSafe: true },
     { text: marketPulse, userSafe: true },
     {
       text: pinnedEventsText ? `【近期重大事件（AI 已判斷為可能影響整體大盤等級）】\n${pinnedEventsText}` : "",
