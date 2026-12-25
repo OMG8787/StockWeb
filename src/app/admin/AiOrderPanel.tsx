@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { btnGhost, btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import type { AiOrderOverview, AiTestResult } from "@/lib/ai/aiOrderAdmin";
+import AiKeysPanel from "./AiKeysPanel";
 import type { AiOrderEntry } from "@/lib/ai/aiOrder";
 import type { ProviderId } from "@/lib/ai/providerHealth";
 
@@ -83,6 +84,8 @@ export default function AiOrderPanel() {
 
   return (
     <div className="space-y-4">
+      {/* 新增／刪除金鑰後重抓順序（各家金鑰數會變） */}
+      <AiKeysPanel onChanged={() => void load()} />
       <div className={cardCls}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold">🔢 AI 使用順序</h2>

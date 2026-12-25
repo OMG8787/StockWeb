@@ -1,3 +1,4 @@
+import { ensureAdminProviderKeys } from "./adminProviderKeys";
 import { ADAPTERS } from "./providerAdapters";
 import { isDailyQuotaError, markQuotaExhausted, resolveAttempts, type AiAttempt } from "./aiOrder";
 import { recordProviderAttempt } from "./modelStats";
@@ -96,6 +97,7 @@ export async function callAiProviders(
     const intercepted = evalInterceptor(system, messages, options);
     if (intercepted) return intercepted;
   }
+  await ensureAdminProviderKeys(); // 管理頁新增的 AI 金鑰（providerKeys 同步讀暫存）
   const anyConfigured = Object.values(ADAPTERS).some((a) => a.isConfigured());
   if (!anyConfigured) {
     return {

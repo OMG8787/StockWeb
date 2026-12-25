@@ -1,7 +1,8 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { openSecret, sealSecret } from "@/lib/secretBox";
 import { AuthError, getUserById, taipeiNow, userUsable } from "./accounts";
 import { PERM, hasPerm, isAdmin, type PermCode } from "./permissions";
-import { authSecret, type SessionPayload } from "./sessionCookie";
+import type { SessionPayload } from "./sessionCookie";
 import { getStore, type Row } from "./store";
 
 /**
@@ -43,29 +44,10 @@ export function hashApiKey(key: string): string {
   return createHash("sha256").update("sw-apikey:" + key).digest("hex");
 }
 
-const ENC_VERSION = "v1";
-const encKey = () => createHash("sha256").update("sw-apikey-enc:" + authSecret()).digest();
-
-/** 金鑰全文加密成 `v1.<iv>.<tag>.<密文>`（base64url） */
-export function encryptApiKey(key: string): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", encKey(), iv);
-  const data = Buffer.concat([c.update(key, "utf8"), c.final()]);
-  return [ENC_VERSION, iv.toString("base64url"), c.getAuthTag().toString("base64url"), data.toString("base64url")].join(".");
-}
-
-/** 解密；格式不對、伺服器密鑰換過或被竄改都回 null */
-export function decryptApiKey(enc: string): string | null {
-  const [v, iv, tag, data] = enc.split(".");
-  if (v !== ENC_VERSION || !iv || !tag || !data) return null;
-  try {
-    const d = createDecipheriv("aes-256-gcm", encKey(), Buffer.from(iv, "base64url"));
-    d.setAuthTag(Buffer.from(tag, "base64url"));
-    return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
-  } catch {
-    return null;
-  }
-}
+/** 金鑰全文加密（secretBox.ts；用途字串沿用 2026-12-25 上線時的 "sw-apikey-enc:"，已存的 KeyEnc 照樣解得開） */
+const API_KEY_PURPOSE = "sw-apikey-enc:";
+export const encryptApiKey = (key: string): string => sealSecret(API_KEY_PURPOSE, key);
+export const decryptApiKey = (enc: string): string | null => openSecret(API_KEY_PURPOSE, enc);
 
 export function newApiKey(): string {
   return API_KEY_PREFIX + randomBytes(30).toString("base64url");

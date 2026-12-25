@@ -1,3 +1,4 @@
+import { ensureAdminProviderKeys } from "./adminProviderKeys";
 import { redis } from "@/lib/data/kv";
 import { providerKeys } from "./providerKeys";
 import { readProviderStats, type ProviderStatRow } from "./modelStats";
@@ -291,6 +292,7 @@ export async function effectiveOrderEntries(): Promise<{ mode: "auto" | "custom"
 
 /** provider.ts 用：這次要依序嘗試的清單（已展開金鑰、已跳過今日額度用完的）。 */
 export async function resolveAttempts(keyCount: (p: ProviderId) => number = (p) => providerKeys(p).length): Promise<AiAttempt[]> {
+  await ensureAdminProviderKeys();
   const { entries } = await effectiveOrderEntries();
   const list = expandAttempts(entries, keyCount);
   return skipExhausted(list, await readExhausted(list));

@@ -14,6 +14,7 @@ import {
 } from "./aiOrder";
 import { readProviderStats } from "./modelStats";
 import { providerKeys } from "./providerKeys";
+import { ensureAdminProviderKeys } from "./adminProviderKeys";
 import type { ProviderId } from "./providerHealth";
 
 /**
@@ -46,6 +47,7 @@ export interface AiOrderOverview {
 }
 
 export async function aiOrderOverview(): Promise<AiOrderOverview> {
+  await ensureAdminProviderKeys(Number.MAX_SAFE_INTEGER); // 管理頁一定讀最新的
   const cfg = await getAiOrderConfig(0);
   const { mode, entries } = await effectiveOrderEntries();
   const keyCount = (p: ProviderId) => providerKeys(p).length;
@@ -96,6 +98,7 @@ export interface AiTestResult {
 
 /** 🧪 測試一項：該項每把金鑰（或指定的那一把）各送一次「請只回覆 OK」。每次用掉 1 次免費額度。 */
 export async function testOrderEntry(entry: AiOrderEntry): Promise<AiTestResult[]> {
+  await ensureAdminProviderKeys(Number.MAX_SAFE_INTEGER);
   const adapter = ADAPTERS[entry.provider];
   const keys = providerKeys(entry.provider);
   if (keys.length === 0) return [{ key: 0, ok: false, ms: 0, error: `${PROVIDER_LABELS[entry.provider]} 沒有設定金鑰` }];
