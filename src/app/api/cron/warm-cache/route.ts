@@ -167,6 +167,7 @@ export async function GET(req: NextRequest) {
       { label: "stock events", market: "TW", slow: true, run: () => getStockEvents(WARM_PROBE_SYMBOL) },
       // 市場熱度頁：類股 RRG（週收盤，冷快取要呼叫 3 次才抓齊，靠 30 分鐘一次的 slow 層慢慢補）、法人排行（盤後資料）。
       { label: "sector rrg", market: "TW", slow: true, run: () => getSectorRrg() },
+      { label: "sector rrg tpex", market: "TW", slow: true, run: () => getSectorRrg("TPEX") },
       { label: "institutional rank", market: "TW", slow: true, run: () => getInstitutionalRank("total", "buy", 1, "all") },
       // AI 學習循環的每日工作（評等紀錄算獎勵、更新權重／相似案例／成績看板）：盤中與當天已做完時立刻略過，
       // 實際只有收盤後第一次預熱會跑（一天一次，見 learning/learningStore.ts）。

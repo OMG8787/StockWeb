@@ -311,9 +311,10 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     returns: "exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率%）、note（覆蓋率不到 50% 時才有：報價表暫時抓不到、數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt",
   },
   {
-    group: G[4], method: "GET", path: "/api/market/sector-rrg", title: "類股輪動 RRG：上市各類股相對加權指數的強弱四象限",
-    returns: "asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt",
-    note: "只有上市 32 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。",
+    group: G[4], method: "GET", path: "/api/market/sector-rrg", title: "類股輪動 RRG：上市／上櫃各類股相對大盤指數的強弱四象限",
+    query: "exchange=TWSE（上市對加權指數，預設）|TPEX（上櫃對櫃買指數）", example: "/api/market/sector-rrg?exchange=TPEX",
+    returns: "asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt、exchange（TWSE|TPEX）、benchmark（基準指數名稱）、reason（資料不完整時的原因，齊全時沒有）",
+    note: "上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。",
   },
   {
     group: G[4], method: "GET", path: "/api/market/institutional-rank", title: "三大法人買賣超排行（單日／近 5 日，附連買連賣天數）",
@@ -435,6 +436,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "9e8e1fd2b5b3",
+    items: [
+      "GET /api/market/sector-rrg 加上櫃類股：exchange=TPEX（基準＝櫃買指數，資料來自櫃買中心），不帶參數仍是上市。回傳新增 exchange、benchmark、reason（資料不完整時的原因），原有欄位不變。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "ddb16513c37f",

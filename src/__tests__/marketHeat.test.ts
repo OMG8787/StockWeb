@@ -5,7 +5,7 @@ import { squarify } from "@/lib/market/treemap";
 import { computeRrgSeries, lastTradingDayPerWeek, rrgQuadrant, RRG_MIN_WEEKS, RRG_TAIL } from "@/lib/market/rrg";
 import { instiStreak, rankInstitutional, type InstiDayTable } from "@/lib/market/instiRank";
 import { buildSectorHeatmap } from "@/lib/market/heatmap";
-import { buildSectorRrg, parseSectorIndexDay, type SectorIndexDay } from "@/lib/data/sectorIndices";
+import { buildSectorRrg, parseOtcSectorIndexDay, parseSectorIndexDay, type SectorIndexDay } from "@/lib/data/sectorIndices";
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, "fixtures", "market", name), "utf8"));
 
@@ -246,5 +246,36 @@ describe("類股熱力圖加權", () => {
     expect(s.stocks).toHaveLength(40);
     expect(s.others?.count).toBe(5);
     expect(s.count).toBe(45);
+  });
+});
+
+describe("上櫃類股指數", () => {
+  const payload = {
+    date: "20261223",
+    tables: [
+      {
+        fields: ["類股名稱", "收市", "漲跌", "開市", "最高", "最低"],
+        data: [
+          ["半導體業", "183.47", "-12.94"],
+          ["電子工業", "549.30", "-34.26"],
+          ["電子零組件業", "1,173.11", "-11.74"],
+          ["櫃買指數", "289.94", "-14.07"],
+        ],
+      },
+    ],
+  };
+
+  it("parseOtcSectorIndexDay：基準＝櫃買指數、去掉綜合類、處理千分位", () => {
+    expect(parseOtcSectorIndexDay(payload, "2026-12-23")).toEqual({ date: "2026-12-23", bench: 289.94, sectors: { 半導體業: 183.47, 電子零組件業: 1173.11 } });
+  });
+
+  it("休市日（空表）回 null", () => {
+    expect(parseOtcSectorIndexDay({ tables: [{ fields: payload.tables[0].fields, data: [] }] }, "2026-12-20")).toBeNull();
+  });
+
+  it("buildSectorRrg 上櫃：標示基準與原因", () => {
+    const rrg = buildSectorRrg([], 26, true, "TPEX", "櫃買中心取不到");
+    expect(rrg).toMatchObject({ exchange: "TPEX", benchmark: "櫃買指數", reason: "櫃買中心取不到", items: [] });
+    expect(rrg.method).toContain("櫃買中心類股指數週收盤對櫃買指數");
   });
 });
