@@ -104,7 +104,7 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
           <div>
             <div className="flex items-center gap-2">
               <WatchlistButton symbol={quote.symbol} market={quote.market} name={quote.name} size="md" />
-              <h1 className="text-2xl font-bold">{quote.name}</h1>
+              <h1 className="text-2xl font-bold" data-no-gloss>{quote.name}</h1>
               <span className="rounded bg-(--page-plane) px-2 py-0.5 text-xs text-(--text-muted)">
                 {quote.symbol} · {quote.market === "TW" ? "台股" : "美股"}
               </span>

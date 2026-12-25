@@ -28,7 +28,7 @@ export default function AllocationBar({ holdings, cash, nav }: { holdings: SimHo
   ];
   return (
     <div className="mt-4">
-      <h3 className="text-[13px] font-medium text-(--text-muted)" title="整條長條＝淨值 100%；每一段是一檔持股占淨值的比例，灰色是現金。">
+      <h3 className="text-[13px] font-medium text-(--text-muted)">
         持股比例（已投入 {investedPct.toFixed(1)}%・現金 {cashPct.toFixed(1)}%，淨值 {ntd(nav)} 元）
       </h3>
       <div className="mt-1 flex h-4 w-full overflow-hidden rounded bg-(--page-plane)" role="img" aria-label={`持股比例：已投入 ${investedPct.toFixed(1)}%，現金 ${cashPct.toFixed(1)}%`}>

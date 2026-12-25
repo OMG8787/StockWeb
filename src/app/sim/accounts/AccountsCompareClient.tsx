@@ -133,7 +133,7 @@ function Judgement() {
 function AccountDetail({ a }: { a: AccountSummary }) {
   return (
     <section className={`${cardCls} space-y-3`}>
-      <h2 className="font-semibold">
+      <h2 className="font-semibold" data-no-gloss>
         {a.account}
         <span className="ml-2 text-xs font-normal text-(--text-muted)">{a.self ? "自己" : a.canOperate ? "已開放你代操作" : "只能查看"}</span>
       </h2>

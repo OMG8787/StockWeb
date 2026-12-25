@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { findTerms, hasTerm, type GlossaryEntry } from "@/lib/glossary";
+import { findTerms, hasTerm } from "@/lib/glossary";
+import { findSectionHelp } from "@/lib/sectionHelp";
 
 /**
  * 全站名詞說明：滑鼠移到專有名詞上停一下就顯示說明（手機點一下）。
  * 掛在 layout 一次，整站（含 AI 回答、動態載入的內容）都適用，不用每個頁面各自包元件；
  * 名詞清單與說明只有 lib/glossary.ts 一份。
+ *
+ * 區塊標題（h1～h3、role=heading、分頁按鈕）另外比對 lib/sectionHelp.ts：滑到標題文字上顯示整個區塊的介紹，
+ * 這時不再另外顯示標題裡的名詞（避免兩個框）。分頁按鈕手機點一下是切換分頁，不攔截。
  *
  * 作法：
  * - 偵測：用瀏覽器的 caretPositionFromPoint 找出游標底下的文字節點與位置，再比對這段文字裡的名詞，
@@ -24,8 +28,16 @@ const HIGHLIGHT_NAME = "gloss-term";
 // ::highlight() 偽元素建置工具的 CSS 解析器還不認得（會報警告），所以執行時才注入樣式
 const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}){text-decoration:underline dotted;text-decoration-color:var(--text-muted,#888);text-underline-offset:3px}`;
 
+const HEADING = "h1,h2,h3,[role='heading'],[role='tab']";
+
+/** 說明框內容（名詞條目或區塊標題說明） */
+interface Tip {
+  term: string;
+  text: string;
+}
+
 interface Hit {
-  entry: GlossaryEntry;
+  entry: Tip;
   rect: DOMRect;
 }
 
@@ -63,6 +75,41 @@ function termAt(x: number, y: number): Hit | null {
   return null;
 }
 
+/** 標題裡要比對與畫底線的文字 */
+function sectionHelpOf(el: Element): Tip | null {
+  if (el.closest(EXCLUDE)) return null;
+  const help = findSectionHelp(el.textContent ?? "");
+  return help && { term: help.match, text: help.text };
+}
+
+/** 游標底下是標題就回區塊說明；沒有說明的標題照一般名詞處理 */
+function hitAt(x: number, y: number): Hit | null {
+  const heading = document.elementFromPoint(x, y)?.closest(HEADING);
+  const entry = heading && sectionHelpOf(heading);
+  if (!heading || !entry) return termAt(x, y);
+  // 只有停在文字上才算（標題整列的空白處不跳框）
+  const r = document.createRange();
+  r.selectNodeContents(heading);
+  const rect = [...r.getClientRects()].find((c) => x >= c.left - 1 && x <= c.right + 1 && y >= c.top - 1 && y <= c.bottom + 1);
+  return rect ? { entry, rect } : null;
+}
+
+/** 有說明的標題畫同樣的虛線：只畫標題本身的文字（副標小字不畫），不改動版面 */
+function headingRanges(): Range[] {
+  const out: Range[] = [];
+  for (const el of document.body.querySelectorAll(HEADING)) {
+    if (!sectionHelpOf(el)) continue;
+    const own = [...el.childNodes].filter((n): n is Text => n.nodeType === Node.TEXT_NODE && !!n.textContent?.trim());
+    const r = document.createRange();
+    if (own.length) {
+      r.setStart(own[0], 0);
+      r.setEnd(own[own.length - 1], own[own.length - 1].data.length);
+    } else r.selectNodeContents(el);
+    out.push(r);
+  }
+  return out;
+}
+
 type HighlightApi = { highlights?: Map<string, unknown> };
 type HighlightCtor = new (...ranges: Range[]) => unknown;
 
@@ -71,12 +118,14 @@ function scanHighlights() {
   const api = (typeof CSS !== "undefined" ? (CSS as unknown as HighlightApi) : null)?.highlights;
   const Ctor = (globalThis as unknown as { Highlight?: HighlightCtor }).Highlight;
   if (!api || !Ctor) return;
-  const ranges: Range[] = [];
+  const ranges: Range[] = headingRanges();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n && ranges.length < MAX_RANGES; n = walker.nextNode()) {
     const t = n as Text;
     if (t.data.length < 2 || !hasTerm(t.data)) continue;
     if (t.parentElement?.closest(EXCLUDE)) continue;
+    const heading = t.parentElement?.closest(HEADING);
+    if (heading && sectionHelpOf(heading)) continue;
     for (const h of findTerms(t.data)) {
       const r = document.createRange();
       r.setStart(t, h.start);
@@ -88,7 +137,7 @@ function scanHighlights() {
 }
 
 export default function GlossaryHover() {
-  const [tip, setTip] = useState<{ entry: GlossaryEntry; rect: DOMRect } | null>(null);
+  const [tip, setTip] = useState<Hit | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -114,9 +163,9 @@ export default function GlossaryHover() {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        const hit = termAt(lastX, lastY);
+        const hit = hitAt(lastX, lastY);
         if (!hit) return hide();
-        if (pending?.entry === hit.entry && Math.abs(pending.rect.left - hit.rect.left) < 2 && Math.abs(pending.rect.top - hit.rect.top) < 2) return;
+        if (pending?.entry.text === hit.entry.text && Math.abs(pending.rect.left - hit.rect.left) < 2 && Math.abs(pending.rect.top - hit.rect.top) < 2) return;
         if (dwell) clearTimeout(dwell);
         pending = hit;
         setTip(null);
@@ -129,7 +178,7 @@ export default function GlossaryHover() {
       if (e.pointerType === "mouse") return;
       const target = e.target as Element | null;
       if (target?.closest("a,button,[role='button'],label,summary")) return hide();
-      const hit = termAt(e.clientX, e.clientY);
+      const hit = hitAt(e.clientX, e.clientY);
       if (hit) {
         pending = hit;
         setTip(hit);
