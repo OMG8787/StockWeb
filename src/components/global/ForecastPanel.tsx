@@ -13,6 +13,7 @@ const pct = (x: number | null) => (x == null ? "—" : `${Math.round(x * 100)}%`
 const DIR = { up: "上漲", down: "下跌" } as const;
 const SOURCE = { system: "系統", muse: "小奧（Muse）" } as const;
 const KIND = { all: "全部", linkage: "跨指數連動", "rrg-rotation": "類股輪動" } as const;
+const TRIG: Record<string, string> = { bigMove: "大漲跌後", maBreak: "突破均線後" };
 const QUAD: Record<string, string> = { leading: "進入領先", weakening: "進入轉弱", lagging: "進入落後", improving: "進入改善" };
 
 function ImpactList({ items }: { items: Array<LinkageImpact & { type?: string }> }) {
@@ -22,6 +23,7 @@ function ImpactList({ items }: { items: Array<LinkageImpact & { type?: string }>
       {items.slice(0, 12).map((x, i) => (
         <li key={`${x.target}-${x.horizon}-${x.type}-${i}`}>
           <span className={`mr-1 rounded px-1 text-[11px] ${x.verified ? "bg-(--accent) text-white" : "border border-(--gridline) text-(--text-muted)"}`}>{x.verified ? "已驗證" : "未驗證"}</span>
+          {x.type && <span className="mr-1 text-[11px] text-(--text-muted)">{TRIG[x.type]}</span>}
           <span className={x.expect === "up" ? "text-(--price-up)" : "text-(--price-down)"}>{x.targetName} {DIR[x.expect]}</span>
           <span className="text-(--text-secondary)">
             {" "}

@@ -237,7 +237,8 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 4. 市場快照寫入 POST {{網址}}/api/agent/research：kind:"snapshot"、date（台北日期；24:00 用當天日期）、slot（這次的時點）、title（例如「15:00 台股收盤快照」）、summary（300～800 字：各市場發生什麼、主要原因、接下來要看什麼）、regions、importance、assets、data。data 放數字：{"indices":{"TAIEX":{"price":…,"changePct":…},"SPX":…,"NDX":…,"SOX":…,"N225":…,"HSI":…},"commodities":{"WTI":…,"Brent":…,"Gold":…,"Copper":…},"fx":{"USDTWD":…,"USDJPY":…,"USDCNY":…,"DXY":…},"rates":{"US10Y":…,"US2Y":…},"other":{"VIX":…}}。數字要寫資料時間；查不到的欄位不要填，不要猜。
 5. 台股數字以網站為準：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW。你查到的數字跟網站不一樣（差超過 0.3%）時，用 POST /api/agent/issues 回報 category「資料錯誤」，附兩邊的數字、時間與來源網址。
 6. 15:00 與 05:00 兩次另外看 GET /api/action-brief（今日建議）與 /api/rec-ledger（推薦紀錄），對照當天實際走勢；推薦後大跌、不推薦卻大漲的，回報 category「推薦／策略表現」。
-7. 每次結束回報：寫入幾則新聞、快照是否成功、發現哪些異常或回報了哪些問題。這次想做卻沒有 API 可用的，用 POST /api/agent/issues（category「建議優化」）回報。
+7. 跨指數連動預測（系統與你各自預測、事後計分比準確度）：每班 GET {{網址}}/api/global/linkage-forecast 看已收盤資料的異動與牽動清單（每條附 2019 年起命中率與不看訊號的基準），GET {{網址}}/api/agent/predictions 看系統今天的預測與雙方計分。再加上你查到的消息面，寫自己的預測 POST {{網址}}/api/agent/predictions：target（資產 key）、expect（up／down）、horizon（幾個交易日）、expectedMove、leader（誰先動）、basis（依據與消息面查證）；類股輪動用 kind:"rrg-rotation"（target＝類股名稱、expect＝leading／weakening…）。預測寫入後不能修改，同一天同一題只寫一次，可以跟系統不同。每週五看 summary 寫一筆 finding 檢討雙方方向正確率、命中率與樣本數（已計分少於 30 筆只當參考），說明錯在哪裡、下次怎麼修正。
+8. 每次結束回報：寫入幾則新聞、快照是否成功、寫了幾則預測、發現哪些異常或回報了哪些問題。這次想做卻沒有 API 可用的，用 POST /api/agent/issues（category「建議優化」）回報。
 ```
 
 ### 學習成果實戰倉：把研究與回測學到的規則用在自己的模擬倉，每天跟 0050 比成績
@@ -390,7 +391,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（98 個） {#endpoints}
+## 8. API 一覽（102 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -512,6 +513,23 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 權限：重大新聞與研究
 - 網址參數：kind=snapshot|event|finding（必填）、from、to（YYYY-MM-DD；預設歷史事件全部、其餘最近 31 天）、region、slot、q（關鍵字）、limit（預設 100，最多 1000）
 - 回傳：items（新到舊）
+
+#### `POST /api/agent/predictions` — 寫入自己的預測（每班快照同步寫；一次最多 40 筆，寫入後不能修改）
+
+- 權限：登入即可
+- body：{ predictions: [{ kind?: linkage（預設）|rrg-rotation, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name）, expect（linkage：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }
+- 範例：
+
+  ```json
+  {"predictions":[{"target":"taiex","expect":"down","horizon":1,"expectedMove":-0.8,"leader":"vix","basis":"VIX 單日大漲 25%，系統回測 2019 年起 VIX 大漲後台股隔天下跌 83%；另查到…","confidence":0.6}]}
+  ```
+- 回傳：ok、date（帳本日期＝台北今天）、saved[id]、rejected[{id、reason}]（今天已寫過同一個 id）
+
+#### `GET /api/agent/predictions` — 查雙方預測與計分、準確度比較（同 /api/global/predictions）
+
+- 權限：登入即可
+- 網址參數：同 /api/global/predictions
+- 回傳：同 /api/global/predictions
 
 ### 模擬倉與策略（網頁「模擬倉」選單的所有操作）
 
@@ -849,6 +867,20 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 回傳：meta{pairs（檢定組合數）、verified、reference}、drivers[{id、name、unit、change（近 20 個交易日或最新一期的變化）、asOf、state（up 大漲|down 大跌|null 平常）、low、high（門檻）、basis、source{kind（fred|yahoo）、code（序列代號）}、latest{date、value}（最新一筆原始數值）、recent[[日期,數值]]（最近的原始觀測值，日資料 21 筆、週 5 筆、月 13 筆）}]、outlooks[{sector、name、tone（偏強|偏弱|訊號分歧，相對大盤）、signals[{driver、dir、level（verified|reference）、expected（2019 年後平均相對大盤異常超額％，未來 20 個交易日）、train、test、text}]}]、rules[全部規則＋active]、note、generatedAt
 - 💡 程式計算、不用 AI；reference＝兩段期間方向一致但統計不夠強，只能當參考。方法見 docs/backtest/2026-12-macro-sector.md。
 
+#### `GET /api/global/linkage-forecast` — 跨指數連動預測：關係庫、今日異動牽動清單（附回測命中率）、模擬某資產異動
+
+- 權限：全球市場
+- 網址參數：asset（資產 key：taiex、spx、ixic、sox、n225、ks11、hsi、sse、dax、btc、gold、brent、copper、us10y、dxy、usdtwd、usdjpy、vix）、dir（up|down）、type（bigMove 單日大漲跌|maBreak 突破／跌破 20 日均線；不帶＝兩種都列）——帶 asset 才有 simulate
+- 回傳：meta{generated、train、testStart、combos、sameSourcePairs、candidates、verified}、assets[{key、name}]、anomalies[{key、name、date、trigger{type、dir、move、z}、triggerName、text、impacts[]}]（以已收盤資料判斷）、simulate{asset、name、dir、type、impacts[]}、pairs[{leader、target、sync（同日相關）、lead[領先 1～3 日相關]、bestLead、sameSource、verifiedRules}]、note、generatedAt；impacts[] 項目＝{target、targetName、expect（up|down）、horizon（交易日）、verified、hitRate／baseRate／sampleSize（2019 年起樣本外命中率、不看訊號的基準、事件數）、trainHitRate、expectedMove、avgMove、maxError、type、text}
+- 💡 程式計算、不用 AI；2010～2018 找規則、2019 起樣本外驗證（多重比較控制、同源配對排除），verified＝false 的規則不會產生預測。方法見 docs/backtest/2026-12-cross-asset-linkage.md。
+
+#### `GET /api/global/predictions` — 預測帳本：系統與 Muse 雙方的預測、事後計分、準確度比較
+
+- 權限：全球市場
+- 網址參數：from、to（YYYY-MM-DD，預設最近 14 天）、source（system|muse）、kind（linkage|rrg-rotation）、summaryDays（比較摘要看最近幾天，預設 90）
+- 回傳：predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}}、note、generatedAt
+- 💡 預測寫入後不能修改；系統預測每天台北 06:30～07:55 產生，同時計分到期的預測（雙方同一套計分）。
+
 #### `GET /api/market/fund-flow` — 資金流向結論：方向、理由、風險、部位做法
 
 - 權限：市場熱度
@@ -884,8 +916,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/market/sector-rrg?exchange=TPEX
   ```
-- 回傳：asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt、exchange（TWSE|TPEX）、benchmark（基準指數名稱）、reason（資料不完整時的原因，齊全時沒有）
-- 💡 上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。
+- 回傳：asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt、exchange（TWSE|TPEX）、benchmark（基準指數名稱）、reason（資料不完整時的原因，齊全時沒有）、summary{headline（一句話判讀）、conclusions[{key（strongest|rising|fading|weakest）、title、reason、items[]}]、strong[]、weak[]、funds{available、days、instiDate、tradeDate、inflow[]、outflow[]、note}、plan{priority[]、watch[]、avoid[]（各項附 reason）、rules[]}、outlook{toLeading[]、toWeakening[]（依最近一週尾跡推估下週可能進入）}、risks[]}；summary 內類股項目為 {name、quadrant、ratio、momentum、ratioChange、momentumChange、heading（右上|右下|左上|左下）、weekChangePercent、flow（inflow|outflow|flat|unknown）、netAmount（近 5 日三大法人買賣超估算金額，元）、turnoverShare（成交值占比%）}
+- 💡 引用結論直接用 summary（程式依固定規則算，不要自己重算）。上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。
 
 #### `GET /api/market/institutional-rank` — 三大法人買賣超排行（單日／近 5 日，附連買連賣天數）
 
@@ -1099,7 +1131,16 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`9e8e1fd2b5b3`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`a8d29e5d8843`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-26
+
+- 新增 GET /api/global/linkage-forecast：跨指數連動預測。18 檔資產兩兩的關係庫（同日與領先 1～3 日相關、同源標示）、以已收盤資料判斷的今日異動（單日大漲跌、突破／跌破 20 日均線）與牽動清單，每條附 2019 年起樣本外命中率、不看訊號的基準與事件數；帶 asset、dir、type 可模擬某資產異動會牽動誰。未驗證的規則標 verified=false、不產生預測。
+- 新增預測帳本：GET /api/global/predictions、GET /api/agent/predictions 查系統與 Muse 雙方的預測、事後計分與準確度比較（方向正確率、命中率、樣本少標示、同題對照）；POST /api/agent/predictions 寫自己的預測（kind=linkage 或 rrg-rotation），寫入後不能修改，同一天同一 id 再寫回 rejected。系統每天台北 06:30～07:55 產生連動與類股輪動預測並計分到期的預測，雙方同一套計分。
+
+### 2026-12-26
+
+- GET /api/market/sector-rrg 新增 summary：白話結論（最強／轉強／轉弱／最弱各前 3）、強弱排行、資金流向（近 5 日法人估算金額＋成交比重）、布局分類（優先／觀察／避開，附理由與風險）、下週可能進入領先／轉弱的類股。原有欄位不變。
 
 ### 2026-12-25
 
