@@ -1,5 +1,5 @@
 import { PERM, canSeePath, hasPerm, type PermCode } from "@/lib/auth/permissions";
-import type { ManualSection } from "./manual";
+import { MANUAL, type ManualSection } from "./manual";
 
 /**
  * 操作手冊章節依帳號權限顯示（2026-12-25 使用者：「有權限的人才能看到自己可以使用的功能」）。
@@ -19,4 +19,23 @@ export function canSeeManualSection(section: Pick<ManualSection, "id" | "links">
   if (need) return hasPerm(perms, need);
   if (!section.links?.length) return true;
   return section.links.some((l) => canSeePath(perms, l.href.split(/[?#]/)[0]));
+}
+
+const LINE_TAG = /^\[\[([^\]]+)\]\]/;
+
+/** 內文逐行過濾：`[[/路徑]]` 開頭的行只留帳號能開的，並拿掉標記；perms 不給＝全部留（只拿掉標記） */
+export function visibleBody(body: string, perms: readonly number[] | null | undefined): string {
+  return body
+    .split("\n")
+    .flatMap((line) => {
+      const m = LINE_TAG.exec(line);
+      if (!m) return [line];
+      return !perms || canSeePath(perms, m[1].split(/[?#]/)[0]) ? [line.slice(m[0].length)] : [];
+    })
+    .join("\n");
+}
+
+/** 帳號看得到的手冊：章節過濾＋內文逐行過濾（手冊頁、教學助手、文件產生器都用這個，不直接讀 MANUAL） */
+export function visibleManual(perms: readonly number[] | null | undefined): ManualSection[] {
+  return MANUAL.filter((s) => canSeeManualSection(s, perms)).map((s) => ({ ...s, body: visibleBody(s.body, perms) }));
 }

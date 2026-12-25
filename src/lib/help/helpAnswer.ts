@@ -3,8 +3,8 @@ import { modelInfo, type ModelInfo } from "@/lib/ai/modelName";
 import { RULE_ZH_TW_ONLY } from "@/lib/ai/compactRules";
 import type { ChatTurn } from "@/lib/ai/types";
 import { searchManual } from "./search";
-import { MANUAL, type ManualSection } from "./manual";
-import { canSeeManualSection } from "./manualAccess";
+import type { ManualSection } from "./manual";
+import { visibleManual } from "./manualAccess";
 
 /**
  * 教學助手回答（2026-10-16 使用者：「教學助手，讓使用者可以提問系統問題」）。
@@ -81,7 +81,7 @@ export const NO_MATCH_ANSWER = [
 /** perms＝提問帳號的權限：只從看得到的章節回答（不介紹帳號沒有權限的功能）；不給＝不限制 */
 export async function answerHelpQuestion(question: string, history: ChatTurn[] = [], perms?: readonly number[]): Promise<HelpAnswer> {
   const q = question.trim().slice(0, MAX_QUESTION);
-  const sections = searchManual(q, HELP_TOP_SECTIONS, MANUAL.filter((s) => canSeeManualSection(s, perms)));
+  const sections = searchManual(q, HELP_TOP_SECTIONS, visibleManual(perms));
   if (sections.length === 0) return { answer: NO_MATCH_ANSWER, usedAi: false, sections: [] };
   const refs = sections.map((s) => ({ id: s.id, title: s.title }));
   try {

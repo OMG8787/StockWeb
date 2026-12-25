@@ -9,7 +9,10 @@ import { API_GUIDE } from "../src/lib/agentApi/apiGuide";
 import { API_CHANGELOG, API_ENDPOINTS, API_GROUPS, AGENT_RULES, catalogVersion } from "../src/lib/agentApi/catalog";
 import { AGENT_PROMPTS, PROMPT_KEY_PLACEHOLDER, PROMPT_URL_PLACEHOLDER } from "../src/lib/agentApi/prompts";
 import { PERMISSION_LIST, routeAccess } from "../src/lib/auth/permissions";
-import { MANUAL, MANUAL_GROUPS } from "../src/lib/help/manual";
+import { MANUAL_GROUPS } from "../src/lib/help/manual";
+import { visibleManual } from "../src/lib/help/manualAccess";
+
+const MANUAL = visibleManual(undefined); // 全部章節、拿掉逐行權限標記
 
 const SITE = "https://stock-web-rho.vercel.app";
 const root = path.resolve(__dirname, "..");

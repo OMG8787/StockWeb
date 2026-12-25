@@ -23,3 +23,21 @@ describe("操作手冊章節依權限（2026-12-25）", () => {
     expect(v).toContain("api");
   });
 });
+
+describe("手冊內文逐行依權限過濾", async () => {
+  const { visibleBody, visibleManual } = await import("@/lib/help/manualAccess");
+  const { PERM } = await import("@/lib/auth/permissions");
+  it("沒權限的行拿掉、有權限的行去掉標記", () => {
+    const body = "開頭\n[[/news]]- 新聞\n[[/highlights]]- 焦點";
+    expect(visibleBody(body, [PERM.HIGHLIGHTS])).toBe("開頭\n- 焦點");
+    expect(visibleBody(body, undefined)).toBe("開頭\n- 新聞\n- 焦點");
+  });
+  it("只有基本行情的帳號：網站導覽不提今日建議、模擬倉，且全手冊沒有殘留標記", () => {
+    const m = visibleManual([PERM.MARKET]);
+    const overview = m.find((s) => s.id === "overview")!;
+    expect(overview.body).not.toContain("今日建議");
+    expect(overview.body).not.toContain("模擬倉");
+    expect(m.every((s) => !s.body.includes("[["))).toBe(true);
+    expect(visibleManual(undefined).every((s) => !s.body.includes("[["))).toBe(true);
+  });
+});

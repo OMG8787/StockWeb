@@ -390,7 +390,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（95 個） {#endpoints}
+## 8. API 一覽（98 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -492,7 +492,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/agent/news` — 查新聞與比對結果
 
-- 權限：登入即可
+- 權限：重大新聞與研究
 - 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）
 - 回傳：items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）
 
@@ -509,7 +509,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/agent/research` — 查研究資料
 
-- 權限：登入即可
+- 權限：重大新聞與研究
 - 網址參數：kind=snapshot|event|finding（必填）、from、to（YYYY-MM-DD；預設歷史事件全部、其餘最近 31 天）、region、slot、q（關鍵字）、limit（預設 100，最多 1000）
 - 回傳：items（新到舊）
 
@@ -517,12 +517,12 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/strategy/sims` — 我的模擬倉列表
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - 回傳：items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易
 
 #### `POST /api/strategy/sims` — 建立／修改模擬倉（給 id＝修改）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - body：{ id?, name, strategyId, sources, sourceMode: union|intersect, initialCash（1 萬～10 億，建立時才用）, autoTrade: true|false, schedule: close|intraday }
 - 範例：
 
@@ -533,29 +533,29 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `DELETE /api/strategy/sims` — 刪除模擬倉
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - 網址參數：id=SM…
 
 #### `GET /api/strategy/accounts` — 合併比較：自己與已連結帳號的模擬倉績效、策略、回報
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - 回傳：accounts[{account、name、self、canOperate（對方是否開放你代操作）、sims[{id、name、strategyName、equity、returnPct、from、to、bench0050Pct、excessVs0050Pct、maxDrawdownPct、sells、winRate、positions、lastRunNote}]、strategies[{id、name、summary、status、history}]、issues{open、latest}}]
 - 💡 連結要本人在網頁帳號設定「連結帳號」申請、由對方同意（或管理員綁定），不能用 API 金鑰建立、同意或開放代操作。連結後，/api/strategy/sims（含明細）、/api/strategy/strategies、/api/strategy/indicators 的 GET 可加 ?account=對方帳號 讀對方的資料；對方開放代操作時，模擬倉的 POST（設定、run、trade）也可加 account，但不能新建或刪除模擬倉、不能改策略。不帶 account 一律是自己的。
 
 #### `GET /api/strategy/accounts/judgement` — 合併判斷：各帳號持股的差異、原因與本站評等結論
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - 回傳：marketPause、items[{symbol、market、name、rating{label（還沒持有）、holding（已持有）、reason}、views[{account、held、reasons[]}]、conclusion}]（持有金額最大的 12 檔）、omitted（沒列出的檔數）
 - 💡 要比對每檔股票在各策略的目前訊號，可能要半分鐘；結果快取 5 分鐘。
 
 #### `GET /api/strategy/sims/{id}` — 模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - 回傳：sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 自第一天起報酬率%、bench0050ReturnPct、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct）
 
 #### `POST /api/strategy/sims/{id}/trade` — 手動下單（以最新報價成交，含手續費與證交稅）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - body：{ side: "buy"|"sell", symbol, shares }
 - 範例：
 
@@ -565,79 +565,80 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `POST /api/strategy/sims/{id}/run` — 立即依策略執行一次（同一交易日只執行一次）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉
 - 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因
 - 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。
 
 #### `GET /api/strategy/strategies` — 我的策略列表（附自動跑的 3 年歷年回測）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - 回傳：items[{id、name、summary、note、config、history{status（verified 已回測｜untested 未驗證，排隊或計算中｜unsupported 條件沒有逐日歷史、測不了｜inconclusive 沒有觸發買進）、beatsBoth（樣本內、樣本外都贏 0050）、text、result{ranAt、start、end、symbols、totalReturnPct、cagrPct、maxDrawdownPct、winRate、buys、sells、benchReturnPct、excessReturnPct、costPct、limitBlocked、segments[樣本內｜樣本外]、warning} 或 null}}]
 - 💡 建立或修改策略後系統自動回測：固定 20 檔大型股、3 年、最近 1 年當樣本外，扣手續費與證交稅、漲跌停鎖死不成交。改了條件會重跑，通常幾分鐘內完成，再讀一次這支就有結果。status 不是 verified 的策略一律視為未驗證，不可拿來推薦。
 
 #### `POST /api/strategy/strategies` — 建立／修改策略（給 id＝修改）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - body：{ id?, name, note?, config: { mode: rules|score, buy:{ids,match}, sell:{ids,match}, weights?, buyScore?, sellScore?, stopLossPct, takeProfitPct, maxHoldDays, positionPct, maxPositions, screens? } }；ids＝參考指標的 id
 - 💡 最快的做法：先用 POST /api/strategy/templates 從範本建立，再拿到的策略改參數。
 
 #### `DELETE /api/strategy/strategies` — 刪除策略（被模擬倉使用中的不能刪）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - 網址參數：id=ST…
 
 #### `POST /api/strategy/strategies/preview` — 用策略判斷一檔股票（測試一檔）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - body：{ strategyId, symbol }
 
 #### `GET /api/strategy/templates` — 策略範本清單（含歷史回測證據與風險）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 
 #### `POST /api/strategy/templates` — 從範本一鍵建立策略（連同需要的參考指標）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - body：{ templateId }
 
 #### `GET /api/strategy/indicators` — 我的參考指標
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 
 #### `POST /api/strategy/indicators` — 建立／修改參考指標（給 id＝修改）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - body：{ id?, typeId, params, name?, note? }；typeId 與 params 見 GET /api/strategy/catalog
+- 💡 選股常用的 typeId：major_holding_change（大戶持股較上週增減，params：dir=up|down、value=百分點）、pe_percentile（本益比在自己近 years 年裡的百分位，params：years=1～5、op=lt|gt、value=0～100）。這兩個都沒有接回測；取不到資料時 pass＝null（資料不足）。
 
 #### `DELETE /api/strategy/indicators` — 刪除參考指標
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - 網址參數：id=…
 
 #### `GET /api/strategy/catalog` — 參考指標種類與參數（建立指標前先看）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 
 #### `POST /api/strategy/backtest` — 策略回測 1～3 年（隔日開盤成交，對照 0050）
 
-- 權限：模擬倉與策略
+- 權限：策略回測
 - body：{ strategyId, symbols: string[], years: 1|2|3, initialCash, splitDay?: YYYY-MM-DD（樣本外起始日，含當天；給了就分樣本內／樣本外兩段統計） }
 - 回傳：reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported；excessReturnPct 對 0050 超額報酬、informationRatio 資訊比率、trackingErrorPct 追蹤誤差、stats.costPct 手續費＋證交稅佔初始資金%、limitBlocked{buys,sells,events[{day,symbol,side,limit}]} 漲跌停一價鎖死擋掉的單、segments[樣本內／樣本外：start,end,tradingDays,returnPct,benchReturnPct,excessReturnPct,maxDrawdownPct,trades,sells,winRate,fees]）；用到籌碼／基本面／本站評等／儀表分數的條件沒有歷史資料，一律當作不成立
 - 💡 成交規則：隔日開盤價成交；開盤一價鎖在漲停（買）或跌停（賣）時當天成交不了，隔天重新判斷。ETF 依 50 元以下／以上的升降單位判斷漲跌停價；新上市前五日（無漲跌幅限制）未特別處理。
 
 #### `POST /api/strategy/compare` — 策略疊圖：多個策略在同一批股票的買賣點比較
 
-- 權限：模擬倉與策略
+- 權限：策略庫
 - body：{ symbols: string[], strategyIds: string[]（可含 "ai"） }
 
 #### `GET /api/strategy/screen` — 股票來源／篩選的選項
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - 回傳：metrics、positions、counts、aiModes、sourcesHelp（sources 每種格式的完整說明）
 
 #### `POST /api/strategy/screen` — 預覽股票來源會選出哪些股票
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - body：{ sources, mode: union|intersect, strategyId? }
 - 範例：
 
@@ -649,49 +650,49 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/strategy/smart-list` — 我的智能清單（設定＋清單內容）
 
-- 權限：模擬倉與策略
+- 權限：智能清單
 
 #### `POST /api/strategy/smart-list` — 立即更新智能清單
 
-- 權限：模擬倉與策略
+- 權限：智能清單
 - body：{ action: "run" }
 
 #### `GET /api/strategy/alerts` — 即時提醒設定
 
-- 權限：模擬倉與策略
+- 權限：即時提醒＋智能清單
 
 #### `POST /api/strategy/alerts` — 儲存即時提醒設定（也含智能清單設定）
 
-- 權限：模擬倉與策略
+- 權限：即時提醒＋智能清單
 - body：GET 回傳的 config，改要改的欄位後整份送回
 
 #### `POST /api/strategy/alerts/check` — 依目前設定檢查一次所有提醒名單
 
-- 權限：模擬倉與策略
-- 回傳：marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at
+- 權限：即時提醒
+- 回傳：marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen（台股或美股現在是否在正式交易時段；台股認得證交所公告的休市日，假日是 false）、twMarket{status（open|pre-market|closed）、tradingDay（今天台股有沒有交易）、closedReason（休市原因，例如「台股休市（行憲紀念日）」，交易日沒有）、basedOn（休市時訊號用哪一天的收盤，交易日沒有）、nextTradingDay（下一個交易日 YYYY-MM-DD）}、emptyReason{code（no-symbols 名單為空|no-strategies 沒選策略|no-data 抓不到資料）、text}（只在 items 為空時出現；休市不會讓 items 變空，照最近一個交易日收盤計算）、at
 - 💡 綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。
 
 #### `GET /api/strategy/alerts/notices` — 通知紀錄：網站跳過的每一則通知（哪個帳號、來源、規則、時間、內容）
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - 網址參數：from、to（YYYY-MM-DD，台北日期）、source=策略訊號|名單異動|伺服器警示|鬧鐘|測試、limit（預設 100、最多 500）
 - 回傳：account、notices[{id、at、atUtc、account、source、rule、title、body、device}]（新到舊）
 - 💡 只看得到自己帳號的。2026-12-25 起的通知才有紀錄；開著網站時由網頁跳出並記錄，沒開網站就沒有（伺服器警示的觸發另見 …/server/hits）。
 
 #### `POST /api/strategy/alerts/notices` — 記錄通知（網頁自動呼叫，代理不用用）
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - body：{ notices: [{ title, body, source, rule }] }（最多 20 則）
 
 #### `GET /api/strategy/alerts/server` — 伺服器警示：我的規則、每條最近一次檢查結果、可用的規則種類
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - 回傳：rules[{id、symbol、name、kind、params、enabled、rearm、note、summary（規則的一句話）、checks[{symbol、status、detail（例如「現價 1,045，還沒跌破 1,000」）、value、checkedAt、firedAt、dataDate}]}]、lastEval、lastHitAt、kinds[{kind、label、timing（intraday|insti|margin）、when、params[{key、label、type、default、min、max、unit、options}]}]、limits
 - 💡 規則存在帳號裡，由伺服器檢查，不用開著網頁：盤中型 09:00～13:40 約每 5 分鐘一次；法人連買 16:00 起、融資暴增 21:30 起，等當天資料公布後檢查一次。目前沒有手機推播，觸發結果要讀 /api/strategy/alerts/server/hits。
 
 #### `POST /api/strategy/alerts/server` — 新增或修改一條伺服器警示規則
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - body：{ id?（帶了＝修改，沒帶的欄位沿用原本的）, symbol（台股代號；停損規則可填 * 代表所有填了成本的持股）, kind, params, enabled?, rearm?（盤中型：條件解除後再成立會再通知，同一天最多 3 次）, note? }
 - 範例：
 
@@ -703,37 +704,37 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `DELETE /api/strategy/alerts/server` — 刪除一條伺服器警示規則
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - 網址參數：id=SA…
 
 #### `POST /api/strategy/alerts/server/run` — 伺服器警示：立即檢查一次我所有啟用的規則
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - 回傳：result{at、rules、evaluated、fired、hits[]、failed[{symbol、reason}]、note}
 - 💡 用最新一筆資料判斷（休市時是上一個交易日；當天法人／融資還沒公布時用前一個交易日，hits 的 dataDate 是資料日）；同一條規則同一個資料日不會重複觸發。排程正在檢查時回 409，1 分鐘後再試。
 
 #### `GET /api/strategy/alerts/server/hits` — 伺服器警示的觸發紀錄（保留 35 天）
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - 網址參數：from、to（YYYY-MM-DD，台北日期）、symbol、limit（預設 100、最多 500）；或 since=<ISO 時間> 只拿之後的新觸發
 - 回傳：hits[{at、atUtc、day、ruleId、symbol、name、kind、value、threshold、dataDate、message、rule、source（cron|manual）}]；帶 since 時另有 hasRules、lastHitAt、nextPollSec（建議幾秒後再問）
 
 #### `GET /api/strategy/alerts/server/runs` — 伺服器警示的檢查紀錄（查為什麼沒觸發、哪檔資料抓不到）
 
-- 權限：模擬倉與策略
+- 權限：即時提醒
 - 網址參數：from、to（YYYY-MM-DD）、limit（預設 50、最多 300）
 - 回傳：runs[{at、day、source、timing、rules、evaluated、fired、failed[{symbol、reason}]、note}]
 
 #### `GET /api/strategy/orderbook` — 即時五檔（台股，最多 20 檔）
 
-- 權限：模擬倉與策略
+- 權限：模擬倉＋策略庫＋策略回測＋智能清單＋即時提醒
 - 網址參數：symbols=2330,2317
 
 ### 行情與個股
 
 #### `GET /api/quote/{symbol}` — 單檔即時報價
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：market=TW|US（可省略，自動判斷）
 - 範例：
 
@@ -743,7 +744,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/explain/{symbol}` — 為什麼這樣判斷：一檔股票目前結論的完整依據
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：market=TW|US（可省略，自動判斷）
 - 範例：
 
@@ -755,28 +756,28 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/quotes` — 批次報價
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：items=TW:2330,TW:2317,US:AAPL
 
 #### `GET /api/chart/{symbol}` — K 線（日 K 等）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：range=today|5d|10d|1m|3m|6m|1y|2y|5y|10y（預設 3m）、market、warmup=1（多抓暖機資料算指標）
 
 #### `GET /api/symbol-lookup` — 用名稱或代號查股票
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：q=台積電
 
 #### `GET /api/search` — 股票篩選（價格、成交量、產業、ETF…）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：q、market、sectors、minPrice、maxPrice、minVolume、maxVolume、minTurnover、volumeTrends、etf、sortBy、sortDir、limit、offset、withChips
 - 回傳：items、total、offset、snapshot；quotesDegraded＝true 時代表全市場報價表這次只抓到一部分，結果不完整（items 是空的也不代表沒有符合的股票），稍後再查
 
 #### `GET /api/valuation/{symbol}` — 本益比／殖利率河流圖：現在的估值在自己近 5 年的哪個位置（台股個股）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 範例：
 
   ```json
@@ -787,7 +788,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/etf-premium` — ETF 即時估計淨值與折溢價（溢價 2% 以上警示）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：symbols=0050,00878（最多 100 檔；不帶＝全部，依折溢價絕對值由大到小）
 - 範例：
 
@@ -799,7 +800,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/indices` — 大盤與主要指數；加 scope=global 另附各國指數
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：scope=global（選填）
 - 範例：
 
@@ -810,13 +811,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/global/markets` — 全球市場：各國股市、加密貨幣、原物料、匯率、殖利率、VIX
 
-- 權限：行情瀏覽
-- 回傳：items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark}]、missing、note、generatedAt
+- 權限：全球市場
+- 回傳：items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark、contract{symbol（合約代號，例 BZG27.NYM）、month（交割月 YYYY-MM）、label（例「2027 年 2 月合約」）、expires（到期日）}（只有期貨有；price、change、w1、m1、spark 都用這張合約）}]、missing、note、generatedAt
 - 💡 約延遲 15 分鐘。利多利空是固定的一般關係對照，不是預測；變動小於平常波動一半時是「影響不大」。
 
 #### `GET /api/global/series` — 全球市場走勢疊圖資料（區間起點以來的漲跌幅）
 
-- 權限：行情瀏覽
+- 權限：全球市場
 - 網址參數：keys=逗號分隔的 key，1～6 個（必填，見 /api/global/markets）、range=1m|3m|6m|1y（預設 3m）
 - 範例：
 
@@ -827,39 +828,45 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/global/macro` — 總體經濟：通膨、央行利率、公債殖利率、就業、經濟成長、PMI
 
-- 權限：行情瀏覽
+- 權限：全球市場
 - 回傳：items[{key、name、group（inflation|rate|bond|job|growth）、value、unit、date（資料所屬期間）、prev、change、meaning（一般解讀）、frequency、source、history[]、note?}]、missing、reasons（抓不到的原因）、unavailable（沒有免費來源的項目）、generatedAt
 
 #### `GET /api/global/calendar` — 總經行事曆：美國重要數據公布與四大央行利率決議（台北時間）
 
-- 權限：行情瀏覽
-- 回傳：today、items[{date、time（null＝時間不固定）、title、kind（數據公布|利率決議）、importance（1～3）、status（未公布|已公布|等待更新）、values[{name、actual、prev、surprise}]}]、missing、unavailable
+- 權限：全球市場
+- 回傳：today、items[{date、time（null＝時間不固定）、title、kind（數據公布|利率決議）、importance（1～3）、status（未公布|已公布|等待更新）、waitNote{delayed（公布超過 24 小時仍未更新＝true）、text（原因：來源抓不到或仍是上一期）}（只在等待更新時有）、values[{name、actual、prev、surprise}]}]、missing、unavailable
 - 💡 涵蓋過去 14 天到未來 35 天。沒有免費的市場預期值，surprise 是跟前一期比較。
 
 #### `GET /api/global/linkage` — 跨資產連動判斷：近 1 週誰動了、常見的連鎖反應有沒有出現
 
-- 權限：行情瀏覽
+- 權限：全球市場
 - 回傳：window、items[{id、title、trigger、steps[{name、change、expected、result（符合|相反|變動不大）、why}]、verdict、confirmed、good[]、bad[]}]、quiet（變動不大而不判斷的市場）、macro[]、generatedAt
 - 💡 confirmed＝true 才代表每一步都成立；固定規則計算，不用 AI。
 
+#### `GET /api/global/macro-sector` — 數據變化 → 台股產業推估（本站回測規則＋最新數據）
+
+- 權限：全球市場
+- 回傳：meta{pairs（檢定組合數）、verified、reference}、drivers[{id、name、unit、change（近 20 個交易日或最新一期的變化）、asOf、state（up 大漲|down 大跌|null 平常）、low、high（門檻）、basis、source{kind（fred|yahoo）、code（序列代號）}、latest{date、value}（最新一筆原始數值）、recent[[日期,數值]]（最近的原始觀測值，日資料 21 筆、週 5 筆、月 13 筆）}]、outlooks[{sector、name、tone（偏強|偏弱|訊號分歧，相對大盤）、signals[{driver、dir、level（verified|reference）、expected（2019 年後平均相對大盤異常超額％，未來 20 個交易日）、train、test、text}]}]、rules[全部規則＋active]、note、generatedAt
+- 💡 程式計算、不用 AI；reference＝兩段期間方向一致但統計不夠強，只能當參考。方法見 docs/backtest/2026-12-macro-sector.md。
+
 #### `GET /api/market/fund-flow` — 資金流向結論：方向、理由、風險、部位做法
 
-- 權限：行情瀏覽
+- 權限：市場熱度
 - 回傳：stance（保守|中性|偏積極）、headline、directions[{kind（現金|類股|避險）、text}]、reasons[]、risks[]、position、note、generatedAt
 - 💡 跟今日建議用同一個大盤條件：加權指數跌破 60 日均線、暫停新推薦時一定是保守。
 
 #### `GET /api/taifex-futures` — 台指期近月（day＝日盤、night＝夜盤；quote＝夜盤，舊欄位）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 
 #### `GET /api/sectors` — 產業類股名稱清單（漲跌幅、市值、家數請用 /api/market/sector-heatmap）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：market=TW|US
 
 #### `GET /api/market/sector-heatmap` — 類股熱力圖：每個類股的市值加權漲跌、市值、漲跌家數與成分股
 
-- 權限：行情瀏覽
+- 權限：市場熱度
 - 網址參數：exchange=TWSE|TPEX|all（預設 all）
 - 範例：
 
@@ -868,15 +875,21 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```
 - 回傳：exchange、sizeBy（marketCap|turnover）、live（是否盤中即時）、tradeDate、stockCount、quoteCoverage（報價覆蓋率%）、note（覆蓋率不到 50% 時才有：報價表暫時抓不到、數字不完整）、sectors[{name、changePercent（昨日市值加權）、size、count、up、down、stocks[前 40 檔]、others?}]、generatedAt
 
-#### `GET /api/market/sector-rrg` — 類股輪動 RRG：上市各類股相對加權指數的強弱四象限
+#### `GET /api/market/sector-rrg` — 類股輪動 RRG：上市／上櫃各類股相對大盤指數的強弱四象限
 
-- 權限：行情瀏覽
-- 回傳：asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt
-- 💡 只有上市 32 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。
+- 權限：市場熱度
+- 網址參數：exchange=TWSE（上市對加權指數，預設）|TPEX（上櫃對櫃買指數）
+- 範例：
+
+  ```json
+  /api/market/sector-rrg?exchange=TPEX
+  ```
+- 回傳：asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt、exchange（TWSE|TPEX）、benchmark（基準指數名稱）、reason（資料不完整時的原因，齊全時沒有）
+- 💡 上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。
 
 #### `GET /api/market/institutional-rank` — 三大法人買賣超排行（單日／近 5 日，附連買連賣天數）
 
-- 權限：行情瀏覽
+- 權限：市場熱度
 - 網址參數：investor=foreign|trust|dealer|total、side=buy|sell、days=1|5、exchange=TWSE|TPEX|all（預設 total、buy、1、all）
 - 範例：
 
@@ -888,7 +901,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/events/calendar` — 事件行事曆：除權息、法說會、月營收與財報期限、處置／注意股
 
-- 權限：行情瀏覽
+- 權限：事件行事曆
 - 網址參數：days=1～31（預設 14，超出回 400）
 - 範例：
 
@@ -900,7 +913,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/events/stock/{symbol}` — 個股事件與風險：處置／注意、除權息、法說會、當沖比、借券賣出
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 範例：
 
   ```json
@@ -911,18 +924,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/events/flags` — 多檔處置／注意股標籤（清單頁用）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：symbols=2330,2317（最多 100 檔）
 - 回傳：today、flags{代號:{symbol、disposal?{startDate、endDate、measuresText、round、upcoming}、attention?{date、reason}}}（沒有事件的代號不會出現）
 
 #### `GET /api/momentum` — 技術訊號共振股（候選，不是推薦）
 
-- 權限：行情瀏覽
+- 權限：每日焦點＋推薦總覽
 - 網址參數：market=TW|US
 
 #### `GET /api/agent/data-check` — 多方比對：同一檔各來源的現價／漲跌／昨收／成交量與判斷（資料正確性、即時性）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：symbol=2330（最多 3 檔：symbol=2330,2317,6488）；或 discrepancies=YYYY-MM-DD 讀那天的差異紀錄
 - 範例：
 
@@ -933,12 +946,22 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/chips-ratios/{symbol}` — 個股籌碼比率（法人、融資券…）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：market
+
+#### `GET /api/chips-ratios` — 多檔籌碼比例（大戶持股、外資持股、融資／融券使用率＋前一期）
+
+- 權限：基本行情
+- 網址參數：symbols=2330,2317（只收台股代號，單次有上限）；majorPrev=web（短清單時補上一週大戶持股）
+- 範例：
+
+  ```json
+  /api/chips-ratios?symbols=2330,2317
+  ```
 
 #### `GET /api/indicators/market` — 市場儀表板：恐懼指數、散戶指數、主力動向、融資使用率、券資比、大盤指數（台股）
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 範例：
 
   ```json
@@ -949,7 +972,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/indicators/stock/{symbol}` — 個股儀表：散戶指數、主力動向、融資／融券使用率、比較指數、推薦度
 
-- 權限：行情瀏覽
+- 權限：基本行情
 - 網址參數：market=TW|US（可省略，自動判斷）
 - 範例：
 
@@ -961,7 +984,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/news-feed` — 網站新聞牆（系統自動抓的新聞）
 
-- 權限：行情瀏覽
+- 權限：重大新聞與研究
 - 網址參數：offset、limit（最多 50）
 
 ### 推薦、建議與成績
@@ -985,7 +1008,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/rec-ledger` — 推薦紀錄（推薦價、買點、停損、每日收盤路徑＋0050 對照）
 
-- 權限：今日建議
+- 權限：推薦回顧
 
 #### `GET /api/daily-brief` — 每日快報
 
@@ -1007,7 +1030,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 #### `GET /api/watchlist/advice` — 關注股的操作建議（買／賣／續抱／不買）
 
-- 權限：登入即可
+- 權限：基本行情
 - 網址參數：items=TW:2330:1,US:AAPL:0（第三段 1＝有持股）
 
 ### AI 問答與 AI 模擬組合
@@ -1016,7 +1039,14 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：AI 問答
 - body：{ question（500 字內）, symbol?, history?: [{role,content}] }
-- 💡 用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。
+- 💡 用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。AI 只會用這個帳號有權限的資料回答（例如沒有「全球市場」權限就不會附總經資料，並說明需要開通）。
+
+#### `POST /api/help-ask` — 問操作手冊（教學助手：網站怎麼用）
+
+- 權限：登入即可
+- body：{ question, history?: [{role,content}] }
+- 回傳：answer、usedAi、model?、sections（引用的手冊章節）
+- 💡 登入即可；用的是免費額度。
 
 #### `POST /api/ask-feedback` — 對某則 AI 回答按讚／倒讚／回報，或「🛠 回報網站」
 
@@ -1069,7 +1099,46 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`a576e093cf15`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`9e8e1fd2b5b3`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-25
+
+- GET /api/market/sector-rrg 加上櫃類股：exchange=TPEX（基準＝櫃買指數，資料來自櫃買中心），不帶參數仍是上市。回傳新增 exchange、benchmark、reason（資料不完整時的原因），原有欄位不變。
+
+### 2026-12-25
+
+- 參考指標新增兩種選股條件（POST /api/strategy/indicators 的 typeId）：major_holding_change（大戶持股較上週增加／減少幾個百分點）、pe_percentile（本益比在這檔自己近 1～5 年的百分位）。只適用台股、沒有接回測、資料不足不當成成立。
+
+### 2026-12-25
+
+- POST /api/ask：AI 只用提問帳號有權限的資料回答（沒有「全球市場」就不附總經與產業推估、沒有「重大新聞與研究」就不附新聞、沒有「今日建議」就不附今日建議名單、沒有「基本行情」就不附個股資料），並照實說明需要開通。API 金鑰的權限一律跟著帳號當下的權限。
+- GET /api/watchlist/advice（本站評等）改為需要「基本行情」權限；智能清單權限也能讀寫 GET／POST /api/strategy/alerts 的設定（底下的檢查、伺服器警示仍只限「即時提醒」）。
+- API 目錄補上 GET /api/chips-ratios（多檔籌碼比例）、POST /api/help-ask（問操作手冊）。不存在的 API 路徑回 404。
+
+### 2026-12-25
+
+- 權限拆分：原本的「行情瀏覽」拆成 基本行情、每日焦點、市場熱度、全球市場、事件行事曆、重大新聞與研究；「今日建議」拆出 推薦總覽、推薦回顧；「模擬倉與策略」拆成 模擬倉、策略庫、策略回測、智能清單、即時提醒。既有帳號自動擁有拆分後的全部（功能不變），管理員之後可以逐項取消。
+- GET /api/agent 的 endpoints 只列這個帳號有權限的 API（權限不夠的不再列出來標 why）；why 只剩「這把金鑰只能讀取」「API 金鑰不能呼叫」。GET /api/agent/news、/api/agent/research 需要「重大新聞與研究」權限。
+
+### 2026-12-25
+
+- GET /api/global/macro-sector 的 drivers[] 新增原始數據：source{kind（fred|yahoo）、code（FRED 序列代號，如 CPIAUCSL、UNRATE、ICSA、DGS10）}、latest{date、value}（最新一筆原始數值）、recent[[日期,數值]]（最近的原始觀測值：日資料 21 筆、週 5 筆、月 13 筆）。
+
+### 2026-12-25
+
+- 新增 GET /api/global/macro-sector：數據變化 → 台股產業推估。用 2010～2018 找規則、2019 起驗證 15 個數據 × 22 個產業；回傳各數據目前的變化與大漲／大跌門檻、目前觸發的規則與各產業偏強／偏弱、全部規則（level＝verified 嚴格驗證通過、reference 兩段期間方向一致但統計不夠強）。網頁在 /global?tab=outlook。
+
+### 2026-12-25
+
+- GET /api/global/markets：期貨項目新增 contract{symbol、month、label、expires}。布蘭特、WTI、天然氣改用還沒到期的近月合約（跟新聞報的結算價同一張，例如 12/25 布蘭特是 BZG27＝2027 年 2 月合約、12/24 結算 90.80），price、change、w1、m1、spark 都用同一張合約；換月當天漲跌用新合約自己的前一日收盤。期貨休市日不再顯示 0%，改顯示最近一個交易日的漲跌。
+
+### 2026-12-25
+
+- GET /api/global/calendar：status＝等待更新時附 waitNote{delayed、text}（公布超過 24 小時仍未更新＝delayed true，text 寫原因）。網站已設定 FRED 金鑰，PCE、零售銷售、初領失業金會在來源更新後自動填入 actual／prev，跟 /api/global/macro、linkage 同一來源。
+
+### 2026-12-25
+
+- POST /api/strategy/alerts/check：marketOpen 認得證交所公告的台股休市日（國定假日是 false）；新增 twMarket（status、tradingDay、closedReason、basedOn、nextTradingDay）；items 為空時附 emptyReason{code、text}（名單為空／沒選策略／抓不到資料）。休市日照最近一個交易日收盤計算 track／verdict，不會因休市變空。
 
 ### 2026-12-25
 

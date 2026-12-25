@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import MarkdownLite from "../MarkdownLite";
-import { MANUAL as ALL_MANUAL, MANUAL_GROUPS, type ManualSection } from "@/lib/help/manual";
-import { canSeeManualSection } from "@/lib/help/manualAccess";
+import { MANUAL_GROUPS, type ManualSection } from "@/lib/help/manual";
+import { visibleManual } from "@/lib/help/manualAccess";
 import { filterManual } from "@/lib/help/search";
 import { canSeePath } from "@/lib/auth/permissions";
 import { useProfile } from "@/lib/auth/useProfile";
@@ -27,7 +27,7 @@ export default function ManualView({
   const profile = useProfile();
   // 帳號沒有權限的頁面：連結改成灰字說明（點了會被擋，全站驗證 10/16 發現）
   // 只列看得到的章節（沒有權限的功能不介紹）
-  const MANUAL = useMemo(() => ALL_MANUAL.filter((s) => canSeeManualSection(s, profile?.perms)), [profile]);
+  const MANUAL = useMemo(() => visibleManual(profile?.perms), [profile]);
   const canOpen = (href: string) => !profile || canSeePath(profile.perms, href.split("?")[0].split("#")[0]);
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -72,14 +72,9 @@ export default function ManualView({
         {isOpen && (
           <div className={`space-y-2 border-t border-(--gridline) px-3 py-2 leading-relaxed text-(--text-secondary) ${text}`}>
             <MarkdownLite text={s.body} />
-            {s.links && s.links.length > 0 && (
+            {s.links && s.links.some((l) => canOpen(l.href)) && (
               <div className="flex flex-wrap gap-2 pt-1">
-                {s.links.map((l) =>
-                  !canOpen(l.href) ? (
-                    <span key={l.href} className="rounded-md border border-(--gridline) px-2 py-1 text-xs text-(--text-muted)" title="你的帳號沒有這項功能的權限，需要的話請聯絡管理員">
-                      {l.label}（帳號未開通）
-                    </span>
-                  ) : (
+                {s.links.filter((l) => canOpen(l.href)).map((l) => (
                   <Link
                     key={l.href}
                     href={l.href}
@@ -89,8 +84,7 @@ export default function ManualView({
                   >
                     前往：{l.label} →
                   </Link>
-                  ),
-                )}
+                ))}
               </div>
             )}
           </div>
@@ -119,7 +113,7 @@ export default function ManualView({
           </div>
         )
       ) : (
-        MANUAL_GROUPS.map((g) => (
+        MANUAL_GROUPS.filter((g) => MANUAL.some((s) => s.group === g)).map((g) => (
           <div key={g} className="space-y-2">
             <h3 className={`font-semibold text-(--text-primary) ${compact ? "text-xs" : "text-sm"}`}>{g}</h3>
             {MANUAL.filter((s) => s.group === g).map(renderSection)}
