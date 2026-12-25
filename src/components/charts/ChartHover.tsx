@@ -142,7 +142,10 @@ export default function ChartHover({
       x: (active.x / width) * r.width,
       y: ((active.y ?? active.rows.find((row) => row.y != null)?.y ?? height / 2) / height) * r.height,
     };
-    const pos = placeTooltip(anchor, { w: tip.offsetWidth, h: tip.offsetHeight }, { h: r.height, ...visibleRange(box) });
+    const range = visibleRange(box);
+    // 窄圖（手機）上小框不可比圖寬，長說明讓它換行
+    if (range.maxX - range.minX > 160) tip.style.maxWidth = `min(16rem, ${range.maxX - range.minX}px)`;
+    const pos = placeTooltip(anchor, { w: tip.offsetWidth, h: tip.offsetHeight }, { h: r.height, ...range });
     tip.style.left = `${pos.left}px`;
     tip.style.top = `${pos.top}px`;
     tip.style.visibility = "visible";
