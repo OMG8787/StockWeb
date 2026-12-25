@@ -2,6 +2,7 @@ import { withCommLog } from "@/lib/archive/commLog";
 import { withFreshLiveData } from "@/lib/data/livePollContext";
 import { NextRequest, NextResponse } from "next/server";
 import { answerQuestion, type HoldingInput } from "@/lib/ai/ask";
+import { sessionFrom } from "@/lib/auth/server";
 import type { ChatTurn } from "@/lib/ai/types";
 import { recordModelEvent } from "@/lib/ai/modelStats";
 import { isValidSaleDate, sanitizeSales } from "@/lib/soldRecords";
@@ -91,8 +92,9 @@ async function handlePOST(req: NextRequest) {
 
   const history = parseHistory(body.history);
   const holdings = parseHoldings(body.holdings);
+  // 依提問帳號權限決定 AI 參考資料（aiPermissions.ts）；沒有登入身分＝proxy 放行的本機服務金鑰（評測腳本），不限制
   try {
-    const result = await withFreshLiveData(() => answerQuestion(question, symbol, history, holdings));
+    const result = await withFreshLiveData(() => answerQuestion(question, symbol, history, holdings, sessionFrom(req)?.perms));
     // 各模型回答數（成績看板「各模型」，modelStats.ts）。
     recordModelEvent(result.model?.id, result.usedAi ? "answer" : "fallback");
     return NextResponse.json(result);

@@ -170,7 +170,9 @@ export const ROUTE_RULES: Array<{ prefixes: string[]; need: PermCode[] }> = [
   { prefixes: ["/news", "/research", "/api/news-feed"], need: [PERM.NEWS] },
   { prefixes: ["/strategies/backtest", "/api/strategy/backtest"], need: [PERM.BACKTEST] },
   { prefixes: ["/strategies/smart", "/api/strategy/smart-list"], need: [PERM.SMART_LIST] },
-  { prefixes: ["/strategies/alerts", "/api/strategy/alerts"], need: [PERM.ALERTS] },
+  { prefixes: ["/strategies/alerts", "/api/strategy/alerts/"], need: [PERM.ALERTS] },
+  // 提醒設定本體（GET／POST /api/strategy/alerts）：智能清單的設定存在同一份，所以兩個權限都能讀寫；底下的檢查、伺服器警示只限即時提醒
+  { prefixes: ["/api/strategy/alerts"], need: [PERM.ALERTS, PERM.SMART_LIST] },
   { prefixes: ["/strategies", "/indicators", "/api/strategy/compare"], need: [PERM.STRATEGY_LIB] },
   { prefixes: ["/sim", "/api/strategy/sims", "/api/strategy/accounts"], need: [PERM.STRATEGY_LAB] },
   // 策略、指標、範本、選股來源、五檔：模擬倉、策略庫、回測、智能清單、提醒都會用到
@@ -182,7 +184,7 @@ export const ROUTE_RULES: Array<{ prefixes: string[]; need: PermCode[] }> = [
       "/", "/stock", "/search",
       "/api/chart", "/api/chips-ratios", "/api/etf-premium", "/api/events/flags", "/api/events/stock", "/api/explain",
       "/api/indicators/market", "/api/indicators/stock", "/api/indices", "/api/quote", "/api/quotes", "/api/search",
-      "/api/sectors", "/api/symbol-lookup", "/api/taifex-futures", "/api/valuation",
+      "/api/sectors", "/api/symbol-lookup", "/api/taifex-futures", "/api/valuation", "/api/watchlist/advice",
     ],
     need: [PERM.MARKET],
   },
@@ -201,10 +203,11 @@ export type RouteAccess = { kind: "public" } | { kind: "user"; need: PermCode[] 
 
 export function routeAccess(pathname: string): RouteAccess {
   if (PUBLIC_PREFIXES.some((p) => matches(pathname, p))) return { kind: "public" };
-  if (ANY_USER_PREFIXES.some((p) => matches(pathname, p))) return { kind: "user", need: [] };
+  // 功能規則先比：/api/watchlist/advice（本站評等）在登入即可的 /api/watchlist 底下，但要「基本行情」
   for (const rule of ROUTE_RULES) {
     if (rule.prefixes.some((p) => matches(pathname, p))) return { kind: "user", need: rule.need };
   }
+  if (ANY_USER_PREFIXES.some((p) => matches(pathname, p))) return { kind: "user", need: [] };
   return { kind: "user", need: UNLISTED_NEED };
 }
 

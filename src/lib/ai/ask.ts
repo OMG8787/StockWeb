@@ -48,6 +48,7 @@ import { answerCardIssues, ensureFuzzyConfirmation, looksTruncated, pickForCompa
 import { stripNameMarkersInText } from "./fuzzyName";
 import { MARKET_JUDGMENT_PATTERN } from "./askSystemCompose";
 import { isTwTradingDay, prevTwTradingDay, twClosedReason } from "@/lib/marketStatus";
+import { aiDataAccess } from "@/lib/ai/aiPermissions";
 import { buildTechScreenGrounding } from "./grounding/techScreen";
 import { conditionsForQuestion } from "./techScreenConditions";
 import { buildConceptScreenGrounding } from "./grounding/conceptScreen";
@@ -89,8 +90,11 @@ export async function answerQuestion(
   question: string,
   contextSymbol?: string,
   history: ChatTurn[] = [],
-  holdings: HoldingInput[] = []
+  holdings: HoldingInput[] = [],
+  /** 提問帳號的權限；不給＝不限制（評測、排程腳本）。2026-12-25 使用者：「AI 也要依權限限制」 */
+  perms?: readonly number[]
 ): Promise<AskResult> {
+  const access = aiDataAccess(perms);
   // 「有把握程度高的推薦（股票）嗎」：問的是全市場分級，就算是從個股頁開的對話也不綁在那一檔
   // （2026-10-06 13:28 使用者回報：在鼎元頁追問高把握推薦，回答只講鼎元、還自己寫把握程度中）。
   const asksHighConfidence = HIGH_CONFIDENCE_QUESTION_PATTERN.test(question);
@@ -197,7 +201,7 @@ export async function answerQuestion(
     conditionsForQuestion(question, [...history].reverse().find((t) => t.role === "user")?.content).conds.length > 0;
   // 今日建議頁已經算好的全市場多面向買進候選（30分鐘快取，跟 /action 頁同一份，兩邊答案才會一致）；
   // 冷快取時最多等8秒，逾時就不附，不拖慢聊天回應。
-  const actionBriefPromise: Promise<ActionBrief | null> = wantsMarketWide && !conditionScreen
+  const actionBriefPromise: Promise<ActionBrief | null> = wantsMarketWide && !conditionScreen && access.action
     ? Promise.race([
         getActionBrief().catch(() => null),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
@@ -281,7 +285,7 @@ export async function answerQuestion(
     await Promise.all([
       // 問到過去某天/某段期間時，個股【歷史脈絡】多附該期間逐日明細；多檔比較時每檔歷史脈絡精簡版。
       Promise.all(
-        targets.map((t) =>
+        (access.market ? targets : []).map((t) =>
           buildStockGrounding(t, {
             period: detectHistoryPeriod(question, taipeiTodayForAsk()),
             compact: targets.length > 1,
@@ -300,19 +304,19 @@ export async function answerQuestion(
       Promise.all([
         getIndices(),
         getTaifexNightFutures().catch(() => null),
-        getMacroSnapshot(),
+        access.global ? getMacroSnapshot() : Promise.resolve(null),
         // 產業輪動／總經／資金流向題才附回測推估（global/macroSector.ts，程式算好、AI 只解說）
-        MACRO_SECTOR_TOPIC_PATTERN.test(question) ? getMacroSectorOutlook().then(describeMacroSectorOutlook).catch(() => "") : Promise.resolve(""),
+        access.global && MACRO_SECTOR_TOPIC_PATTERN.test(question) ? getMacroSectorOutlook().then(describeMacroSectorOutlook).catch(() => "") : Promise.resolve(""),
       ])
         .then(([indices, taifexFutures, macro, sectorText]) => [buildMarketOverviewText(indices, taifexFutures, macro), sectorText].filter(Boolean).join("\n"))
         .catch(() => ""),
-      wantsMovers ? buildMoversGrounding() : Promise.resolve(""),
-      wantsTechScreen
+      wantsMovers && access.market ? buildMoversGrounding() : Promise.resolve(""),
+      wantsTechScreen && access.market
         ? buildTechScreenGrounding({ question, lastUserTurn: [...history].reverse().find((t) => t.role === "user")?.content }).catch(() => "")
         : Promise.resolve(""),
       // 兩個以上類股（「半導體跟航運哪個強」）：各類股的漲跌家數與加權漲跌由程式算好（theme.ts buildSectorCompareGrounding）。
-      themeMatch
-        ? detectSectorThemes(question).length >= 2
+      themeMatch && access.market
+        ? detectSectorThemes(question).length >= 2 && access.marketHeat
           ? Promise.all([buildSectorCompareGrounding(detectSectorThemes(question)), buildThemeGrounding(themeMatch)]).then((x) => x.filter(Boolean).join("\n\n"))
           : buildThemeGrounding(themeMatch)
         : Promise.resolve(""),
@@ -320,22 +324,22 @@ export async function answerQuestion(
         ? buildHoldingsAnalysisGrounding(holdings)
         : buildHoldingsGrounding(holdingsForGrounding, TECH_INDICATOR_PATTERN.test(question), wantsHoldingsDecision)
       ).catch(() => ""),
-      Promise.all([fetchNews("台股", 6), fetchUsMarketNews(5), fetchIntlMarketNews(5)]).catch(() => [[], [], []] as const),
+      (access.news ? Promise.all([fetchNews("台股", 6), fetchUsMarketNews(5), fetchIntlMarketNews(5)]) : Promise.resolve([[], [], []] as const)).catch(() => [[], [], []] as const),
       // Shares the same 20-minute cache as the /news page's AI classifier —
       // a near-free reuse of work already done there (which items are
       // genuinely market-moving, plus a one-line plain-language "what this
       // means" for each) rather than re-deriving importance from the raw
       // headlines below.
-      getNewsFeed().catch(() => ({ pinned: [], items: [], generatedAt: "" })),
+      (access.news ? getNewsFeed() : Promise.resolve({ pinned: [], items: [], generatedAt: "" })).catch(() => ({ pinned: [], items: [], generatedAt: "" })),
       // 主題新聞搜尋：搜尋失敗會標成「失敗」（不是「0 則」），模型才不會把沒搜到說成沒有新聞。
-      topicNewsQuery ? searchTopicNews(topicNewsQuery) : Promise.resolve(null),
-      wantsMarketPulse ? buildMarketPulseGrounding(isTwTradingDay() ? "今日" : "最近一個交易日") : Promise.resolve(""),
+      topicNewsQuery && access.news ? searchTopicNews(topicNewsQuery) : Promise.resolve(null),
+      wantsMarketPulse && access.market ? buildMarketPulseGrounding(isTwTradingDay() ? "今日" : "最近一個交易日") : Promise.resolve(""),
       // 聚焦用：買賣判斷題只附指數本身（getIndices 有快取，不多打上游）。
       getIndices()
         .then((indices) => indices.map((i) => `${i.name}：${i.price}（${i.change >= 0 ? "+" : ""}${i.changePercent}%）`).join("\n"))
         .catch(() => ""),
       // 概念篩選題（抗壓性強、上漲趨勢、低波動、高殖利率）：程式算條件出名單＋每檔本站評等（grounding/conceptScreen.ts）。
-      qc.type === "screen-concept" ? buildConceptScreenGrounding(qc.concepts).catch(() => "") : Promise.resolve(""),
+      qc.type === "screen-concept" && access.market ? buildConceptScreenGrounding(qc.concepts).catch(() => "") : Promise.resolve(""),
     ]);
   const topicNewsText = topicNews ? formatTopicNewsBlock(topicNews) : "";
 
@@ -559,6 +563,8 @@ export async function answerQuestion(
     // 台股休市（週末／國定假日）時標題寫明台股數字是哪一天的收盤：AI 全掛時使用者直接看到這段（2026-12-25 驗證：假日顯示 +2.06% 沒標日期）
     { text: indexText ? `【大盤概況（台股＋美股）${twClosedReason() ? `；今天${twClosedReason()}，台股數字是最近一個交易日 ${prevTwTradingDay().slice(5).replace("-", "/")} 的收盤` : ""}】\n${indexText}` : "", userSafe: true },
     { text: marketPulse, userSafe: true },
+    // 帳號沒有權限而沒附的資料：AI 要照實說需要開通，不可自己編（程式決定哪些沒附，AI 只說明）
+    { text: access.deniedNote, userSafe: false },
     {
       text: pinnedEventsText ? `【近期重大事件（AI 已判斷為可能影響整體大盤等級）】\n${pinnedEventsText}` : "",
       userSafe: true,

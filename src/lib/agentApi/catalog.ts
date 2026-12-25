@@ -347,6 +347,11 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   { group: G[4], method: "GET", path: "/api/chips-ratios/{symbol}", title: "個股籌碼比率（法人、融資券…）", query: "market" },
   {
+    group: G[4], method: "GET", path: "/api/chips-ratios", title: "多檔籌碼比例（大戶持股、外資持股、融資／融券使用率＋前一期）",
+    query: "symbols=2330,2317（只收台股代號，單次有上限）；majorPrev=web（短清單時補上一週大戶持股）",
+    example: "/api/chips-ratios?symbols=2330,2317",
+  },
+  {
     group: G[4], method: "GET", path: "/api/indicators/market", title: "市場儀表板：恐懼指數、散戶指數、主力動向、融資使用率、券資比、大盤指數（台股）",
     example: "/api/indicators/market",
     returns: "market、generatedAt、mascot（mood：panic|worried|calm|happy|excited、line 一句話）、gauges[]：每個儀表 key（fear|retail|mainForce|marginUse|shortUse|index）、label、score（0～100，null＝資料暫缺）、level（極低|偏低|中性|偏高|極高；<20／<40／≤60／<80／其餘）、raw（主要原始數字 value、unit、text）、change（較上一期）、summary（程式寫好的一句解說）、asOf（台北日期或時間）、frequency（即時|每日|每週）、source、components[]（合成指標的組成：label、score、text）",
@@ -377,7 +382,13 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[6], method: "POST", path: "/api/ask", title: "問本站 AI（跟網站右下角同一個）",
     body: "{ question（500 字內）, symbol?, history?: [{role,content}] }",
-    note: "用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。",
+    note: "用的是免費額度：請循序呼叫、每題間隔至少 10 秒，不要大量轟炸。AI 只會用這個帳號有權限的資料回答（例如沒有「全球市場」權限就不會附總經資料，並說明需要開通）。",
+  },
+  {
+    group: G[6], method: "POST", path: "/api/help-ask", title: "問操作手冊（教學助手：網站怎麼用）",
+    body: "{ question, history?: [{role,content}] }",
+    returns: "answer、usedAi、model?、sections（引用的手冊章節）",
+    note: "登入即可；用的是免費額度。",
   },
   {
     group: G[6], method: "POST", path: "/api/ask-feedback", title: "對某則 AI 回答按讚／倒讚／回報，或「🛠 回報網站」",
@@ -423,6 +434,15 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "e1400c84dd82",
+    items: [
+      "POST /api/ask：AI 只用提問帳號有權限的資料回答（沒有「全球市場」就不附總經與產業推估、沒有「重大新聞與研究」就不附新聞、沒有「今日建議」就不附今日建議名單、沒有「基本行情」就不附個股資料），並照實說明需要開通。API 金鑰的權限一律跟著帳號當下的權限。",
+      "GET /api/watchlist/advice（本站評等）改為需要「基本行情」權限；智能清單權限也能讀寫 GET／POST /api/strategy/alerts 的設定（底下的檢查、伺服器警示仍只限「即時提醒」）。",
+      "API 目錄補上 GET /api/chips-ratios（多檔籌碼比例）、POST /api/help-ask（問操作手冊）。不存在的 API 路徑回 404。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "e20b034cc72b",

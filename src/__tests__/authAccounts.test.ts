@@ -259,6 +259,13 @@ describe("權限與網址", () => {
     expect(canSeePath([PERM.BACKTEST], "/api/strategy/strategies")).toBe(true); // 共用 API
     expect(canSeePath([PERM.MARKET], "/api/no-such-thing")).toBe(false); // 沒登記＝只有最高管理員
     expect(canSeePath([PERM.SUPER_ADMIN], "/api/no-such-thing")).toBe(true);
+    // 智能清單的設定跟提醒同一份：設定本體兩者都能用，伺服器警示只限即時提醒
+    expect(canSeePath([PERM.SMART_LIST], "/api/strategy/alerts")).toBe(true);
+    expect(canSeePath([PERM.SMART_LIST], "/api/strategy/alerts/server")).toBe(false);
+    expect(canSeePath([PERM.ALERTS], "/api/strategy/alerts/server")).toBe(true);
+    // 關注清單本身登入即可，操作建議（本站評等）要基本行情
+    expect(canSeePath([], "/api/watchlist")).toBe(true);
+    expect(canSeePath([], "/api/watchlist/advice")).toBe(false);
   });
 
   it("登入 cookie 被竄改就無效", () => {

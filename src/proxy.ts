@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextFetchEvent, NextRequest } from "next/server";
-import { hasPerm, routeAccess } from "@/lib/auth/permissions";
+import { hasPerm, routeAccess, UNLISTED_NEED } from "@/lib/auth/permissions";
 import {
   SESSION_COOKIE,
   clearSessionCookies,
@@ -147,6 +147,11 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   let res: NextResponse;
   if (session.mcp && pathname !== "/account" && !pathname.startsWith("/api/auth/")) {
     res = toAccount(request, "?force=1", "請先變更臨時密碼", 403);
+  } else if (!hasPerm(session.perms, access.need) && access.need === UNLISTED_NEED) {
+    // 沒登記的路徑＝不存在的網址（permissionRoutes.test 保證真的頁面／API 都有登記）：照一般網站回 404，不說「沒有權限」
+    res = isApi(pathname)
+      ? NextResponse.json({ error: "找不到這個 API" }, { status: 404 })
+      : NextResponse.rewrite(new URL("/__not-found", request.url), { status: 404 });
   } else if (!hasPerm(session.perms, access.need)) {
     res = toAccount(request, `?denied=${encodeURIComponent(pathname)}`, "這個帳號沒有使用此功能的權限", 403);
   } else {
