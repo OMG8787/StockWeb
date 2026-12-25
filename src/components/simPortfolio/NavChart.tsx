@@ -1,5 +1,6 @@
 "use client";
 
+import ChartHover from "@/components/charts/ChartHover";
 import type { SimBase, SimNavPoint } from "@/lib/simPortfolio/types";
 
 /**
@@ -37,9 +38,19 @@ export default function NavChart({
   const x = (i: number) => PAD.l + (points.length === 1 ? (W - PAD.l - PAD.r) / 2 : (i / (points.length - 1)) * (W - PAD.l - PAD.r));
   const y = (v: number) => PAD.t + ((hi - v) / (hi - lo)) * (H - PAD.t - PAD.b);
   const ticks = [hi, (hi + lo) / 2, lo];
+  const hoverPoints = points.map((p, i) => ({
+    key: p.day,
+    x: x(i),
+    title: p.day,
+    rows: series.map((s) => {
+      const v = s.values[i];
+      return { name: s.key, color: s.color, value: v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`, y: v == null ? undefined : y(v) };
+    }),
+  }));
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="累計報酬走勢：AI 組合、0050、00631L、加權指數">
+      <ChartHover width={W} height={H} points={hoverPoints} label="累計報酬走勢" top={PAD.t} bottom={H - PAD.b}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full h-auto" role="img" aria-label="累計報酬走勢：AI 組合、0050、00631L、加權指數">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--gridline)" />
@@ -67,6 +78,7 @@ export default function NavChart({
           </text>
         )}
       </svg>
+      </ChartHover>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-(--text-secondary)">
         {series.map((s) => {
           const last = [...s.values].reverse().find((v) => v != null);

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import ChartHover from "./ChartHover";
 
 /**
  * 通用的百分比折線圖（輕量 SVG，不載入圖表套件；同 NavChart 的畫法）：推薦回顧的平均報酬曲線、策略回測的淨值曲線共用。
- * 滑鼠移上去（手機用手指點）會畫直線並把圖例換成那一天的數值；0% 畫虛線基準。
+ * 滑過提示用共用的 ChartHover，同時把圖例換成那一天的數值；0% 畫虛線基準。
  */
 export interface PctSeries {
   key: string;
@@ -57,11 +58,20 @@ export default function PctLineChart({
   const y = (v: number) => PAD.t + ((hi - v) / (hi - lo)) * (H - PAD.t - PAD.b);
   const ticks = [hi, (hi + lo) / 2, lo];
   const mid = Math.floor((n - 1) / 2);
-  const tip = (i: number) =>
-    [xLabels[i], ...series.map((s) => `${s.key}：${s.values[i] == null ? "—" : fmtPct(s.values[i]!, s.unit)}`), hint ? hint(i) : ""].filter(Boolean).join("\n");
+  const points = xLabels.map((label, i) => ({
+    key: String(i),
+    x: x(i),
+    title: label,
+    rows: series.map((s) => {
+      const v = s.values[i];
+      return { name: s.key, color: s.color, value: v == null ? "—" : fmtPct(v, s.unit), y: v == null ? undefined : y(v) };
+    }),
+    note: hint?.(i),
+  }));
   return (
     <div ref={box}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel} onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
+      <ChartHover width={W} height={H} points={points} label={ariaLabel} top={PAD.t} bottom={H - PAD.b} onActive={(k) => setHover(k == null ? null : Number(k))}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={ariaLabel}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--gridline)" />
@@ -75,13 +85,6 @@ export default function PctLineChart({
           const pts = s.values.map((v, i) => (v == null ? null : `${x(i)},${y(v)}`)).filter(Boolean);
           return pts.length > 1 ? <polyline key={s.key} points={pts.join(" ")} fill="none" stroke={s.color} strokeWidth={s.bold ? 2.5 : 1.5} /> : null;
         })}
-        {at != null && <line x1={x(at)} x2={x(at)} y1={PAD.t} y2={H - PAD.b} stroke="var(--text-muted)" strokeWidth={1} pointerEvents="none" />}
-        {/* 每個 x 一條透明的感應區：滑鼠移上去顯示這一點所有線的數值 */}
-        {xLabels.map((_, i) => (
-          <rect key={i} x={x(i) - (W - PAD.l - PAD.r) / Math.max(1, n - 1) / 2} y={PAD.t} width={(W - PAD.l - PAD.r) / Math.max(1, n - 1)} height={H - PAD.t - PAD.b} fill="transparent" onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
-            <title>{tip(i)}</title>
-          </rect>
-        ))}
         {series.map((s) =>
           s.values.map((v, i) =>
             v == null || n > 60 ? null : (
@@ -103,6 +106,7 @@ export default function PctLineChart({
           </text>
         )}
       </svg>
+      </ChartHover>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-(--text-secondary)">
         {at != null && <span className="tabular-nums text-(--text-muted)">{xLabels[at]}</span>}
         {series.map((s) => {
