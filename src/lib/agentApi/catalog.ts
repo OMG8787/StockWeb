@@ -268,7 +268,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[4], method: "GET", path: "/api/global/markets", title: "全球市場：各國股市、加密貨幣、原物料、匯率、殖利率、VIX",
-    returns: "items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark}]、missing、note、generatedAt",
+    returns: "items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark、contract{symbol（合約代號，例 BZG27.NYM）、month（交割月 YYYY-MM）、label（例「2027 年 2 月合約」）、expires（到期日）}（只有期貨有；price、change、w1、m1、spark 都用這張合約）}]、missing、note、generatedAt",
     note: "約延遲 15 分鐘。利多利空是固定的一般關係對照，不是預測；變動小於平常波動一半時是「影響不大」。",
   },
   {
@@ -416,6 +416,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "fc98781f9bf0",
+    items: [
+      "GET /api/global/markets：期貨項目新增 contract{symbol、month、label、expires}。布蘭特、WTI、天然氣改用還沒到期的近月合約（跟新聞報的結算價同一張，例如 12/25 布蘭特是 BZG27＝2027 年 2 月合約、12/24 結算 90.80），price、change、w1、m1、spark 都用同一張合約；換月當天漲跌用新合約自己的前一日收盤。期貨休市日不再顯示 0%，改顯示最近一個交易日的漲跌。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "03cc4e8cb87f",

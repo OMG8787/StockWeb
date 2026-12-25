@@ -77,7 +77,10 @@ export default function MarketsPanel({ groups, title, defaultKeys }: { groups: A
             <tbody>
               {items.map((i) => (
                 <tr key={i.key} className="border-b border-(--gridline) align-top">
-                  <th scope="row" className="sticky left-0 whitespace-nowrap bg-(--surface-1) py-2 pr-3 text-left font-medium">{i.name}</th>
+                  <th scope="row" className="sticky left-0 whitespace-nowrap bg-(--surface-1) py-2 pr-3 text-left font-medium">
+                    {i.name}
+                    {i.contract && <span className="block text-xs font-normal text-(--text-muted)" title={i.contract.expires ? `到期日 ${i.contract.expires}` : undefined}>{i.contract.month.replace("-", "/")} 合約・{i.contract.symbol.split(".")[0]}</span>}
+                  </th>
                   <td className="whitespace-nowrap px-2 py-2 text-right">
                     {fmtPrice(i)}
                     <span className="block text-xs text-(--text-muted)">{i.isRate ? "" : i.group === "equity" ? `${i.unit}・${i.currency}` : i.unit || i.currency}</span>

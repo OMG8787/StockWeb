@@ -1,6 +1,7 @@
 import { cached } from "./cache";
 import { HEAVY_SWR_MS } from "./swrPolicy";
 import { fetchUsCandles } from "./us";
+import { getFuturesContracts } from "./futuresContract";
 
 /**
  * 原油價格（近即時，Yahoo 期貨日K：WTI＝CL=F、Brent＝BZ=F）。
@@ -30,15 +31,21 @@ function pctChange(now: number, then: number | undefined): number | null {
   return then && then > 0 ? Math.round((now / then - 1) * 10000) / 100 : null;
 }
 
+/**
+ * 2026-12-25 FB36f3c8：連續代號 BZ=F 的即時價可能已換到下一張合約、日 K 還是近月，混在一起漲跌會錯；
+ * 改用 futuresContract.ts 決定的實際合約（跟全球市場頁同一張），標籤寫合約月份。抓不到合約就退回連續代號。
+ */
 async function loadOil(): Promise<OilQuote[]> {
   const out: OilQuote[] = [];
+  const contracts = await getFuturesContracts(OIL_SERIES.map((s) => s.symbol)).catch(() => ({}) as Awaited<ReturnType<typeof getFuturesContracts>>);
   for (const s of OIL_SERIES) {
     try {
-      const c = await fetchUsCandles(s.symbol, "3m");
+      const contract = contracts[s.symbol];
+      const c = await fetchUsCandles(contract?.symbol ?? s.symbol, "3m");
       if (c.length < 2) continue;
       const last = c[c.length - 1];
       out.push({
-        label: s.label,
+        label: contract ? `${s.label}（${contract.label}）` : s.label,
         price: Math.round(last.close * 100) / 100,
         date: last.time,
         change1dPct: pctChange(last.close, c[c.length - 2]?.close),
@@ -53,5 +60,5 @@ async function loadOil(): Promise<OilQuote[]> {
 }
 
 export function getOilQuotes(): Promise<OilQuote[]> {
-  return cached("commodities:oil:v1", OIL_TTL_MS, loadOil, { staleWhileRevalidateMs: HEAVY_SWR_MS });
+  return cached("commodities:oil:v2", OIL_TTL_MS, loadOil, { staleWhileRevalidateMs: HEAVY_SWR_MS });
 }

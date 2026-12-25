@@ -2,6 +2,7 @@ import { mapWithConcurrency, cached, fetchWithTimeout } from "@/lib/data/cache";
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import { HEAVY_SWR_MS } from "@/lib/data/swrPolicy";
 import { exchangeDateKey, fetchYahooQuoteRows } from "@/lib/data/us";
+import { getFuturesContracts, type FuturesContract } from "@/lib/data/futuresContract";
 import { ASSET_BY_KEY, ASSET_GROUPS, ASSETS, type AssetGroup } from "./assets";
 import { alignSeries, changeOf, computeChanges, correlation, correlationText, indexPrevClose, twImpact, typicalDailyMove, withLatest, type Changes, type GlobalRange, type History, type TwImpact } from "./calc";
 
@@ -24,6 +25,8 @@ interface HistoryEntry extends History {
    *（2026-12-25 驗證抓到：天然氣 1 週 −14.6%，同一張合約其實約 −1%），近一個月的變化要用同一張合約算。
    */
   contract?: History;
+  /** 那張合約是哪一張（futuresContract.ts 決定：能源期貨用還沒到期的近月） */
+  contractInfo?: FuturesContract;
   /** 交易所時區（秒），把成交時間換成當地日期用 */
   gmtoffset: number;
   price: number;
@@ -31,7 +34,11 @@ interface HistoryEntry extends History {
   currency: string;
 }
 
-async function fetchHistory(symbol: string, range = "1y"): Promise<HistoryEntry> {
+/**
+ * overlayLatest＝false：不把 meta 的即時價接到日 K 最後一天。期貨連續代號用：Yahoo 的 BZ=F 報價可能已換到下一張合約、
+ * 日 K 還是近月（2026-12-25 FB36f3c8），接上去會把兩張合約混成一條線；期貨現價改由合約本身提供。
+ */
+async function fetchHistory(symbol: string, range = "1y", overlayLatest = true): Promise<HistoryEntry> {
   const res = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`, 6000, {
     headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
   });
@@ -51,7 +58,7 @@ async function fetchHistory(symbol: string, range = "1y"): Promise<HistoryEntry>
   const h = { dates, closes: dates.map((d) => byDay.get(d)!) };
   const t = r.meta.regularMarketTime;
   return {
-    ...(t ? withLatest(h, exchangeDateKey(t, r.meta.gmtoffset), r.meta.regularMarketPrice) : h),
+    ...(t && overlayLatest ? withLatest(h, exchangeDateKey(t, r.meta.gmtoffset), r.meta.regularMarketPrice) : h),
     price: r.meta.regularMarketPrice,
     tradeTime: r.meta.regularMarketTime ? new Date(r.meta.regularMarketTime * 1000).toISOString() : null,
     currency: r.meta.currency ?? "",
@@ -61,23 +68,28 @@ async function fetchHistory(symbol: string, range = "1y"): Promise<HistoryEntry>
 
 const isFuture = (symbol: string) => symbol.endsWith("=F");
 
+const FUTURES = ASSETS.filter((a) => isFuture(a.symbol)).map((a) => a.symbol);
+
+/** 期貨目前的實際合約（連續代號 → 合約）；抓不到回空物件，退回連續代號 */
+const futuresContracts = () => getFuturesContracts(FUTURES).catch(() => ({}) as Record<string, FuturesContract>);
+
 export function getGlobalHistories(): Promise<Record<string, HistoryEntry>> {
   return cachedWithDegradedPredicate(
-    "global:history:v4",
+    "global:history:v5",
     HISTORY_TTL_MS,
     HISTORY_DEGRADED_TTL_MS,
     (v) => Object.keys(v).length < ASSETS.length,
     async () => {
-      const futures = ASSETS.filter((a) => isFuture(a.symbol)).map((a) => a.symbol);
-      const contractOf = new Map((await fetchYahooQuoteRows(futures).catch(() => [])).map((r) => [r.symbol, r.underlyingSymbol]));
-      const rows = await mapWithConcurrency(ASSETS, FETCH_CONCURRENCY, (a) =>
-        Promise.all([fetchHistory(a.symbol), contractOf.get(a.symbol) ? fetchHistory(contractOf.get(a.symbol)!, "3mo").catch(() => null) : null])
-          .then(([h, c]) => [a.key, c ? { ...h, contract: { dates: c.dates, closes: c.closes } } : h] as const)
+      const contracts = await futuresContracts();
+      const rows = await mapWithConcurrency(ASSETS, FETCH_CONCURRENCY, (a) => {
+        const info = contracts[a.symbol];
+        return Promise.all([fetchHistory(a.symbol, "1y", !info), info ? fetchHistory(info.symbol, "3mo").catch(() => null) : null])
+          .then(([h, c]) => [a.key, c ? { ...h, price: c.price, tradeTime: c.tradeTime, contract: { dates: c.dates, closes: c.closes }, contractInfo: info } : h] as const)
           .catch((err) => {
             console.warn(`[global] ${a.symbol} 走勢抓取失敗：`, (err as Error).message);
             return null;
-          }),
-      );
+          });
+      });
       return Object.fromEntries(rows.filter((x): x is readonly [string, HistoryEntry] => !!x));
     },
     { staleWhileRevalidateMs: HEAVY_SWR_MS * 12 },
@@ -95,15 +107,18 @@ interface LiveQuote {
   open: boolean | null;
 }
 
-function getGlobalQuotes(): Promise<Record<string, LiveQuote>> {
+/** 期貨用實際合約的代號查報價（現價與前一日收盤同一張合約，換月當天也不會拿舊合約比） */
+function getGlobalQuotes(contracts: Record<string, FuturesContract>): Promise<Record<string, LiveQuote>> {
+  const symbolOf = (a: (typeof ASSETS)[number]) => contracts[a.symbol]?.symbol ?? a.symbol;
+  const contractKey = FUTURES.map((f) => contracts[f]?.symbol ?? "-").join(",");
   return cached(
-    "global:quotes:v2",
+    `global:quotes:v3:${contractKey}`,
     QUOTES_TTL_MS,
     async () => {
-      const map = new Map((await fetchYahooQuoteRows(ASSETS.map((a) => a.symbol)).catch(() => [])).map((r) => [r.symbol, r]));
+      const map = new Map((await fetchYahooQuoteRows(ASSETS.map(symbolOf)).catch(() => [])).map((r) => [r.symbol, r]));
       const out: Record<string, LiveQuote> = {};
       for (const a of ASSETS) {
-        const q = map.get(a.symbol);
+        const q = map.get(symbolOf(a));
         const prev = q?.regularMarketPreviousClose;
         if (!q || !(q.regularMarketPrice > 0) || !prev || !(prev > 0)) continue;
         out[a.key] = {
@@ -141,6 +156,8 @@ export interface GlobalItem {
   twCorrelationText: string;
   /** 近 30 個交易日收盤（小走勢圖用） */
   spark: number[];
+  /** 期貨才有：現價、漲跌、近一個月走勢用的是哪一張合約（例如 BZG27.NYM、2027 年 2 月合約） */
+  contract?: FuturesContract;
 }
 
 export interface GlobalMarkets {
@@ -150,13 +167,14 @@ export interface GlobalMarkets {
   note: string;
 }
 
-export const GLOBAL_NOTE = "資料來源 Yahoo Finance，股市與期貨約延遲 15 分鐘。利多／利空是一般關係的對照，不保證每次成立；變動小於平常波動一半時不判斷。期貨的 1 週、1 個月用同一張合約計算；3 個月以上是連續近月價格，會含換月價差。";
+export const GLOBAL_NOTE = "資料來源 Yahoo Finance，股市與期貨約延遲 15 分鐘。利多／利空是一般關係的對照，不保證每次成立；變動小於平常波動一半時不判斷。期貨標示合約月份：布蘭特、WTI、天然氣用還沒到期的近月合約（跟新聞報的結算價同一張），其他期貨用交易所最活躍的合約；現價、漲跌、1 週、1 個月都用同一張合約計算，換月當天的漲跌是新合約跟它自己的前一日收盤比；3 個月以上是連續近月價格，會含換月價差。";
 
 /** 期貨用同一張合約算的期間；合約資料太短算不出來就不給假數字 */
 const pickNear = (c: Changes) => ({ w1: c.w1, m1: c.m1 });
 
 export async function getGlobalMarkets(): Promise<GlobalMarkets> {
-  const [hist, quotes] = await Promise.all([getGlobalHistories(), getGlobalQuotes().catch(() => ({}) as Record<string, LiveQuote>)]);
+  const contracts = await futuresContracts();
+  const [hist, quotes] = await Promise.all([getGlobalHistories(), getGlobalQuotes(contracts).catch(() => ({}) as Record<string, LiveQuote>)]);
   const now = Date.now();
   const taiex = hist.taiex;
   const items: GlobalItem[] = [];
@@ -167,11 +185,15 @@ export async function getGlobalMarkets(): Promise<GlobalMarkets> {
       missing.push(a.name);
       continue;
     }
-    const q = quotes[a.key];
+    // 走勢快取（2 小時）與報價用的合約不同時（剛換月），報價不可接到舊合約的線上：改用走勢那張合約自己的價
+    const sameContract = !base.contractInfo || contracts[a.symbol]?.symbol === base.contractInfo.symbol;
+    const q = sameContract ? quotes[a.key] : undefined;
     const price = q?.price ?? base.price;
     const tradeTime = q?.tradeTime ?? base.tradeTime;
-    const quoted = q?.prevClose ?? base.closes.at(-2)!;
     const tradeDay = tradeTime ? exchangeDateKey(Date.parse(tradeTime) / 1000, base.gmtoffset) : null;
+    let quoted = q?.prevClose ?? (base.contract ?? base).closes.at(-2)!;
+    // 期貨休市日（例如聖誕節）Yahoo 把昨收設成跟現價一樣，漲跌變 0%：改用同一張合約日 K 在成交日前一天的收盤（最近一個交易日的真實漲跌）
+    if (base.contract && tradeDay && quoted > 0 && Math.abs(price / quoted - 1) < 1e-9) quoted = indexPrevClose(base.contract, tradeDay, quoted) ?? quoted;
     const prev = a.group === "equity" && tradeDay ? indexPrevClose(base, tradeDay, q?.prevClose ?? null) : quoted;
     const h = tradeDay ? withLatest(base, tradeDay, price) : base;
     const near = base.contract && (tradeDay ? withLatest(base.contract, tradeDay, price) : base.contract);
@@ -186,6 +208,7 @@ export async function getGlobalMarkets(): Promise<GlobalMarkets> {
       twCorrelation: r,
       twCorrelationText: a.key === "taiex" ? "" : correlationText(r),
       spark: (near ?? h).closes.slice(-30),
+      ...(base.contractInfo ? { contract: base.contractInfo } : {}),
     });
   }
   return { generatedAt: new Date().toISOString(), items, missing, note: GLOBAL_NOTE };

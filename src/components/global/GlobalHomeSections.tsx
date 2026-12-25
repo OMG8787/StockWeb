@@ -67,7 +67,7 @@ function Grid({ title, items }: { title: string; items: GlobalItem[] }) {
       <h3 className="mt-3 text-[13px] font-semibold text-(--text-secondary)">{title}</h3>
       <ul className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3 lg:grid-cols-4">
         {items.map((i) => (
-          <li key={i.key} className="flex items-baseline justify-between gap-2 border-b border-(--gridline) pb-1" title={i.twImpact ? `對台股：${i.twImpact.tone}，${i.twImpact.text}` : undefined}>
+          <li key={i.key} className="flex items-baseline justify-between gap-2 border-b border-(--gridline) pb-1" title={[i.contract ? `${i.contract.label}（${i.contract.symbol.split(".")[0]}）` : "", i.twImpact ? `對台股：${i.twImpact.tone}，${i.twImpact.text}` : ""].filter(Boolean).join("；") || undefined}>
             <span className="min-w-0 truncate">
               {i.name}
               {i.status === "已收盤" && <span className="ml-1 text-[11px] text-(--text-muted)">收</span>}

@@ -335,6 +335,8 @@ interface YahooQuoteResult {
   shortName?: string;
   /** 期貨連續近月目前對應的合約，例如 NG=F → NGG27.NYM */
   underlyingSymbol?: string;
+  /** 期貨合約到期日（ISO），例如 BZG27.NYM → 2026-12-31T00:00:00Z */
+  expireIsoDate?: string;
   /** REGULAR＝開盤中 */
   marketState?: string;
 }
