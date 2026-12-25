@@ -436,7 +436,18 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-25 11:40 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
-**下次從這裡開始（12/25 15:40；權限拆分＋AI 依權限 `7f8662b` `105883b` 已上線；獨立驗證（Sonnet）完成，3 個問題已修 `f6b7dac`）**
+**下次從這裡開始（12/25 17:30；使用者 17:00：「請執行未完成功能」→ 本批已完成並 push；Sonnet 獨立驗證 agent 進行中（正式站 sector-rrg／catalog＋本機畫面，限 30 分鐘），中斷就照同一範圍重派）**
+- ✅ 本批完成（尚待獨立驗證結果）：
+  - `821afff` 操作手冊與教學助手只介紹帳號看得到的功能（manualAccess.ts 唯一來源）；模擬倉名稱標題 data-no-gloss。
+  - `0cea7e2`（Sonnet agent）參考指標新增「大戶持股增減」（集保週資料）與「本益比百分位」（與河流圖共用 river.ts currentPosition，FinMind TaiwanStockPER），都不能回測。限制：全市場模擬倉用本益比百分位時，FinMind 免費流量可能不夠，未查證上限。
+  - `ec9c587` `e5e9172`（Sonnet agent）類股輪動可切上市／上櫃（櫃買 sectinx，?exchange=TPEX），名稱標籤避讓；/calendar 手機同類超過 3 筆收合。
+  - `600b257` 需求 9：/admin「🤖 AI 排序」可新增、排序、刪除 Gemini／NVIDIA／Groq 金鑰（AES-GCM 加密存 Redis `ai:provider-keys:v1`，只顯示末 4 碼，排在環境變數金鑰後；Claude 付費不開放）。加密抽成共用 src/lib/secretBox.ts（API 金鑰舊密文相容，有測試）。
+- 仍未做：
+  - 跨模型評測：等伺服器 AI 金鑰。現在系統管理員可以在管理頁直接新增金鑰。
+  - 「為何輸大盤、輸 0050」分析：進行中，用 check-rating-log.py。
+  - 拆檔：等使用者同意。
+  - CLAUDE.md 瘦身。
+
 - ✅ **權限優化**（使用者 12/25 15:20 原話：「開始優化權限功能，有權限的人才能看到自己可以使用的功能，只有有權限的人可以看到大家權限，並且將所有功能都做成API、都要有權限可以控管，我之後就可以讓別人看不到相關功能」；15:35：「AI 也要依權限限制，根據該帳號權限決定API權限，繼續把剩下的做完」）
   - `7f8662b`：
     - 拆成 20 項：基本行情 30、每日焦點 40、市場熱度 41、全球市場 42、事件行事曆 43、重大新聞與研究 44、推薦回顧 45、推薦總覽 46、策略庫 47、策略回測 48、智能清單 49、即時提醒 50，其餘照舊。
@@ -520,8 +531,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **還沒開工的待辦**
 - 跨模型評測（等系統管理員在伺服器補齊金鑰；本機不補）：AI 權限不足說明（aiPermissions deniedNote）、產業推估參考資料（RULE_MACRO_SECTOR、describeMacroSectorOutlook）、大盤行加點數、試撮措辭、AI 排序與 A 的參考資料措辭（priceLevels.describePriceFramework、siteRating 理由、actionGrounding【大盤轉弱縮量】）、Muse 題 3 題。通過後才做：新指標與台指期日盤接 AI 參考資料、新聞接 AI 問答、開 museNewsInAi。
 - 「為何輸大盤、輸 0050」用 /scoreboard、rec-ledger 實際數字分析；新聞接進評等要先回測；Muse 歷史事件（kind=event）接 scripts/backtest/macro；每週自動回測（樣本外勝出才改）。
-- 管理頁直接輸入 LLM 金鑰（需求 9）；新聞隔日補驗；單檔報價 revalidateWaitMs 評估（盤中快取年齡中位 39 秒、p90 113 秒，拉長的代價是使用者多等）。
-- 選股條件加大戶增減、本益比百分位（FBd39e63 未做部分）；RRG 上櫃類股；RRG 領先象限標籤重疊；/calendar 手機很長（法說會可預設收合）。
+- 新聞隔日補驗；單檔報價 revalidateWaitMs 評估（盤中快取年齡中位 39 秒、p90 113 秒，拉長的代價是使用者多等）。
 - 拆檔（使用者同意才開始，超過 800 行）：universe.ts 893、tpex.ts 889、twse.ts 882、WatchlistTable.tsx 882、ask.ts 873、indicatorCatalog.ts 857。建議順序：純資料多的 universe、indicatorCatalog 先，再 tpex／twse，最後 WatchlistTable、ask；一次一檔，用腳本比對前後輸出相同。
 - CLAUDE.md 瘦身（28 KB，上限 20 KB，cds-doc-governance）；docs/PROJECT-ISSUES.md 的 P1～P6。
 
@@ -553,6 +563,16 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-25 17:30：執行未完成功能（`821afff` `0cea7e2` `ec9c587` `e5e9172` `600b257`）
+- 做了什麼：
+  - 手冊／教學助手依權限。
+  - 兩個新選股條件。
+  - 類股輪動加上櫃、標籤避讓。
+  - 行事曆手機收合。
+  - 管理頁直接管理 AI 金鑰（需求 9）。
+- 為什麼：使用者要求把交接紀錄裡的未完成項目做完。
+- 驗證：1241 測試、tsc、eslint、build 通過；兩個 agent 各自本機實看並截圖；獨立驗證進行中。
 
 ### 2026-12-25 16:20：改權限立即生效
 - 使用者回報（附截圖）：「我已經關閉了為何還是有看的到，沒有權限就不該可以看到功能」——管理頁已顯示「沒有系統管理權限」，但導覽列、模擬倉頁仍照舊。
