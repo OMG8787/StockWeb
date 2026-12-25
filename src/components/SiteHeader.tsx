@@ -49,13 +49,23 @@ export default function SiteHeader() {
   const briefTitle = useBriefStance().briefTitle;
   // 只顯示這個帳號有權限的項目；未登入（登入頁）時不顯示導覽與搜尋
   const profile = useProfile();
-  const navItems = NAV_ITEMS.filter((item) => profile && canSeePath(profile.perms, item.href))
-    .map((item) => ({ ...item, children: item.children?.filter((c) => canSeePath(profile!.perms, c.href)) }))
+  // 先過濾子頁面：父項目只要有一個子頁面看得到就保留，連結改指向第一個看得到的子頁面
+  // （2026-12-25 權限拆分後，只有「全球市場」的帳號原本會因為父項目「每日焦點」沒權限而整組消失）
+  const navItems = NAV_ITEMS.flatMap((item) => {
+    if (!profile) return [];
+    const children = item.children?.filter((c) => canSeePath(profile.perms, c.href));
+    // 只剩一個子頁面時直接用它的名稱（只有全球市場的帳號，看到「每日焦點」卻點進全球市場會混淆）
+    if (children) return children.length ? [{ ...item, href: children[0].href, children, label: children.length === 1 && children[0].href !== item.href ? children[0].label : item.label }] : [];
+    return canSeePath(profile.perms, item.href) ? [item] : [];
+  })
     .map((item) =>
       item.href === "/action"
         ? { ...item, label: briefTitle, children: item.children?.map((c) => (c.href === "/action" ? { ...c, label: briefTitle } : c)) }
         : item,
     );
+  // 沒有「基本行情」的帳號：不放搜尋框（查代號的 API 會被擋），標誌改連到第一個看得到的頁面
+  const canSearch = !!profile && canSeePath(profile.perms, "/api/symbol-lookup");
+  const homeHref = !profile || canSeePath(profile.perms, "/") ? "/" : (navItems[0]?.href ?? "/account");
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<SymbolSuggestion[]>([]);
@@ -209,7 +219,7 @@ export default function SiteHeader() {
     <header className="border-b border-(--gridline) bg-(--surface-1)">
       {/* 手機只留 SR 標誌、間距縮小，搜尋框才夠寬（390px 時原本只剩約 80px，提示字被截成「代號或」） */}
       <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center gap-2 sm:gap-4">
-        <Link href="/" prefetch={false} className="flex items-center gap-2 shrink-0">
+        <Link href={homeHref} prefetch={false} className="flex items-center gap-2 shrink-0">
           {/* 2026-12-24 改名「AI投資雷達」：原本的 SR 方塊換成小尺寸雷達小精靈（頁首沒有市場資料，固定平靜表情）。 */}
           <RadarMascot mood="calm" size="xs" />
           <span className="hidden font-semibold text-lg tracking-tight sm:inline">AI投資雷達</span>
@@ -217,7 +227,7 @@ export default function SiteHeader() {
 
         <DesktopNav items={navItems} />
 
-        {profile ? (
+        {profile && canSearch ? (
         <div ref={boxRef} className="relative ml-auto min-w-0 flex-1 max-w-sm">
           <form onSubmit={handleSubmit}>
             <input

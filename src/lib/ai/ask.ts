@@ -304,7 +304,8 @@ export async function answerQuestion(
       Promise.all([
         getIndices(),
         getTaifexNightFutures().catch(() => null),
-        access.global ? getMacroSnapshot() : Promise.resolve(null),
+        // 沒有「全球市場」：拿掉美國總經數字，保留大盤歷史脈絡（台股加權、櫃買走勢屬於基本行情；驗證 agent 12/25 發現整段被拿掉）
+        getMacroSnapshot().then((m) => (access.global || !m ? m : { indicators: [], missing: [], marketHistory: m.marketHistory, fredDisabled: true as const })),
         // 產業輪動／總經／資金流向題才附回測推估（global/macroSector.ts，程式算好、AI 只解說）
         access.global && MACRO_SECTOR_TOPIC_PATTERN.test(question) ? getMacroSectorOutlook().then(describeMacroSectorOutlook).catch(() => "") : Promise.resolve(""),
       ])
