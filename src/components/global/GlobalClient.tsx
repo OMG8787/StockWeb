@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { AssetGroup } from "@/lib/global/assets";
 import CalendarPanel from "./CalendarPanel";
+import ForecastPanel from "./ForecastPanel";
 import LinkagePanel from "./LinkagePanel";
 import MacroPanel from "./MacroPanel";
 import MarketsPanel from "./MarketsPanel";
@@ -17,6 +18,7 @@ const TABS = [
   { id: "goods", label: "🛢 原物料與加密" },
   { id: "rates", label: "💱 匯率與債券" },
   { id: "linkage", label: "🔗 連動判斷" },
+  { id: "forecast", label: "🔗 連動預測" },
   { id: "outlook", label: "🔮 產業推估" },
   { id: "macro", label: "🏛 總體經濟" },
   { id: "calendar", label: "📅 總經行事曆" },
@@ -59,6 +61,7 @@ export default function GlobalClient({ initialTab }: { initialTab?: string }) {
         {tab === "goods" && <MarketsPanel key="goods" groups={GOODS} title="原物料與加密貨幣" defaultKeys={["taiex", "gold", "brent", "btc"]} />}
         {tab === "rates" && <MarketsPanel key="rates" groups={RATES} title="匯率、債券與恐慌指數" defaultKeys={["taiex", "dxy", "usdtwd"]} />}
         {tab === "linkage" && <LinkagePanel />}
+        {tab === "forecast" && <ForecastPanel />}
         {tab === "macro" && <MacroPanel />}
         {tab === "outlook" && <SectorOutlookPanel />}
         {tab === "calendar" && <CalendarPanel />}
