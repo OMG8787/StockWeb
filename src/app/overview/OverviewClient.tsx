@@ -68,9 +68,11 @@ export default function OverviewClient() {
 
 function Overview() {
   const ai = useAiLists();
-  const canLab = useHasPerm([PERM.STRATEGY_LAB]);
+  // 智能清單、提醒訊號各自看權限（2026-12-25 拆分：沒有那個功能的人，總覽裡也不顯示）
+  const canSmart = useHasPerm([PERM.SMART_LIST]);
+  const canLab = useHasPerm([PERM.ALERTS]);
   const momentum = useFetchOnce<{ items: MomentumItem[] }>("/api/momentum?market=TW", clientRefreshMs);
-  const smart = useFetchOnce<{ data: SmartListData }>(canLab ? "/api/strategy/smart-list" : null, clientRefreshMs);
+  const smart = useFetchOnce<{ data: SmartListData }>(canSmart ? "/api/strategy/smart-list" : null, clientRefreshMs);
   const [alerts, setAlerts] = useState<AlertItem[] | null>(null);
   const [alertNote, setAlertNote] = useState(canLab ? "檢查提醒訊號中…" : "");
   const [filter, setFilter] = useState<SourceKey | "multi" | "all">("all");
@@ -175,7 +177,7 @@ function Overview() {
         <Chip active={filter === "all"} onClick={() => setFilter("all")} label={`全部（${rows.length}）`} />
         <Chip active={filter === "multi"} onClick={() => setFilter("multi")} label={`⭐ 多個名單重疊（${rows.filter((r) => r.sources.size >= 2).length}）`} tip="同時出現在兩份以上名單的股票" />
         {(Object.keys(SOURCE_META) as SourceKey[])
-          .filter((k) => (k === "ai" ? ai.canPicks : k === "held" ? ai.canHoldings : k === "alert" || k === "smart" ? canLab : true))
+          .filter((k) => (k === "ai" ? ai.canPicks : k === "held" ? ai.canHoldings : k === "alert" ? canLab : k === "smart" ? canSmart : true))
           .map((k) => (
             <Chip key={k} active={filter === k} onClick={() => setFilter(k)} label={`${SOURCE_META[k].badge}（${count(k)}）`} tip={SOURCE_META[k].tip} />
           ))}

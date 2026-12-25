@@ -130,10 +130,13 @@ describe("API 金鑰", () => {
     const find = (list: ReturnType<typeof endpointsFor>, m: string, p: string) => list.find((e) => e.method === m && e.path === p)!;
     expect(find(rw, "POST", "/api/strategy/sims/{id}/trade").allowed).toBe(true);
     expect(find(rw, "POST", "/api/agent/news").allowed).toBe(true);
-    expect(find(rw, "GET", "/api/action-brief").allowed).toBe(false); // 沒給「今日建議」
+    expect(find(rw, "GET", "/api/action-brief")).toBeUndefined(); // 沒給「今日建議」＝不列
     const ro = endpointsFor(MUSE_PERMS, "read");
     expect(find(ro, "POST", "/api/strategy/sims/{id}/trade").why).toContain("只能讀取");
-    expect(find(endpointsFor([PERM.MARKET, PERM.AI_CHAT], "rw"), "POST", "/api/agent/news").why).toContain("API 串接");
+    // 權限不夠的 API 直接不列（2026-12-25「有權限的人才能看到自己可以使用的功能」）
+    expect(endpointsFor([PERM.MARKET, PERM.AI_CHAT], "rw").some((e) => e.method === "POST" && e.path === "/api/agent/news")).toBe(false);
+    expect(endpointsFor([PERM.MARKET], "rw").some((e) => e.path.startsWith("/api/global/"))).toBe(false);
+    expect(endpointsFor([PERM.MARKET, PERM.GLOBAL], "rw").some((e) => e.path === "/api/global/macro-sector")).toBe(true);
     // 目錄裡每個 API 都不在金鑰禁止路徑裡
     expect(rw.every((e) => !e.why?.includes("不能呼叫"))).toBe(true);
   });

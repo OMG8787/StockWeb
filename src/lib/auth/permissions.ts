@@ -10,35 +10,79 @@
 export const PERM = {
   SUPER_ADMIN: 13,
   ADMIN: 3,
+  /** 基本行情：首頁大盤與排行、個股頁、搜尋篩選（2026-12-25 起不再包含下面拆出去的頁面） */
   MARKET: 30,
   AI_CHAT: 31,
   ACTION: 32,
   SIM_PORTFOLIO: 33,
   SCOREBOARD: 34,
+  /** 模擬倉（2026-12-25 起策略庫、回測、智能清單、即時提醒另外拆出） */
   STRATEGY_LAB: 36,
   /** 用 API 金鑰串接（Muse 等 AI 代理、排程程式）：產生金鑰、寫入新聞 */
   API: 37,
   // 35（關注清單同步）2026-10-07 取消：關注清單與庫存一律綁定帳號，試算表裡殘留的 35 會被 parsePerms 忽略
+  // 2026-12-25 使用者要求「有權限的人才能看到自己可以使用的功能……我之後就可以讓別人看不到相關功能」：
+  // 依導覽列的每個頁面拆成獨立權限（舊的 30／32／36 會自動展開成拆分後的全部，見 LEGACY_EXPAND）。
+  HIGHLIGHTS: 40,
+  MARKET_HEAT: 41,
+  GLOBAL: 42,
+  CALENDAR: 43,
+  NEWS: 44,
+  REVIEW: 45,
+  OVERVIEW: 46,
+  STRATEGY_LIB: 47,
+  BACKTEST: 48,
+  SMART_LIST: 49,
+  ALERTS: 50,
 } as const;
 
 export type PermCode = (typeof PERM)[keyof typeof PERM];
 
-export const PERMISSION_LIST: Array<{ code: PermCode; label: string; detail: string }> = [
-  { code: PERM.SUPER_ADMIN, label: "最高管理員", detail: "全部功能；只有最高管理員能授予或移除此權限" },
-  { code: PERM.ADMIN, label: "系統管理", detail: "帳號與權限、登入狀態與紀錄" },
-  { code: PERM.MARKET, label: "行情瀏覽", detail: "首頁、個股、搜尋篩選、每日焦點、重大新聞" },
-  { code: PERM.AI_CHAT, label: "AI 問答", detail: "右下角 AI 問答、個股 AI 分析、回報" },
-  { code: PERM.ACTION, label: "今日建議", detail: "今日建議／明日操作、每日快報" },
-  { code: PERM.SIM_PORTFOLIO, label: "AI 模擬組合", detail: "AI 模擬投資組合" },
-  { code: PERM.SCOREBOARD, label: "評等看板", detail: "評等紀錄、勝率統計、學習紀錄" },
-  { code: PERM.STRATEGY_LAB, label: "模擬倉與策略", detail: "自己的模擬倉、策略庫、參考指標" },
-  { code: PERM.API, label: "API 串接", detail: "產生 API 金鑰給 AI 代理（例如 Muse）或排程程式使用、寫入新聞；金鑰的權限＝這個帳號的其他權限" },
+export const PERM_GROUPS = ["管理", "行情與市場", "AI 與建議", "模擬倉與策略", "串接"] as const;
+export type PermGroup = (typeof PERM_GROUPS)[number];
+
+export const PERMISSION_LIST: Array<{ code: PermCode; label: string; detail: string; group: PermGroup }> = [
+  { code: PERM.SUPER_ADMIN, label: "最高管理員", detail: "全部功能；只有最高管理員能授予或移除此權限", group: "管理" },
+  { code: PERM.ADMIN, label: "系統管理", detail: "帳號與權限（看得到所有人的權限）、登入狀態與紀錄", group: "管理" },
+  { code: PERM.MARKET, label: "基本行情", detail: "首頁大盤與排行、個股頁、搜尋篩選", group: "行情與市場" },
+  { code: PERM.HIGHLIGHTS, label: "每日焦點", detail: "漲跌幅榜、成交量榜、技術訊號共振股", group: "行情與市場" },
+  { code: PERM.MARKET_HEAT, label: "市場熱度", detail: "類股熱力圖、類股輪動、法人排行、資金流向", group: "行情與市場" },
+  { code: PERM.GLOBAL, label: "全球市場", detail: "各國股市、原物料、總經、連動判斷、產業推估", group: "行情與市場" },
+  { code: PERM.CALENDAR, label: "事件行事曆", detail: "除權息、法說會、財報期限、處置／注意股", group: "行情與市場" },
+  { code: PERM.NEWS, label: "重大新聞與研究", detail: "重大新聞、研究資料", group: "行情與市場" },
+  { code: PERM.AI_CHAT, label: "AI 問答", detail: "右下角 AI 問答、個股 AI 分析、回報", group: "AI 與建議" },
+  { code: PERM.ACTION, label: "今日建議", detail: "今日建議／明日操作、每日快報", group: "AI 與建議" },
+  { code: PERM.OVERVIEW, label: "推薦總覽", detail: "一次看 AI 建議、訊號共振、提醒與 AI 持股", group: "AI 與建議" },
+  { code: PERM.REVIEW, label: "推薦回顧", detail: "每次推薦的買點與照做報酬", group: "AI 與建議" },
+  { code: PERM.SCOREBOARD, label: "評等看板", detail: "評等紀錄、勝率統計、學習紀錄", group: "AI 與建議" },
+  { code: PERM.SIM_PORTFOLIO, label: "AI 模擬組合", detail: "AI 模擬投資組合", group: "AI 與建議" },
+  { code: PERM.STRATEGY_LAB, label: "模擬倉", detail: "自己的模擬倉、合併比較", group: "模擬倉與策略" },
+  { code: PERM.STRATEGY_LIB, label: "策略庫", detail: "建立策略與參考指標、策略疊圖", group: "模擬倉與策略" },
+  { code: PERM.BACKTEST, label: "策略回測", detail: "用策略回頭跑過去 1～3 年", group: "模擬倉與策略" },
+  { code: PERM.SMART_LIST, label: "智能清單", detail: "依策略每天掃描全市場", group: "模擬倉與策略" },
+  { code: PERM.ALERTS, label: "即時提醒", detail: "追蹤名單、伺服器警示、買點通知", group: "模擬倉與策略" },
+  { code: PERM.API, label: "API 串接", detail: "產生 API 金鑰給 AI 代理（例如 Muse）或排程程式使用、寫入新聞；金鑰的權限＝這個帳號的其他權限", group: "串接" },
 ];
 
+/**
+ * 2026-12-25 拆分前存的權限字串（沒有 PERM_FORMAT_TAG）要展開：舊的「行情瀏覽」「今日建議」「模擬倉與策略」
+ * 原本就包含這些頁面，展開後每個人能用的功能跟拆分前完全一樣；管理員之後存檔就變成新格式、可以逐項取消。
+ */
+export const LEGACY_EXPAND: Partial<Record<PermCode, PermCode[]>> = {
+  [PERM.MARKET]: [PERM.HIGHLIGHTS, PERM.MARKET_HEAT, PERM.GLOBAL, PERM.CALENDAR, PERM.NEWS],
+  [PERM.ACTION]: [PERM.REVIEW, PERM.OVERVIEW],
+  [PERM.STRATEGY_LAB]: [PERM.STRATEGY_LIB, PERM.BACKTEST, PERM.SMART_LIST, PERM.ALERTS],
+};
+/** 新格式權限字串的開頭標記（formatPerms 寫入；parsePerms 看到才不展開舊權限） */
+export const PERM_FORMAT_TAG = "v2";
+
+const MARKET_ALL: PermCode[] = [PERM.MARKET, PERM.HIGHLIGHTS, PERM.MARKET_HEAT, PERM.GLOBAL, PERM.CALENDAR, PERM.NEWS];
+const LAB_ALL: PermCode[] = [PERM.STRATEGY_LAB, PERM.STRATEGY_LIB, PERM.BACKTEST, PERM.SMART_LIST, PERM.ALERTS];
+
 export const ROLE_TEMPLATES: Array<{ id: string; label: string; perms: PermCode[] }> = [
-  { id: "admin", label: "管理員", perms: [PERM.ADMIN, PERM.MARKET, PERM.AI_CHAT, PERM.ACTION, PERM.SIM_PORTFOLIO, PERM.SCOREBOARD, PERM.STRATEGY_LAB] },
-  { id: "advanced", label: "進階使用者", perms: [PERM.MARKET, PERM.AI_CHAT, PERM.ACTION, PERM.SIM_PORTFOLIO, PERM.SCOREBOARD, PERM.STRATEGY_LAB] },
-  { id: "basic", label: "一般使用者", perms: [PERM.MARKET, PERM.AI_CHAT, PERM.STRATEGY_LAB] },
+  { id: "admin", label: "管理員", perms: [PERM.ADMIN, ...MARKET_ALL, PERM.AI_CHAT, PERM.ACTION, PERM.OVERVIEW, PERM.REVIEW, PERM.SIM_PORTFOLIO, PERM.SCOREBOARD, ...LAB_ALL] },
+  { id: "advanced", label: "進階使用者", perms: [...MARKET_ALL, PERM.AI_CHAT, PERM.ACTION, PERM.OVERVIEW, PERM.REVIEW, PERM.SIM_PORTFOLIO, PERM.SCOREBOARD, ...LAB_ALL] },
+  { id: "basic", label: "一般使用者", perms: [...MARKET_ALL, PERM.AI_CHAT, ...LAB_ALL] },
   { id: "viewer", label: "只看行情", perms: [PERM.MARKET] },
 ];
 
@@ -59,19 +103,31 @@ export function strategyLabel(id: string): string {
 
 const KNOWN_CODES = new Set<number>(PERMISSION_LIST.map((p) => p.code));
 
-/** 試算表裡的 "30,31, 32" → [30,31,32]；未知代碼直接丟掉。 */
+/**
+ * 資料庫存的權限字串 → 權限代碼；未知代碼直接丟掉。
+ * 沒有 PERM_FORMAT_TAG 的舊字串（2026-12-25 拆分前）照 LEGACY_EXPAND 展開；陣列（畫面送來、cookie 裡的）一律照原樣。
+ */
 export function parsePerms(raw: string | number[] | undefined | null): PermCode[] {
+  const legacy = !Array.isArray(raw) && !String(raw ?? "").split(/[,|\s]+/).includes(PERM_FORMAT_TAG);
   const list = Array.isArray(raw) ? raw : String(raw ?? "").split(/[,|\s]+/);
   const out = new Set<PermCode>();
   for (const v of list) {
     const n = Number(v);
-    if (KNOWN_CODES.has(n)) out.add(n as PermCode);
+    if (!KNOWN_CODES.has(n)) continue;
+    out.add(n as PermCode);
+    if (legacy) for (const c of LEGACY_EXPAND[n as PermCode] ?? []) out.add(c);
   }
   return [...out].sort((a, b) => a - b);
 }
 
+/** 管理員送來的權限（畫面勾選）：照勾的算，不展開舊權限。 */
+export function parsePermsInput(raw: unknown): PermCode[] {
+  return parsePerms(Array.isArray(raw) ? raw.map(Number) : []);
+}
+
+/** 寫回資料庫的格式：`v2,30,31`（開頭標記代表已是拆分後的格式） */
 export function formatPerms(perms: readonly number[]): string {
-  return parsePerms([...perms]).join(",");
+  return [PERM_FORMAT_TAG, ...parsePerms([...perms])].join(",");
 }
 
 /** 擁有 need 裡任一個權限即可；need 空陣列＝登入即可；13 不受限制。 */
@@ -89,23 +145,54 @@ export function isAdmin(perms: readonly number[]): boolean {
 const PUBLIC_PREFIXES = ["/login", "/api/auth/login", "/api/auth/setup", "/api/auth/register", "/api/auth/forgot", "/api/cron/"];
 
 /** 登入後即可使用、不需要任何功能權限的路徑（帳號設定、登出、改密碼、自己的關注清單與庫存；
- *  /api/agent＝AI 代理 API 目錄、問題回報看板、新聞，各自在 route 裡再檢查權限） */
-const ANY_USER_PREFIXES = ["/account", "/api/auth/", "/api/watchlist", "/help", "/api/help-ask", "/api/agent"];
+ *  /api/agent＝AI 代理 API 目錄、問題回報看板、新聞，各自在 route 裡再檢查權限；/api/ops＝本機腳本用服務金鑰） */
+const ANY_USER_PREFIXES = ["/account", "/api/auth/", "/api/watchlist", "/help", "/api/help-ask", "/api/agent", "/api/ops"];
 
 /**
- * 網址 → 需要的權限。依序比對，第一個符合的生效；都不符合就需要「行情瀏覽」。
+ * 網址 → 需要的權限（擁有其中任一個即可）。依序比對，第一個符合的生效。
  * 頁面與它用到的 API 寫在同一行，避免頁面開了、API 卻被擋。
+ * **都不符合＝只有最高管理員能用**（2026-12-25 起：新增頁面或 API 忘了登記會被擋，permissionRoutes.test 會列出沒登記的路徑），
+ * 不再預設給「行情瀏覽」，避免新功能沒設權限就被所有人看到。
  */
-const ROUTE_RULES: Array<{ prefixes: string[]; need: PermCode[] }> = [
+const LAB_SHARED: PermCode[] = [PERM.STRATEGY_LAB, PERM.STRATEGY_LIB, PERM.BACKTEST, PERM.SMART_LIST, PERM.ALERTS];
+export const ROUTE_RULES: Array<{ prefixes: string[]; need: PermCode[] }> = [
   { prefixes: ["/admin", "/api/admin"], need: [PERM.ADMIN] },
-  { prefixes: ["/action", "/api/action-brief", "/api/action-list-log", "/review", "/api/rec-ledger", "/api/daily-brief", "/api/brief-archive"], need: [PERM.ACTION] },
+  { prefixes: ["/review", "/api/rec-ledger"], need: [PERM.REVIEW] },
+  { prefixes: ["/overview"], need: [PERM.OVERVIEW] },
+  { prefixes: ["/action", "/api/action-brief", "/api/action-list-log", "/api/daily-brief", "/api/brief-archive"], need: [PERM.ACTION] },
   { prefixes: ["/portfolio", "/api/sim-portfolio"], need: [PERM.SIM_PORTFOLIO] },
   { prefixes: ["/scoreboard", "/api/rating-log", "/api/learning"], need: [PERM.SCOREBOARD] },
-  { prefixes: ["/sim", "/strategies", "/indicators", "/api/strategy"], need: [PERM.STRATEGY_LAB] },
-  { prefixes: ["/api/ask"], need: [PERM.AI_CHAT] }, // 含 /api/ask-feedback（AI 回答回饋與網站回報）
+  { prefixes: ["/highlights"], need: [PERM.HIGHLIGHTS] },
+  { prefixes: ["/api/momentum"], need: [PERM.HIGHLIGHTS, PERM.OVERVIEW] },
+  { prefixes: ["/market", "/api/market"], need: [PERM.MARKET_HEAT] },
+  { prefixes: ["/global", "/api/global"], need: [PERM.GLOBAL] },
+  { prefixes: ["/calendar", "/api/events/calendar"], need: [PERM.CALENDAR] },
+  { prefixes: ["/news", "/research", "/api/news-feed"], need: [PERM.NEWS] },
+  { prefixes: ["/strategies/backtest", "/api/strategy/backtest"], need: [PERM.BACKTEST] },
+  { prefixes: ["/strategies/smart", "/api/strategy/smart-list"], need: [PERM.SMART_LIST] },
+  { prefixes: ["/strategies/alerts", "/api/strategy/alerts"], need: [PERM.ALERTS] },
+  { prefixes: ["/strategies", "/indicators", "/api/strategy/compare"], need: [PERM.STRATEGY_LIB] },
+  { prefixes: ["/sim", "/api/strategy/sims", "/api/strategy/accounts"], need: [PERM.STRATEGY_LAB] },
+  // 策略、指標、範本、選股來源、五檔：模擬倉、策略庫、回測、智能清單、提醒都會用到
+  { prefixes: ["/api/strategy/strategies", "/api/strategy/indicators", "/api/strategy/catalog", "/api/strategy/templates", "/api/strategy/screen", "/api/strategy/orderbook"], need: LAB_SHARED },
+  // 刻意列出 /api/ask-feedback（AI 回答回饋與網站回報）
+  { prefixes: ["/api/ask", "/api/ask-feedback"], need: [PERM.AI_CHAT] },
+  {
+    prefixes: [
+      "/", "/stock", "/search",
+      "/api/chart", "/api/chips-ratios", "/api/etf-premium", "/api/events/flags", "/api/events/stock", "/api/explain",
+      "/api/indicators/market", "/api/indicators/stock", "/api/indices", "/api/quote", "/api/quotes", "/api/search",
+      "/api/sectors", "/api/symbol-lookup", "/api/taifex-futures", "/api/valuation",
+    ],
+    need: [PERM.MARKET],
+  },
 ];
 
+/** 沒登記的路徑：只有最高管理員能用 */
+export const UNLISTED_NEED: PermCode[] = [PERM.SUPER_ADMIN];
+
 function matches(pathname: string, prefix: string): boolean {
+  if (prefix === "/") return pathname === "/"; // 首頁只比完全相同（要放在「結尾是 /」之前，否則會吃掉所有路徑）
   if (prefix.endsWith("/")) return pathname.startsWith(prefix);
   return pathname === prefix || pathname.startsWith(prefix + "/") || pathname.startsWith(prefix + "?");
 }
@@ -116,10 +203,9 @@ export function routeAccess(pathname: string): RouteAccess {
   if (PUBLIC_PREFIXES.some((p) => matches(pathname, p))) return { kind: "public" };
   if (ANY_USER_PREFIXES.some((p) => matches(pathname, p))) return { kind: "user", need: [] };
   for (const rule of ROUTE_RULES) {
-    // 刻意用前綴比對：/api/ask 也涵蓋 /api/ask-feedback
-    if (rule.prefixes.some((p) => pathname.startsWith(p))) return { kind: "user", need: rule.need };
+    if (rule.prefixes.some((p) => matches(pathname, p))) return { kind: "user", need: rule.need };
   }
-  return { kind: "user", need: [PERM.MARKET] };
+  return { kind: "user", need: UNLISTED_NEED };
 }
 
 /** 導覽列項目與需要的權限（SiteHeader 用；網址的實際擋法以 routeAccess 為準）。 */

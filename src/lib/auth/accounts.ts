@@ -8,6 +8,7 @@ import {
   formatPerms,
   hasPerm,
   parsePerms,
+  parsePermsInput,
   type PermCode,
 } from "./permissions";
 import { hashToken, newToken, type SessionPayload } from "./sessionCookie";
@@ -538,7 +539,7 @@ export async function createUser(actor: SessionPayload, input: UserInput): Promi
   const account = cleanText(input.account, 60);
   if (!/^[\w.@-]{3,60}$/.test(account)) throw new AuthError("帳號只能用英文、數字、底線、點、@、-，3～60 字");
   if (users.some((r) => normAccount(r.Account ?? "") === normAccount(account))) throw new AuthError("這個帳號已經存在", 409);
-  const perms = parsePerms(input.perms ?? []);
+  const perms = parsePermsInput(input.perms);
   assertPermChange(admin, "", [], perms);
   const now = taipeiNow();
   const pw = tempPassword();
@@ -578,7 +579,7 @@ export async function updateUser(actor: SessionPayload, userId: string, input: U
     next.strategy = patch.Strategy = input.strategy;
   }
   if (input.perms !== undefined) {
-    const perms = parsePerms(input.perms);
+    const perms = parsePermsInput(input.perms);
     assertPermChange(admin, userId, old.perms, perms);
     next.perms = perms;
     patch.Permissions = formatPerms(perms);
@@ -683,7 +684,7 @@ export async function reviewUser(
     await getStore().batch([{ op: "update", table: "Users", key: userId, patch: { ApprovalStatus: APPROVAL.REJECTED, UpdatedAt: now } }]);
     return { ...old, approval: APPROVAL.REJECTED };
   }
-  const perms = parsePerms(input.perms ?? []);
+  const perms = parsePermsInput(input.perms);
   assertPermChange(admin, userId, old.perms, perms);
   const strategy = STRATEGIES.some((x) => x.id === input.strategy) ? input.strategy! : old.strategy;
   await getStore().batch([

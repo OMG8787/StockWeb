@@ -107,6 +107,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
+    extraPerm: [PERM.NEWS],
     query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
     returns: "items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）",
   },
@@ -118,6 +119,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[2], method: "GET", path: "/api/agent/research", title: "查研究資料",
+    extraPerm: [PERM.NEWS],
     query: "kind=snapshot|event|finding（必填）、from、to（YYYY-MM-DD；預設歷史事件全部、其餘最近 31 天）、region、slot、q（關鍵字）、limit（預設 100，最多 1000）",
     returns: "items（新到舊）",
   },
@@ -423,6 +425,14 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-25",
+    catalogVersion: "e20b034cc72b",
+    items: [
+      "權限拆分：原本的「行情瀏覽」拆成 基本行情、每日焦點、市場熱度、全球市場、事件行事曆、重大新聞與研究；「今日建議」拆出 推薦總覽、推薦回顧；「模擬倉與策略」拆成 模擬倉、策略庫、策略回測、智能清單、即時提醒。既有帳號自動擁有拆分後的全部（功能不變），管理員之後可以逐項取消。",
+      "GET /api/agent 的 endpoints 只列這個帳號有權限的 API（權限不夠的不再列出來標 why）；why 只剩「這把金鑰只能讀取」「API 金鑰不能呼叫」。GET /api/agent/news、/api/agent/research 需要「重大新聞與研究」權限。",
+    ],
+  },
+  {
+    date: "2026-12-25",
     catalogVersion: "7e354094e2a0",
     items: [
       "GET /api/global/macro-sector 的 drivers[] 新增原始數據：source{kind（fred|yahoo）、code（FRED 序列代號，如 CPIAUCSL、UNRATE、ICSA、DGS10）}、latest{date、value}（最新一筆原始數值）、recent[[日期,數值]]（最近的原始觀測值：日資料 21 筆、週 5 筆、月 13 筆）。",
@@ -640,12 +650,22 @@ export interface EndpointAccess extends ApiEndpointDoc {
   why?: string;
 }
 
+/** 帳號權限夠不夠用這個 API（不管金鑰範圍） */
+export function canSeeEndpoint(perms: readonly number[], e: Pick<ApiEndpointDoc, "path" | "extraPerm">): boolean {
+  const access = routeAccess(e.path.replace(/\{[^}]+\}/g, "x"));
+  return (access.kind === "public" || hasPerm(perms, access.need)) && (!e.extraPerm || hasPerm(perms, e.extraPerm));
+}
+
 const permLabel = (codes: readonly number[]) =>
   codes.map((c) => PERMISSION_LIST.find((p) => p.code === c)?.label ?? String(c)).join("或");
 
-/** 某個身分能不能用每一個 API（跟 proxy 同一套規則：routeAccess＋金鑰範圍＋金鑰禁止路徑＋route 內的額外權限）。 */
+/**
+ * 某個身分看得到的 API 與能不能用（跟 proxy 同一套規則：routeAccess＋金鑰範圍＋金鑰禁止路徑＋route 內的額外權限）。
+ * 2026-12-25 使用者：「有權限的人才能看到自己可以使用的功能」→ 帳號權限不夠的 API 直接不列（不再列出來標 why），
+ * 只保留「權限夠、但這把金鑰只能讀取／金鑰不能呼叫」的說明。
+ */
 export function endpointsFor(perms: readonly number[], scope: ApiKeyScope | null): EndpointAccess[] {
-  return API_ENDPOINTS.map((e) => {
+  return API_ENDPOINTS.filter((e) => canSeeEndpoint(perms, e)).map((e) => {
     const path = e.path.replace(/\{[^}]+\}/g, "x");
     const access = routeAccess(path);
     const need = access.kind === "public" ? [] : access.need;

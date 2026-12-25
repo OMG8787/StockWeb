@@ -37,7 +37,7 @@ async function handlePOST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const s = sessionFrom(req);
-  if (s && !hasPerm(s.perms, [PERM.MARKET])) return NextResponse.json({ error: "🔐 需要「行情瀏覽」權限" }, { status: 403 });
+  if (s && !hasPerm(s.perms, [PERM.NEWS])) return NextResponse.json({ error: "🔐 需要「重大新聞與研究」權限" }, { status: 403 });
   const p = req.nextUrl.searchParams;
   const kind = p.get("kind") ?? "";
   if (!(RESEARCH_KINDS as readonly string[]).includes(kind)) return NextResponse.json({ error: `kind 必須是：${RESEARCH_KINDS.join("、")}` }, { status: 400 });

@@ -16,7 +16,7 @@ const MAX_SYMBOLS = 3;
 
 export async function GET(req: NextRequest) {
   const s = sessionFrom(req);
-  if (s && !hasPerm(s.perms, [PERM.MARKET])) return NextResponse.json({ error: "🔐 需要「行情瀏覽」權限" }, { status: 403 });
+  if (s && !hasPerm(s.perms, [PERM.MARKET])) return NextResponse.json({ error: "🔐 需要「基本行情」權限" }, { status: 403 });
   const p = req.nextUrl.searchParams;
   const day = p.get("discrepancies");
   if (day !== null) {

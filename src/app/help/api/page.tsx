@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import MarkdownLite from "@/components/MarkdownLite";
 import { API_GUIDE } from "@/lib/agentApi/apiGuide";
-import { API_ENDPOINTS, API_GROUPS, AGENT_RULES } from "@/lib/agentApi/catalog";
+import { API_ENDPOINTS, API_GROUPS, AGENT_RULES, canSeeEndpoint } from "@/lib/agentApi/catalog";
+import { pageSession } from "@/lib/auth/pageSession";
 import { AGENT_PROMPTS, PROMPT_KEY_PLACEHOLDER, PROMPT_URL_PLACEHOLDER } from "@/lib/agentApi/prompts";
 import { PERMISSION_LIST, routeAccess } from "@/lib/auth/permissions";
 
@@ -29,7 +30,10 @@ function needLabel(path: string, extra?: readonly number[]): string {
   return codes.length ? codes.map((c) => PERMISSION_LIST.find((p) => p.code === c)?.label ?? c).join("＋") : "登入即可";
 }
 
-export default function ApiHelpPage() {
+export default async function ApiHelpPage() {
+  // 只列這個帳號能用的 API（2026-12-25 使用者：「有權限的人才能看到自己可以使用的功能」）
+  const session = await pageSession();
+  const endpoints = API_ENDPOINTS.filter((e) => !!session && canSeeEndpoint(session.perms, e));
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-16">
       <div>
@@ -75,13 +79,13 @@ export default function ApiHelpPage() {
       </section>
 
       <section id="endpoints" className="scroll-mt-20 rounded-lg border border-(--gridline) bg-(--surface-1) p-4">
-        <h2 className="mb-2 font-semibold">8. API 一覽（{API_ENDPOINTS.length} 個）</h2>
+        <h2 className="mb-2 font-semibold">8. 你可以用的 API（{endpoints.length} 個）</h2>
         <p className="mb-3 text-xs text-(--text-secondary)">需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。</p>
-        {API_GROUPS.map((g) => (
+        {API_GROUPS.filter((g) => endpoints.some((e) => e.group === g)).map((g) => (
           <div key={g} className="mb-4">
             <h3 className="mb-1 text-sm font-semibold">{g}</h3>
             <ul className="space-y-2">
-              {API_ENDPOINTS.filter((e) => e.group === g).map((e) => (
+              {endpoints.filter((e) => e.group === g).map((e) => (
                 <li key={e.method + e.path} className="rounded border border-(--gridline) p-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded bg-(--accent-soft) px-1.5 font-mono font-semibold">{e.method}</span>

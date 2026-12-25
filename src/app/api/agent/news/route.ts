@@ -35,7 +35,7 @@ async function handlePOST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const s = sessionFrom(req);
-  if (s && !hasPerm(s.perms, [PERM.MARKET])) return NextResponse.json({ error: "🔐 需要「行情瀏覽」權限" }, { status: 403 });
+  if (s && !hasPerm(s.perms, [PERM.NEWS])) return NextResponse.json({ error: "🔐 需要「重大新聞與研究」權限" }, { status: 403 });
   const p = req.nextUrl.searchParams;
   const since = p.get("since") ?? "";
   if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return NextResponse.json({ error: "since 格式是 YYYY-MM-DD" }, { status: 400 });

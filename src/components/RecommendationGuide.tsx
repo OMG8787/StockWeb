@@ -1,4 +1,5 @@
 import Link from "next/link";
+import PermLink from "@/components/PermLink";
 
 /**
  * 「本站推薦以誰為主」說明（2026-10-15 使用者：「現在推薦股票就散落各地，然後推薦的還都沒有重複，不知道到底以誰為主」）。
@@ -16,9 +17,9 @@ export default function RecommendationGuide({ variant = "compact", context }: { 
           AI 建議名單
         </Link>
         ，所有名單一次看請到{" "}
-        <Link href="/overview" className="text-(--accent) underline">
+        <PermLink href="/overview" className="text-(--accent) underline">
           推薦總覽
-        </Link>
+        </PermLink>
         。
       </p>
     );
@@ -44,7 +45,7 @@ export default function RecommendationGuide({ variant = "compact", context }: { 
         </li>
       </ol>
       <p className="mt-2 text-xs text-(--text-muted)">
-        各名單過去推薦的成績：<Link href="/review" className="text-(--accent) underline">📈 推薦回顧</Link>、
+        各名單過去推薦的成績：<PermLink href="/review" className="text-(--accent) underline">📈 推薦回顧</PermLink>、
         <Link href="/scoreboard" className="text-(--accent) underline">成績看板</Link>。
       </p>
     </details>

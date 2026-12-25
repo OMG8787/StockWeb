@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PermLink from "@/components/PermLink";
 import { useState } from "react";
 import { api, runBusy } from "./api";
 import { cardCls } from "@/components/auth/ui";
@@ -128,7 +129,7 @@ export default function AiStrategyPanel({ onCreated }: { onCreated: (text: strin
 
           <p className="text-xs text-(--text-muted)">
             實際成績：<Link href="/scoreboard" className="text-(--accent) underline">成績看板</Link>（每天的評等事後表現）、
-            <Link href="/review" className="text-(--accent) underline">推薦回顧</Link>（每次推薦照建議操作的結果）。
+            <PermLink href="/review" className="text-(--accent) underline">推薦回顧</PermLink>（每次推薦照建議操作的結果）。
           </p>
         </div>
       )}

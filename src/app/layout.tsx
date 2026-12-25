@@ -60,7 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <ChatWidget />
       <PriceAlertWatcher />
       {/* 策略即時提醒：有權限的帳號在任何頁面都會背景追蹤（設定在 /strategies/alerts） */}
-      <RequirePerm need={[PERM.STRATEGY_LAB]}>
+      <RequirePerm need={[PERM.ALERTS]}>
         <AlertWatcher />
       </RequirePerm>
       <PageAutoRefresh />

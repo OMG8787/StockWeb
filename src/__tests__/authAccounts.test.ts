@@ -21,7 +21,7 @@ import {
   verifyPassword,
 } from "@/lib/auth/accounts";
 import { MemoryStore, getStore, setStoreForTests } from "@/lib/auth/store";
-import { PERM, canSeePath, hasPerm, parsePerms, routeAccess } from "@/lib/auth/permissions";
+import { PERM, canSeePath, formatPerms, hasPerm, parsePerms, parsePermsInput, routeAccess } from "@/lib/auth/permissions";
 import { NextResponse } from "next/server";
 import { decodeSession, encodeSession, writeSessionCookies } from "@/lib/auth/sessionCookie";
 
@@ -239,7 +239,26 @@ describe("權限與網址", () => {
   it("最高管理員不受限制、未知代碼會被忽略", () => {
     expect(hasPerm([PERM.SUPER_ADMIN], [PERM.ACTION])).toBe(true);
     expect(canSeePath([PERM.MARKET], "/portfolio")).toBe(false);
-    expect(parsePerms("30, 31|99,abc")).toEqual([30, 31]);
+    expect(parsePerms("v2,30, 31|99,abc")).toEqual([30, 31]);
+  });
+
+  it("2026-12-25 權限拆分：舊格式字串自動展開（功能不變）、新格式與管理員勾選照原樣", () => {
+    // 舊的行情瀏覽／今日建議／模擬倉與策略 → 展開成拆分後的全部
+    expect(parsePerms("30,32,36")).toEqual([30, 32, 36, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]);
+    expect(parsePerms("30, 31|99,abc")).toEqual([30, 31, 40, 41, 42, 43, 44]);
+    // 新格式：管理員取消了全球市場就真的沒有
+    expect(parsePerms("v2,30,41")).toEqual([30, 41]);
+    expect(formatPerms([41, 30])).toBe("v2,30,41");
+    expect(parsePerms(formatPerms([30]))).toEqual([30]);
+    expect(parsePermsInput([30, "42", 999])).toEqual([30, 42]);
+    expect(parsePermsInput("30,31")).toEqual([]); // 管理員送來的必須是陣列
+    // 拆分後的網址
+    expect(canSeePath([PERM.MARKET], "/global")).toBe(false);
+    expect(canSeePath([PERM.MARKET, PERM.GLOBAL], "/global")).toBe(true);
+    expect(canSeePath([PERM.STRATEGY_LAB], "/strategies/backtest")).toBe(false);
+    expect(canSeePath([PERM.BACKTEST], "/api/strategy/strategies")).toBe(true); // 共用 API
+    expect(canSeePath([PERM.MARKET], "/api/no-such-thing")).toBe(false); // 沒登記＝只有最高管理員
+    expect(canSeePath([PERM.SUPER_ADMIN], "/api/no-such-thing")).toBe(true);
   });
 
   it("登入 cookie 被竄改就無效", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import PermLink from "@/components/PermLink";
 import { useState } from "react";
 import { api, runBusy } from "./api";
 import { cardCls } from "@/components/auth/ui";
@@ -50,7 +50,7 @@ export default function TemplateGallery({ onCreated }: { onCreated: (text: strin
         <>
           <p className="text-sm text-(--text-muted)">
             按「一鍵建立」就會在你的帳號建好需要的參考指標與策略。每張卡片的「📊 回測」是 198 檔台股過去 3 年的實測：「第一版策略」是從約 1,500 種組合回測選出、兩段期間都贏買進持有的；其他範本多數表現不理想，只建議當參考。建議先用{" "}
-            <Link href="/strategies/backtest" className="text-(--accent) underline">⏪ 策略回測</Link> 跑過去 1～3 年、或開模擬倉比較後再調整。
+            <PermLink href="/strategies/backtest" className="text-(--accent) underline">⏪ 策略回測</PermLink> 跑過去 1～3 年、或開模擬倉比較後再調整。
             想跟 AI 推薦用同一套邏輯，選「AI 推薦風格」兩個範本。
           </p>
           {error && <p className="text-sm text-(--price-up)">{error}</p>}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PERM, PERMISSION_LIST, ROLE_TEMPLATES, STRATEGIES, type PermCode } from "@/lib/auth/permissions";
+import { PERM, PERMISSION_LIST, PERM_GROUPS, ROLE_TEMPLATES, STRATEGIES, type PermCode } from "@/lib/auth/permissions";
 import { useProfile } from "@/lib/auth/useProfile";
 import { btnGhost, btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import FeedbackPanel from "./FeedbackPanel";
@@ -189,8 +189,18 @@ export default function AdminClient() {
         <>
           <CreateUserForm isSuper={isSuper} busy={busy} run={run} />
           <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
-            <table className="w-full min-w-[900px]">
+            <table className="w-full min-w-[1500px]">
               <thead className="border-b border-(--gridline)">
+                {/* 權限依功能分組（2026-12-25 拆成每個頁面一項，分組才好找） */}
+                <tr>
+                  <th className={th} />
+                  {PERM_GROUPS.map((g) => (
+                    <th key={g} colSpan={PERMISSION_LIST.filter((p) => p.group === g).length} className={`${th} border-x border-(--gridline) text-center`}>
+                      {g}
+                    </th>
+                  ))}
+                  <th className={th} colSpan={3} />
+                </tr>
                 <tr>
                   <th className={th}>帳號</th>
                   {PERMISSION_LIST.map((p) => (
@@ -559,17 +569,22 @@ function CreateUserForm({ isSuper, busy, run }: { isSuper: boolean; busy: boolea
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-        {PERMISSION_LIST.map((p) => (
-          <label key={p.code} className="flex items-center gap-1" title={p.detail}>
-            <input
-              type="checkbox"
-              checked={perms.includes(p.code)}
-              disabled={p.code === PERM.SUPER_ADMIN && !isSuper}
-              onChange={(e) => setPerms(e.target.checked ? [...perms, p.code] : perms.filter((c) => c !== p.code))}
-            />
-            {p.label}
-          </label>
+      <div className="space-y-1 text-sm">
+        {PERM_GROUPS.map((g) => (
+          <div key={g} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="w-24 shrink-0 text-xs font-semibold text-(--text-muted)">{g}</span>
+            {PERMISSION_LIST.filter((p) => p.group === g).map((p) => (
+              <label key={p.code} className="flex items-center gap-1" title={p.detail}>
+                <input
+                  type="checkbox"
+                  checked={perms.includes(p.code)}
+                  disabled={p.code === PERM.SUPER_ADMIN && !isSuper}
+                  onChange={(e) => setPerms(e.target.checked ? [...perms, p.code] : perms.filter((c) => c !== p.code))}
+                />
+                {p.label}
+              </label>
+            ))}
+          </div>
         ))}
       </div>
       <label className="flex items-center gap-2 text-sm">

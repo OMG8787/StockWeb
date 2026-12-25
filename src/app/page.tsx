@@ -5,7 +5,8 @@ import MacroCard from "@/components/MacroCard";
 import WatchlistSection from "@/components/WatchlistSection";
 import DailyBriefCard from "@/components/DailyBriefCard";
 import RequirePerm from "@/components/RequirePerm";
-import { PERM } from "@/lib/auth/permissions";
+import { PERM, hasPerm } from "@/lib/auth/permissions";
+import { pageSession } from "@/lib/auth/pageSession";
 import SimPortfolioCard from "@/components/simPortfolio/SimPortfolioCard";
 import LiveIndices from "@/components/LiveIndices";
 import LiveMoversBoard from "@/components/LiveMoversBoard";
@@ -60,7 +61,10 @@ function BlockSkeleton({ height }: { height: string }) {
   return <div className={`${height} animate-pulse rounded-lg border border-(--gridline) bg-(--surface-1)`} aria-hidden />;
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  // 沒有權限的區塊在伺服器端就不算、不送出（2026-12-25 使用者：「有權限的人才能看到自己可以使用的功能」）
+  const perms = (await pageSession())?.perms ?? [];
+  const can = (code: number) => hasPerm(perms, [code]);
   return (
     <div className="space-y-10">
       <section
@@ -99,12 +103,14 @@ export default function HomePage() {
           >
             前往搜尋 / 篩選
           </Link>
-          <Link
-            href="/highlights"
-            className="rounded-full border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium transition-transform hover:-translate-y-0.5 hover:bg-(--page-plane)"
-          >
-            每日焦點榜單
-          </Link>
+          {can(PERM.HIGHLIGHTS) && (
+            <Link
+              href="/highlights"
+              className="rounded-full border border-(--gridline) bg-(--surface-2) px-4 py-2 text-sm font-medium transition-transform hover:-translate-y-0.5 hover:bg-(--page-plane)"
+            >
+              每日焦點榜單
+            </Link>
+          )}
         </div>
       </section>
 
@@ -124,15 +130,19 @@ export default function HomePage() {
             <MarketDashboardSection />
           </Suspense>
         </div>
-        <Suspense fallback={<div className="mt-4"><BlockSkeleton height="h-40" /></div>}>
-          <FundFlowSection />
-        </Suspense>
-        <Suspense fallback={<div className="mt-4"><BlockSkeleton height="h-56" /></div>}>
-          <GlobalStripSection />
-        </Suspense>
+        {can(PERM.MARKET_HEAT) && (
+          <Suspense fallback={<div className="mt-4"><BlockSkeleton height="h-40" /></div>}>
+            <FundFlowSection />
+          </Suspense>
+        )}
+        {can(PERM.GLOBAL) && (
+          <Suspense fallback={<div className="mt-4"><BlockSkeleton height="h-56" /></div>}>
+            <GlobalStripSection />
+          </Suspense>
+        )}
         {/* 總經卡片放在分頁外面（台股/美股分頁都看得到），用 Suspense 串流、不擋首屏；
             沒有 FRED 金鑰時改用公開 CSV（fred.ts），一樣會顯示。 */}
-        {isMacroConfigured() && (
+        {isMacroConfigured() && can(PERM.GLOBAL) && (
           <Suspense
             fallback={<div className="mt-3 h-40 animate-pulse rounded-lg border border-(--gridline) bg-(--surface-1)" aria-hidden />}
           >
@@ -157,7 +167,7 @@ export default function HomePage() {
             </Link>
           </div>
           <p className="mb-2 text-xs text-(--text-muted)">
-            今天漲跌最多、成交最熱的股票；本站的推薦請看 <Link href="/overview" className="text-(--accent) underline">推薦總覽</Link>（以「本站建議」為準）。
+            今天漲跌最多、成交最熱的股票{can(PERM.OVERVIEW) && <>；本站的推薦請看 <Link href="/overview" className="text-(--accent) underline">推薦總覽</Link>（以「本站建議」為準）</>}。
           </p>
           <Suspense fallback={<BlockSkeleton height="h-72" />}>
             <HomeMovers />
