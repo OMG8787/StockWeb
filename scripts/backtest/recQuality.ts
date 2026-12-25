@@ -392,14 +392,16 @@ function dailyT(trades: Trade[], get: (t: Trade) => number | null, lag: number):
  * 組合模擬（照建議操作）：資金分成 slots 份（＝方案的名單上限），每檔部位固定 1 份，空著的份數＝現金；
  * 同時持有超過 slots 檔時（移出名單但還沒出場）改成等權分配。回傳累積報酬與最大回撤（%）。
  */
-function portfolioStats(trades: Trade[], dates: string[], slots: number): { total: number; mdd: number; invested: number } {
+/** idle：空位的報酬來源（undefined＝現金 0%）；回傳某日空位的日報酬 %（2026-12-26 加：分辨「選股不夠好」與「資金沒滿倉」） */
+function portfolioStats(trades: Trade[], dates: string[], slots: number, idle?: (date: string) => number): { total: number; mdd: number; invested: number } {
   const by = new Map<string, number[]>();
   for (const t of trades) for (const [d, r] of t.daily) by.set(d, [...(by.get(d) ?? []), r]);
   let nav = 1, peak = 1, mdd = 0, inv = 0;
   for (const d of dates) {
     const rs = by.get(d) ?? [];
     if (rs.length) inv += Math.min(1, rs.length / slots);
-    nav *= 1 + rs.reduce((a, b) => a + b, 0) / Math.max(slots, rs.length) / 100;
+    const free = Math.max(0, slots - rs.length);
+    nav *= 1 + (rs.reduce((a, b) => a + b, 0) + (idle ? free * idle(d) : 0)) / Math.max(slots, rs.length) / 100;
     peak = Math.max(peak, nav);
     mdd = Math.min(mdd, (nav / peak - 1) * 100);
   }
@@ -463,12 +465,28 @@ function run(p: PeriodConfig, splits: Array<[string, string, string]>) {
     const b = benchStats(d.bench, dates);
     console.log(`\n### 組合模擬（照建議操作；資金分成「名單上限」份、每檔 1 份、空位＝現金；扣成本）——${label}\n`);
     console.log(`同期 0050 買進持有：累積 ${f1(b.total)}%、最大回撤 ${f1(b.mdd)}%\n`);
-    console.log("| 方案 | 累積報酬% | 最大回撤% | 平均資金使用率 |");
-    console.log("|---|---:|---:|---:|");
+    // 空位放 0050：0050 當日報酬（收盤對收盤）；「弱市放現金」＝前一個交易日收盤加權 < MA60 時，當天空位報酬 0
+    // （d.weak 是用當天收盤判斷的，直接拿來決定同一天的報酬會偷看未來，所以一定要用前一天的旗標）
+    const prevWeak = new Set<string>();
+    d.cal.forEach((x, k) => {
+      if (k > 0 && d.weak.has(d.cal[k - 1])) prevWeak.add(x);
+    });
+    const bIdx = d.bench.map((c) => c.time);
+    const benchDay = (date: string) => {
+      const k = bIdx.indexOf(date);
+      return k > 0 ? (d.bench[k].close / d.bench[k - 1].close - 1) * 100 : 0;
+    };
+    console.log("| 方案 | 累積報酬% | 最大回撤% | 平均資金使用率 | 空位放0050 累積／回撤 | 空位放0050、弱市放現金 累積／回撤 |");
+    console.log("|---|---:|---:|---:|---|---|");
     for (const sm of sims) {
-      const ps = portfolioStats(sm.trades.filter((t) => t.date >= from && t.date <= to), dates, sm.pol.limit);
-      console.log(`| ${sm.pol.key} | ${f1(ps.total)} | ${f1(ps.mdd)} | ${ps.invested.toFixed(0)}% |`);
+      const ts = sm.trades.filter((t) => t.date >= from && t.date <= to);
+      const ps = portfolioStats(ts, dates, sm.pol.limit);
+      const p1 = portfolioStats(ts, dates, sm.pol.limit, benchDay);
+      const p2 = portfolioStats(ts, dates, sm.pol.limit, (x) => (prevWeak.has(x) ? 0 : benchDay(x)));
+      console.log(`| ${sm.pol.key} | ${f1(ps.total)} | ${f1(ps.mdd)} | ${ps.invested.toFixed(0)}% | ${f1(p1.total)}／${f1(p1.mdd)} | ${f1(p2.total)}／${f1(p2.mdd)} |`);
     }
+    const t1 = portfolioStats([], dates, 1, (x) => (prevWeak.has(x) ? 0 : benchDay(x)));
+    console.log(`\n只用大盤濾網持有 0050（前一日加權<MA60 放現金，未扣切換成本）：累積 ${f1(t1.total)}%、最大回撤 ${f1(t1.mdd)}%`);
   }
   if (weights.length) {
     const last = weights[weights.length - 1];
