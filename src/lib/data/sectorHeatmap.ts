@@ -34,7 +34,8 @@ const LOW_COVERAGE_PCT = 50;
 /** 不放進熱力圖的產業別（不是一般產業） */
 const SKIP_SECTORS = new Set(["未分類", "存託憑證", "ETF"]);
 
-export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promise<SectorHeatmap> {
+/** 熱力圖的個股輸入（全市場報價＋產業別；類股資金統整也用這份）。eligible＝符合條件的檔數。 */
+export async function loadSectorStocks(exchange: HeatmapExchange): Promise<{ inputs: HeatmapStockInput[]; tradeDate: string | null; eligible: number }> {
   const [universe, quotes, profiles] = await Promise.all([
     getTwUniverse(),
     getMarketQuoteMapRetryOnce("TW"),
@@ -63,8 +64,13 @@ export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promi
       sharesOutstanding: profiles.get(e.symbol)?.sharesOutstanding,
     });
   }
-  const { sizeBy, sectors } = buildSectorHeatmap(inputs);
   const tradeDate = [...dateCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  return { inputs, tradeDate, eligible };
+}
+
+export async function getSectorHeatmap(exchange: HeatmapExchange = "all"): Promise<SectorHeatmap> {
+  const { inputs, tradeDate, eligible } = await loadSectorStocks(exchange);
+  const { sizeBy, sectors } = buildSectorHeatmap(inputs);
   const quoteCoverage = eligible > 0 ? Math.round((inputs.length / eligible) * 100) : 0;
   return {
     exchange,

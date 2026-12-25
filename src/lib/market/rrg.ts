@@ -31,6 +31,14 @@ export const RRG_QUADRANT_LABEL: Record<RrgQuadrant, string> = {
   improving: "改善",
 };
 
+/** 象限的白話說法 */
+export const RRG_QUADRANT_PLAIN: Record<RrgQuadrant, string> = {
+  leading: "強又續強",
+  weakening: "強但力道減",
+  lagging: "弱又續弱",
+  improving: "弱但轉強中",
+};
+
 export interface RrgPoint {
   date: string;
   ratio: number;

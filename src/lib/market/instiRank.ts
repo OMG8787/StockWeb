@@ -65,6 +65,18 @@ export interface InstiRankRow {
   streak: InstiStreak;
 }
 
+/** 期間（最新 days 天）各代號合計買賣超股數 */
+export function sumInstiNetShares(tables: InstiDayTable[], investor: InstiInvestor, days: number, symbols?: Set<string>): Map<string, number> {
+  const sum = new Map<string, number>();
+  for (const t of tables.slice(0, days)) {
+    for (const [code, row] of Object.entries(t.rows)) {
+      if (symbols && !symbols.has(code)) continue;
+      sum.set(code, (sum.get(code) ?? 0) + pickInvestor(row, investor));
+    }
+  }
+  return sum;
+}
+
 /**
  * 依期間（最新 days 天）合計買賣超排行；buy＝合計 > 0 由大到小，sell＝合計 < 0 由小到大。
  * symbols 有給時只排這些代號（例如只排上市或只排上櫃）。
@@ -77,14 +89,7 @@ export function rankInstitutional(
   limit: number,
   symbols?: Set<string>
 ): InstiRankRow[] {
-  const period = tables.slice(0, days);
-  const sum = new Map<string, number>();
-  for (const t of period) {
-    for (const [code, row] of Object.entries(t.rows)) {
-      if (symbols && !symbols.has(code)) continue;
-      sum.set(code, (sum.get(code) ?? 0) + pickInvestor(row, investor));
-    }
-  }
+  const sum = sumInstiNetShares(tables, investor, days, symbols);
   return [...sum.entries()]
     .filter(([, net]) => (side === "buy" ? net > 0 : net < 0))
     .sort((a, b) => (side === "buy" ? b[1] - a[1] : a[1] - b[1]) || (a[0] < b[0] ? -1 : 1))

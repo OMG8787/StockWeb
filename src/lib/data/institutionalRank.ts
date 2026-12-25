@@ -91,7 +91,8 @@ async function candidateDates(): Promise<string[]> {
 
 async function loadTables(
   dates: string[],
-  exchange: InstiRankExchange
+  exchange: InstiRankExchange,
+  maxTables: number = MAX_HISTORY_DAYS
 ): Promise<{ tables: InstiDayTable[]; partial: boolean; codesByExchange: Map<string, "TWSE" | "TPEX"> }> {
   const started = Date.now();
   let networkCalls = 0;
@@ -99,7 +100,7 @@ async function loadTables(
   const tables: InstiDayTable[] = [];
   const codesByExchange = new Map<string, "TWSE" | "TPEX">();
 
-  for (let i = 0; i < dates.length && tables.length < MAX_HISTORY_DAYS; i++) {
+  for (let i = 0; i < dates.length && tables.length < maxTables; i++) {
     const compact = dates[i].replace(/-/g, "");
     const rows: Record<string, [number, number, number]> = {};
     let ok = true;
@@ -127,12 +128,18 @@ async function loadTables(
     if (!ok) {
       // 最新那天（今天或剛收盤）還沒公布：略過它繼續往前；其餘缺天＝截斷
       if (tables.length === 0 && i === 0 && !partial) continue;
-      if (!partial) partial = tables.length < MAX_HISTORY_DAYS;
+      if (!partial) partial = tables.length < maxTables;
       break;
     }
     tables.push({ date: dates[i], rows });
   }
   return { tables, partial, codesByExchange };
+}
+
+/** 最近 days 個交易日的法人整包表（新到舊），跟雙榜同一份來源與快取；類股資金統整用。 */
+export async function getRecentInstiTables(exchange: InstiRankExchange, days: number): Promise<InstiDayTable[]> {
+  const { tables } = await loadTables(await candidateDates(), exchange, days);
+  return tables;
 }
 
 interface CachedRank {

@@ -2,16 +2,18 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { RrgExchange, SectorRrg, SectorRrgItem } from "@/lib/data/sectorIndices";
+import type { RrgSummary } from "@/lib/market/rrgSummary";
 import ChartHover from "@/components/charts/ChartHover";
-import { RRG_QUADRANT_LABEL, rrgQuadrant, type RrgQuadrant } from "@/lib/market/rrg";
+import { RRG_QUADRANT_LABEL, RRG_QUADRANT_PLAIN, rrgQuadrant, type RrgQuadrant } from "@/lib/market/rrg";
 import { labelWidth, placeLabels, type LabelPlacement } from "@/lib/market/rrgLabels";
 import { fmtPct, pctTextClass } from "./marketFormat";
+import { RrgBreakdown, RrgConclusions } from "./SectorRrgSummary";
 
 const QUADRANT_STYLE: Record<RrgQuadrant, { fill: string; dot: string; hint: string }> = {
-  leading: { fill: "var(--candy-mint-soft)", dot: "var(--candy-mint)", hint: "相對大盤強、且還在變強" },
-  weakening: { fill: "var(--candy-lemon-soft)", dot: "var(--candy-peach)", hint: "相對大盤強、但動能轉弱" },
-  lagging: { fill: "var(--candy-pink-soft)", dot: "var(--candy-pink)", hint: "相對大盤弱、且還在變弱" },
-  improving: { fill: "var(--candy-sky-soft)", dot: "var(--candy-sky)", hint: "相對大盤弱、但動能轉強" },
+  leading: { fill: "var(--candy-mint-soft)", dot: "var(--candy-mint)", hint: RRG_QUADRANT_PLAIN.leading },
+  weakening: { fill: "var(--candy-lemon-soft)", dot: "var(--candy-peach)", hint: RRG_QUADRANT_PLAIN.weakening },
+  lagging: { fill: "var(--candy-pink-soft)", dot: "var(--candy-pink)", hint: RRG_QUADRANT_PLAIN.lagging },
+  improving: { fill: "var(--candy-sky-soft)", dot: "var(--candy-sky)", hint: RRG_QUADRANT_PLAIN.improving },
 };
 const ORDER: RrgQuadrant[] = ["leading", "weakening", "improving", "lagging"];
 
@@ -19,8 +21,8 @@ const ORDER: RrgQuadrant[] = ["leading", "weakening", "improving", "lagging"];
 const SHORT_TAIL = 2;
 /** 手機用較小的 viewBox，文字才不會跟著整張圖縮到看不清 */
 const LAYOUT = {
-  wide: { W: 640, H: 520, PAD: 36, FONT: 11 },
-  compact: { W: 360, H: 440, PAD: 22, FONT: 12 },
+  wide: { W: 640, H: 520, PAD: 36, FONT: 11, KEY: 3 },
+  compact: { W: 360, H: 440, PAD: 22, FONT: 12, KEY: 2 },
 };
 const COMPACT_QUERY = "(max-width: 639px)";
 const subscribeCompact = (cb: () => void) => {
@@ -34,19 +36,28 @@ const EXCHANGES: Array<{ id: RrgExchange; label: string; bench: string }> = [
   { id: "TPEX", label: "上櫃", bench: "櫃買指數" },
 ];
 
+type RrgData = SectorRrg & { summary?: RrgSummary };
+
 export default function SectorRrgPanel() {
   const [exchange, setExchange] = useState<RrgExchange>("TWSE");
   // 兩個市場各存一份，切回來不用重抓
-  const [loaded, setLoaded] = useState<Partial<Record<RrgExchange, { data?: SectorRrg; error?: string }>>>({});
+  const [loaded, setLoaded] = useState<Partial<Record<RrgExchange, { data?: RrgData; error?: string }>>>({});
   const data = loaded[exchange]?.data ?? null;
   const error = loaded[exchange]?.error ?? "";
   const meta = EXCHANGES.find((e) => e.id === exchange) ?? EXCHANGES[0];
   const compact = useSyncExternalStore(subscribeCompact, () => window.matchMedia(COMPACT_QUERY).matches, () => false);
-  const { W, H, PAD, FONT } = compact ? LAYOUT.compact : LAYOUT.wide;
+  const { W, H, PAD, FONT, KEY } = compact ? LAYOUT.compact : LAYOUT.wide;
   // picked＝點下方名稱固定標示；hovered＝游標／手指指到的類股（優先）
   const [picked, setPicked] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const focus = hovered ?? picked;
+  const [showTail, setShowTail] = useState(true);
+  /** 從文字結論點類股：在圖上標出並捲到圖 */
+  const pickFromText = (name: string) => {
+    setPicked(name);
+    setHovered(null);
+    document.getElementById("rrg-chart")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
 
   const fetched = loaded[exchange] != null;
   useEffect(() => {
@@ -55,7 +66,7 @@ export default function SectorRrgPanel() {
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
-        setLoaded((s) => ({ ...s, [exchange]: { data: json as SectorRrg } }));
+        setLoaded((s) => ({ ...s, [exchange]: { data: json as RrgData } }));
       })
       .catch((e: Error) => setLoaded((s) => ({ ...s, [exchange]: { error: e.message || "取得類股輪動圖失敗" } })));
   }, [exchange, fetched]);
@@ -83,12 +94,16 @@ export default function SectorRrgPanel() {
   const labels = (() => {
     const head = (it: SectorRrgItem) => it.tail[it.tail.length - 1];
     const far = (it: SectorRrgItem) => Math.hypot(head(it).ratio - 100, head(it).momentum - 100);
-    const corner = { w: labelWidth("領先", 13) + 12, h: 22 };
+    const corner = { w: labelWidth("弱但轉強中", 11) + 14, h: 36 };
+    // 只標各象限離中心最遠的幾個重點類股；其他類股的點也要避開
+    const key = new Set(ORDER.flatMap((q) => [...grouped[q]].sort((a, b) => far(b) - far(a)).slice(0, KEY).map((it) => it.name)));
+    const point = (it: SectorRrgItem) => ({ name: it.name, x: sx(head(it).ratio), y: sy(head(it).momentum) });
+    const others = (data?.items ?? []).filter((it) => !key.has(it.name)).map((it) => ({ x: point(it).x - 6, y: point(it).y - 6, w: 12, h: 12 }));
     return placeLabels(
-      [...(data?.items ?? [])].sort((a, b) => far(b) - far(a)).map((it) => ({ name: it.name, x: sx(head(it).ratio), y: sy(head(it).momentum) })),
+      (data?.items ?? []).filter((it) => key.has(it.name)).sort((a, b) => far(b) - far(a)).map(point),
       FONT,
       { x: PAD, y: PAD, w: W - PAD * 2, h: H - PAD * 2 },
-      [PAD, W - PAD - corner.w].flatMap((x) => [PAD, H - PAD - corner.h].map((y) => ({ x, y, ...corner }))),
+      [...others, ...[PAD, W - PAD - corner.w].flatMap((x) => [PAD, H - PAD - corner.h].map((y) => ({ x, y, ...corner })))],
     );
   })();
   /** 指到的類股一定要有名稱：避讓時放不下就直接貼在點旁邊 */
@@ -101,7 +116,7 @@ export default function SectorRrgPanel() {
     return { name: it.name, x: right ? x + 7 : x - 7, y: sy(head.momentum) + 4, anchor: right ? "start" : "end", box: { x, y: 0, w: 0, h: 0 }, leader: false };
   };
   // 平常只畫最近 SHORT_TAIL 點的淡尾跡，避免 30 多條線糊在一起；指到（或點選）某類股才畫完整 6 週尾跡
-  const tailOf = (it: SectorRrgItem) => (focus === it.name ? it.tail : it.tail.slice(-SHORT_TAIL));
+  const tailOf = (it: SectorRrgItem) => (focus === it.name ? it.tail : it.tail.slice(showTail ? -SHORT_TAIL : -1));
   const hoverPoints = (data?.items ?? []).flatMap((it) =>
     tailOf(it).map((p) => ({
       key: `${it.name}|${p.date}`,
@@ -142,7 +157,7 @@ export default function SectorRrgPanel() {
         </div>
       </div>
       <p className="mt-1 text-xs text-(--text-muted)">
-        {meta.label}類股對{meta.bench}的相對強度（橫軸 RS-Ratio）與相對動能（縱軸 RS-Momentum），週資料、點類股可看最近 6 週尾跡；類股常依「改善 → 領先 → 轉弱 → 落後」順時針輪動。
+        {meta.label}類股對{meta.bench}的相對強度（橫軸 RS-Ratio）與相對動能（縱軸 RS-Momentum），週資料。尾跡＝這個類股最近走過的路徑，點類股可看 6 週；類股常依「改善 → 領先 → 轉弱 → 落後」順時針輪動。
         {data?.asOf && ` 最新一週：${data.asOf}。`}
       </p>
       {error && <p className="mt-3 text-sm text-(--price-up)">{error}</p>}
@@ -155,13 +170,20 @@ export default function SectorRrgPanel() {
       )}
       {data && data.items.length > 0 && (
         <>
+          {data.summary && <RrgConclusions summary={data.summary} onPick={pickFromText} />}
+          <div id="rrg-chart" className="mt-3 flex justify-end">
+            <label className="flex items-center gap-1.5 text-xs text-(--text-secondary)">
+              <input type="checkbox" checked={showTail} onChange={(e) => setShowTail(e.target.checked)} />
+              顯示尾跡
+            </label>
+          </div>
           <ChartHover
             width={W}
             height={H}
             points={hoverPoints}
             label={`${meta.label}類股相對輪動圖`}
             mode="xy"
-            className="mx-auto mt-3 max-w-3xl"
+            className="mx-auto mt-1 max-w-3xl"
             key={exchange}
             // 游標移到空白處時保留目前類股的完整尾跡，才滑得到較早的點；移出圖表才收起
             onActive={(k) => k && setHovered(k.split("|")[0])}
@@ -174,15 +196,24 @@ export default function SectorRrgPanel() {
             <rect x={PAD} y={PAD} width={cx - PAD} height={cy - PAD} fill={QUADRANT_STYLE.improving.fill} rx="10" />
             <line x1={cx} x2={cx} y1={PAD} y2={H - PAD} stroke="var(--baseline)" />
             <line x1={PAD} x2={W - PAD} y1={cy} y2={cy} stroke="var(--baseline)" />
-            <g fontSize="13" fontWeight="700" fill="var(--text-secondary)">
-              <text x={W - PAD - 8} y={PAD + 18} textAnchor="end">領先</text>
-              <text x={W - PAD - 8} y={H - PAD - 8} textAnchor="end">轉弱</text>
-              <text x={PAD + 8} y={H - PAD - 8}>落後</text>
-              <text x={PAD + 8} y={PAD + 18}>改善</text>
-            </g>
+            {(
+              [
+                ["leading", W - PAD - 8, PAD + 18, "end"],
+                ["weakening", W - PAD - 8, H - PAD - 22, "end"],
+                ["lagging", PAD + 8, H - PAD - 22, "start"],
+                ["improving", PAD + 8, PAD + 18, "start"],
+              ] as const
+            ).map(([q, x, y, anchor]) => (
+              <text key={q} x={x} y={y} textAnchor={anchor} fontSize="13" fontWeight="700" fill="var(--text-secondary)">
+                {RRG_QUADRANT_LABEL[q]}
+                <tspan x={x} dy="14" fontSize="11" fontWeight="400">
+                  {RRG_QUADRANT_PLAIN[q]}
+                </tspan>
+              </text>
+            ))}
             <g fontSize="11" fill="var(--text-muted)">
-              <text x={W / 2} y={H - 8} textAnchor="middle">RS-Ratio（相對強度）→</text>
-              <text x={12} y={H / 2} textAnchor="middle" transform={`rotate(-90 12 ${H / 2})`}>RS-Momentum（相對動能）→</text>
+              <text x={W / 2} y={H - 8} textAnchor="middle">RS-Ratio 相對強度（比大盤強或弱）→</text>
+              <text x={12} y={H / 2} textAnchor="middle" transform={`rotate(-90 12 ${H / 2})`}>RS-Momentum 相對動能（在變強或變弱）→</text>
             </g>
             {data.items.map((it) => {
               const dim = focus != null && focus !== it.name;
@@ -237,8 +268,9 @@ export default function SectorRrgPanel() {
             ))}
           </div>
           <p className="mt-2 text-xs text-(--text-muted)">
-            括號內為最近一週類股指數漲跌幅。圖上只標得下的名稱（避免重疊），其餘把游標移到點上、或點下方名稱查看。計算方式：{data.method}。輪動位置描述相對強弱，不是買賣建議。
+            括號內為最近一週類股指數漲跌幅。圖上只標各區最突出的幾個類股（避免重疊），其餘把游標移到點上、或點下方名稱查看。計算方式：{data.method}。輪動位置描述相對強弱，不是買賣建議。
           </p>
+          {data.summary && <RrgBreakdown summary={data.summary} onPick={pickFromText} />}
         </>
       )}
     </section>
