@@ -4,7 +4,7 @@ import MarketDashboardView from "./MarketDashboardView";
 /** 首頁市場儀表板（伺服器元件，放在 Suspense 裡串流，不拖慢首屏）。抓不到就顯示「資料暫缺」，不用假數字頂替。 */
 export default async function MarketDashboardSection() {
   const data = await getMarketDashboard().catch(() => null);
-  if (!data) return <DashboardUnavailable title="市場儀表板" />;
+  if (!data) return <DashboardUnavailable title="台股市場儀表板" />;
   return <MarketDashboardView data={data} />;
 }
 

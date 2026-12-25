@@ -29,7 +29,9 @@ export default function MarketDashboardView({ data }: { data: MarketDashboard })
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id="market-dashboard-title" className="text-lg font-bold">
-          市場儀表板
+          台股市場儀表板
+          {/* 2026-12-25 使用者：「台股、美股都是相同的嗎?現在好像都一樣」——儀表板在台股／美股分頁外面、只用台股資料，標題要講清楚 */}
+          <span className="ml-2 text-xs font-normal text-(--text-muted)">依台股資料計算，切換上方台股／美股分頁不會改變</span>
         </h2>
         {time && <span className="text-xs text-(--text-muted)">更新於 {time}</span>}
       </div>
@@ -53,7 +55,7 @@ export function GaugeGrid({ gauges, wide = false }: { gauges: Gauge[]; wide?: bo
   );
 }
 
-export function DashboardSkeleton({ label = "市場儀表板" }: { label?: string }) {
+export function DashboardSkeleton({ label = "台股市場儀表板" }: { label?: string }) {
   return (
     <div className="rounded-2xl border border-(--gridline) bg-(--surface-1) p-4 sm:p-5" aria-busy="true" aria-label={`${label}載入中`}>
       <div className="h-6 w-32 animate-pulse rounded-lg bg-(--gridline)" />
