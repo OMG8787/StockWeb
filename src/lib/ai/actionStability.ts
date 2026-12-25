@@ -12,29 +12,27 @@
  * 盤中（08:30～14:30 報價即時）與 14:30～22:00（三大法人、融資融券陸續公布，輸入真的在變）不套用，照常隨資料更新。
  */
 
+import { isTwTradingDay, prevTwTradingDay } from "@/lib/marketStatus";
+
 /** 台北時間 08:30（試撮開始）＝報價開始即時變動，之前視為資料已定。 */
 const LIVE_START_MINUTES = 8 * 60 + 30;
 /** 台北時間 22:00：當天三大法人（約16:00）、融資融券（約21:00）都已公布，資料完整。 */
 const DATA_COMPLETE_MINUTES = 22 * 60;
-const DAY_MS = 86_400_000;
 /** 上一份名單紀錄的保存時間：夠撐過整個週末（週五 22:00 → 週一 08:30 約 58 小時）。 */
 export const LAST_LIST_TTL_MS = 62 * 60 * 60_000;
 
 /**
  * 現在若處在「資料已定」的時段，回傳這個時段的代號（＝資料所屬的最後一個交易日，台北日期）；否則 null。
  *  - 平日 22:00～隔天 08:30：key＝22:00 當天的日期（週一 08:30 前＝上週五）
- *  - 週六、週日整天：key＝上週五
- * 不處理國定假日（本站沒有假日行事曆；假日整天等同週末，但這裡只是少套用穩定，不會算錯資料）。
+ *  - 週六、週日與台股休市日整天：key＝最近一個交易日
+ * 交易日判斷用 marketStatus.ts 的 isTwTradingDay／prevTwTradingDay（全站同一份證交所休市表）。
  */
 export function frozenListEpochKey(now: Date): string | null {
   const t = new Date(now.getTime() + 8 * 3_600_000); // UTC 欄位＝台北時間
-  const wd = t.getUTCDay();
   const minutes = t.getUTCHours() * 60 + t.getUTCMinutes();
-  const dayKey = (shiftDays: number) => new Date(t.getTime() + shiftDays * DAY_MS).toISOString().slice(0, 10);
-  if (wd === 6) return dayKey(-1);
-  if (wd === 0) return dayKey(-2);
-  if (minutes < LIVE_START_MINUTES) return wd === 1 ? dayKey(-3) : dayKey(-1);
-  if (minutes >= DATA_COMPLETE_MINUTES) return dayKey(0);
+  if (!isTwTradingDay(now)) return prevTwTradingDay(now);
+  if (minutes < LIVE_START_MINUTES) return prevTwTradingDay(now);
+  if (minutes >= DATA_COMPLETE_MINUTES) return t.toISOString().slice(0, 10);
   return null;
 }
 

@@ -3,7 +3,7 @@ import { findInUniverse } from "@/lib/data/universe";
 import { getStockRating } from "@/lib/ai/stockRating";
 import { readRatingLog } from "@/lib/ai/ratingLog";
 import { taipeiNow } from "@/lib/auth/accounts";
-import { getMarketStatus } from "@/lib/marketStatus";
+import { getMarketStatus, nextTwTradingDay, prevTwTradingDay, twClosedReason } from "@/lib/marketStatus";
 import { AI_STRATEGY_ID, AI_STRATEGY_NAME, consensusBuy, ratingSignal, strategySignalSeries, type Signal } from "./history";
 import { INDICATOR_TYPE_MAP, type IndicatorNeed } from "./indicatorCatalog";
 import { DataCache, needsOf, rangeFor, warmUniverseBriefly, type Target } from "./runner";
@@ -170,9 +170,28 @@ async function tracksFor(userId: string, strategyIds: string[]): Promise<Map<str
   return out;
 }
 
+/** items 為空時的原因（API 欄位 emptyReason；休市不會讓 items 變空，休市時照最近一個交易日收盤計算） */
+export const ALERT_EMPTY_REASONS = {
+  "no-symbols": "追蹤名單是空的：手動輸入、關注清單、AI 建議名單、智能清單都沒有股票，或來源沒勾",
+  "no-strategies": "沒有選要檢查的策略",
+  "no-data": "名單裡的股票都抓不到資料，請稍後再試",
+} as const;
+export type AlertEmptyCode = keyof typeof ALERT_EMPTY_REASONS;
+export const alertEmptyReason = (code: AlertEmptyCode, extra?: string | null) => ({ code, text: extra ? `${ALERT_EMPTY_REASONS[code]}；${extra}` : ALERT_EMPTY_REASONS[code] });
+
 /** 即時提醒的一次檢查：追蹤名單裡每檔股票、每個策略「現在」的訊號（盤中用即時價補今天的日K），並回傳名單來源與清單內容 */
 export async function checkAlerts(userId: string, cfg: AlertTrackConfig) {
-  const marketOpen = getMarketStatus("TW") === "open" || getMarketStatus("US") === "open";
+  const now = new Date();
+  const twStatus = getMarketStatus("TW", now);
+  const marketOpen = twStatus === "open" || getMarketStatus("US", now) === "open";
+  // 台股狀態（認得證交所休市日）：休市時訊號是最近一個交易日的收盤，basedOn 寫那一天
+  const closedReason = twClosedReason(now);
+  const twMarket = {
+    status: twStatus,
+    tradingDay: !closedReason,
+    ...(closedReason ? { closedReason, basedOn: prevTwTradingDay(now) } : {}),
+    nextTradingDay: nextTwTradingDay(now),
+  };
   const tracked = await resolveTracked(userId, cfg);
   // AI 建議名單的移出原因（通知用）：只有追蹤 AI 名單時才讀，取最近 24 小時、每檔最新一筆
   const aiRemovals: AiRemovalInfo[] = [];
@@ -187,9 +206,14 @@ export async function checkAlerts(userId: string, cfg: AlertTrackConfig) {
   }
   // 大盤閘門：本站暫停新的建議買進時，AI 策略的買進不當成有效訊號通知（跟今日建議名單同一個判斷）
   const marketPause = weakMarketPauseText(await getTaiexBelowMa(WEAK_MARKET_MA_DAYS).catch(() => null));
-  const base = { at: new Date().toISOString(), marketOpen, lists: tracked.lists, aiRemovals, marketPause, truncated: tracked.truncated, items: [] as AlertCheckItem[] };
-  if (tracked.symbols.length === 0 || cfg.strategyIds.length === 0) return base;
+  const base = { at: now.toISOString(), marketOpen, twMarket, lists: tracked.lists, aiRemovals, marketPause, truncated: tracked.truncated, items: [] as AlertCheckItem[] };
+  if (tracked.symbols.length === 0) {
+    const aiPaused = cfg.trackAiPicks && marketPause && (tracked.lists.ai?.length ?? 0) === 0;
+    return { ...base, emptyReason: alertEmptyReason("no-symbols", aiPaused ? `AI 建議名單目前是空的（${marketPause}）` : null) };
+  }
+  if (cfg.strategyIds.length === 0) return { ...base, emptyReason: alertEmptyReason("no-strategies") };
   const rows = await compareStrategies(userId, tracked.symbols, cfg.strategyIds, { days: 2, live: true, maxSymbols: ALERT_LIMITS.maxSymbols });
+  if (rows.length === 0) return { ...base, emptyReason: alertEmptyReason("no-data") };
   const tracks = await tracksFor(userId, cfg.strategyIds);
   return {
     ...base,

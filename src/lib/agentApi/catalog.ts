@@ -194,7 +194,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[3], method: "GET", path: "/api/strategy/alerts", title: "即時提醒設定" },
   { group: G[3], method: "POST", path: "/api/strategy/alerts", title: "儲存即時提醒設定（也含智能清單設定）", body: "GET 回傳的 config，改要改的欄位後整份送回" },
   { group: G[3], method: "POST", path: "/api/strategy/alerts/check", title: "依目前設定檢查一次所有提醒名單",
-    returns: "marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen、at",
+    returns: "marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen（台股或美股現在是否在正式交易時段；台股認得證交所公告的休市日，假日是 false）、twMarket{status（open|pre-market|closed）、tradingDay（今天台股有沒有交易）、closedReason（休市原因，例如「台股休市（行憲紀念日）」，交易日沒有）、basedOn（休市時訊號用哪一天的收盤，交易日沒有）、nextTradingDay（下一個交易日 YYYY-MM-DD）}、emptyReason{code（no-symbols 名單為空|no-strategies 沒選策略|no-data 抓不到資料）、text}（只在 items 為空時出現；休市不會讓 items 變空，照最近一個交易日收盤計算）、at",
     note: "綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。" },
   {
     group: G[3], method: "GET", path: "/api/strategy/alerts/notices", title: "通知紀錄：網站跳過的每一則通知（哪個帳號、來源、規則、時間、內容）",
@@ -416,6 +416,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-25",
+    catalogVersion: "20d150e5c058",
+    items: [
+      "POST /api/strategy/alerts/check：marketOpen 認得證交所公告的台股休市日（國定假日是 false）；新增 twMarket（status、tradingDay、closedReason、basedOn、nextTradingDay）；items 為空時附 emptyReason{code、text}（名單為空／沒選策略／抓不到資料）。休市日照最近一個交易日收盤計算 track／verdict，不會因休市變空。",
+    ],
+  },
   {
     date: "2026-12-25",
     catalogVersion: "a576e093cf15",

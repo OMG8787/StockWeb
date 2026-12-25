@@ -31,7 +31,7 @@ import { formatTwReportDeadline } from "@/lib/data/twReportDeadline";
 import { formatRevenueMom } from "@/lib/data/monthlyRevenue";
 import { computeIndicatorState, computeSignals } from "@/lib/signals";
 import { describeIndicatorState, describeRecentCrosses, RECENT_CROSSES_TITLE } from "./indicators";
-import { getMarketStatus, isTaipeiWeekend } from "@/lib/marketStatus";
+import { getMarketStatus, isTaipeiWeekend, isTwTradingDay } from "@/lib/marketStatus";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 
 /** 該市場交易所所在地的今天（yyyy-mm-dd）：台股台北、美股紐約；用來判斷日K最後一根是不是「今天」。 */
@@ -132,9 +132,9 @@ export async function buildStockGrounding(
   ]);
 
   const changeLabel = quote.change >= 0 ? "上漲" : "下跌";
-  // 週末（台北）不可寫「今日」：資料是最近一個交易日的（2026-10-06 評測：週末回答仍寫「今日收盤」）。
+  // 週末（台北）或台股休市日不可寫「今日」：資料是最近一個交易日的（2026-10-06 評測：週末回答仍寫「今日收盤」）。
   const lastTradeDay = chart?.candles.at(-1)?.time;
-  const dayWord = isTaipeiWeekend()
+  const dayWord = (quote.market === "TW" ? !isTwTradingDay() : isTaipeiWeekend())
     ? `最近一個交易日${typeof lastTradeDay === "string" ? `（${lastTradeDay.slice(5).replace("-", "/")}）` : ""}`
     : "今日";
   const lines = [
@@ -310,7 +310,7 @@ export async function buildStockGrounding(
       parts.push(`融券餘額 ${chips.shortBalance.toLocaleString()} 張${change}`);
     }
     // 標題註明資料日；盤中當天的個股法人尚未公布時明講（見 stockNewsAndChips.ts）。
-    if (parts.length > 0) lines.push(`${chipsSectionTitle(chips.date ?? chips.marginDate, taipeiDayKey(), isTaipeiWeekend())}：${parts.join("；")}`);
+    if (parts.length > 0) lines.push(`${chipsSectionTitle(chips.date ?? chips.marginDate, taipeiDayKey(), !isTwTradingDay())}：${parts.join("；")}`);
   }
   // 融資融券組合判讀（程式依單日數字算好，只有非中性才附；日期對不上時改用日K算融資融券那天的漲跌，見 marginSignal.ts）。
   const marginSignalText = quote.market === "TW" ? marginSignalLine(chips, quote.changePercent, { candles: chartYear?.candles ?? chart?.candles }) : null;

@@ -1,4 +1,5 @@
 import { getTwTradingPhase, taipeiDayKey, type TwTradingPhase } from "@/lib/pollingSchedule";
+import { nextTwTradingDay } from "@/lib/marketStatus";
 
 /**
  * 「現在該用什麼立場回答買賣」——2026-10-05 使用者要求：
@@ -27,19 +28,14 @@ export interface TradingStance {
 
 const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
 
-/** 從台北今天往後找下一個平日（不含今天）。國定假日不處理。 */
+/** 從台北今天往後找下一個台股交易日（不含今天；跳過週末與證交所休市日，marketStatus.ts nextTwTradingDay）。 */
 function nextWeekdayLabel(now: Date): { label: string; isTomorrow: boolean } {
   const [y, m, d] = taipeiDayKey(now).split("-").map(Number);
   // 用 UTC 正午表示台北日期，只做日曆加減，避免時區換算誤差。
   const base = new Date(Date.UTC(y, m - 1, d, 12));
-  for (let i = 1; i <= 7; i++) {
-    const next = new Date(base.getTime() + i * 86_400_000);
-    const wd = next.getUTCDay();
-    if (wd !== 0 && wd !== 6) {
-      return { label: `${next.getUTCMonth() + 1}/${next.getUTCDate()}（週${WEEKDAY_ZH[wd]}）`, isTomorrow: i === 1 };
-    }
-  }
-  return { label: "下一個交易日", isTomorrow: false };
+  const next = new Date(`${nextTwTradingDay(now)}T12:00:00Z`);
+  const days = Math.round((next.getTime() - base.getTime()) / 86_400_000);
+  return { label: `${next.getUTCMonth() + 1}/${next.getUTCDate()}（週${WEEKDAY_ZH[next.getUTCDay()]}）`, isTomorrow: days === 1 };
 }
 
 export function getTradingStance(now: Date = new Date()): TradingStance {

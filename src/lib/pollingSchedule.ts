@@ -1,5 +1,5 @@
 // 開收盤時刻全站唯一定義在 marketStatus.ts（盤中／收盤徽章、AI 時段立場、輪詢、評等紀錄時段都由此推得）。
-import { getMarketStatus, MARKET_SESSIONS, TW_PRE_MARKET_START_MINUTES, type MarketScope } from "@/lib/marketStatus";
+import { getMarketStatus, MARKET_SESSIONS, TW_PRE_MARKET_START_MINUTES, twHolidayNameOn, type MarketScope } from "@/lib/marketStatus";
 
 /**
  * 全站「即時報價類」資料該多久刷新一次的單一權威來源。
@@ -134,17 +134,16 @@ export function taipeiDayKey(now: Date = new Date()): string {
   return taipeiClock(now).dayKey;
 }
 
+/** 台股交易日：週一～週五且不是證交所公告的休市日（marketStatus.ts twHolidayNameOn，全站同一份假日表）。 */
 function isTwWeekday(clock: TaipeiClock): boolean {
-  return clock.weekday !== 0 && clock.weekday !== 6;
+  return clock.weekday !== 0 && clock.weekday !== 6 && !twHolidayNameOn(clock.dayKey);
 }
 
 /**
  * 現在是不是台股 08:30~14:30 的「股市運作期間」。
  * 伺服器端的報價快取 TTL 也是靠這個判斷要用 10 秒還是 20 秒。
  *
- * 跟 marketStatus.ts 的 getMarketStatus() 一樣不處理國定假日（沒有免費的
- * TWSE 假日行事曆 API）：假日會被當成交易時段而多輪詢幾次，代價只是打到
- * 不會變動的資料，絕不會因此編造或隱瞞任何數字。
+ * 跟 marketStatus.ts 的 getMarketStatus() 一樣認得證交所公告的休市日（假日回 false）。
  */
 export function isTwQuoteWindow(now: Date = new Date()): boolean {
   const clock = taipeiClock(now);
@@ -158,7 +157,7 @@ export function isTwQuoteWindow(now: Date = new Date()): boolean {
  *  - "intraday"：平日 09:00~13:30 一般交易。
  *  - "after-hours-fixed"：平日 13:30~14:30 盤後定價交易（以當日收盤價成交）。
  *  - "after-close"：平日 14:30 之後 → 以「下一個交易日開盤」立場。
- *  - "weekend"：週六、週日 → 以「下一個交易日開盤」立場。
+ *  - "weekend"：週六、週日與台股休市日 → 以「下一個交易日開盤」立場。
  * 跟這個檔案其他函式一樣不處理國定假日（沒有免費的假日行事曆 API）。
  */
 export type TwTradingPhase = "pre-open" | "intraday" | "after-hours-fixed" | "after-close" | "weekend";

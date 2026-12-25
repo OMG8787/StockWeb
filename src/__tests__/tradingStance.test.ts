@@ -65,4 +65,13 @@ describe("getTwTradingPhase／getTradingStance（假時鐘）", () => {
     expect(s.phase).toBe("pre-open");
     expect(s.briefMode).toBe("today");
   });
+  it("台股休市日：12/24 收盤後的下一個交易日跳過 12/25 行憲紀念日＝12/28（週一）；12/25 當天是休市立場", () => {
+    const after = getTradingStance(tpe("2026-12-24T15:00:00"));
+    expect(after.nextOpenLabel).toBe("12/28（週一）");
+    expect(after.briefTitle).not.toContain("明日");
+    const holiday = getTradingStance(tpe("2026-12-25T10:00:00"));
+    expect(holiday.phase).toBe("weekend");
+    expect(holiday.briefMode).toBe("next-open");
+    expect(holiday.nextOpenLabel).toBe("12/28（週一）");
+  });
 });

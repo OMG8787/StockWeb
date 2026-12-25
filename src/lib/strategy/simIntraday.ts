@@ -1,4 +1,4 @@
-import { getMarketStatus } from "@/lib/marketStatus";
+import { getMarketStatus, twClosedReason } from "@/lib/marketStatus";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { listAllAutoSims } from "./store";
 import { DataCache, runSim } from "./runner";
@@ -13,7 +13,9 @@ const doneMemo = new Set<string>();
 
 export async function runIntradaySimChecks(now: Date = new Date()): Promise<string> {
   const slot = currentCheckSlot(now);
-  if (!slot || getMarketStatus("TW") !== "open") return "略過：不在盤中檢查時點";
+  const closed = twClosedReason(now);
+  if (closed) return `略過：${closed}`;
+  if (!slot || getMarketStatus("TW", now) !== "open") return "略過：不在盤中檢查時點";
   const day = taipeiDayKey(now);
   const memoKey = `${day}:${slot.id}`;
   if (doneMemo.has(memoKey)) return "略過：這個時點已全部檢查過";

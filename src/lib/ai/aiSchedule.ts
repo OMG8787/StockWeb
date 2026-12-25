@@ -1,4 +1,5 @@
-import { taipeiDayKey, taipeiWeekday } from "@/lib/pollingSchedule";
+import { taipeiDayKey } from "@/lib/pollingSchedule";
+import { isTwTradingDay } from "@/lib/marketStatus";
 
 /**
  * 較強模型（Gemini 非 lite 思考模型）重寫時點（純邏輯、無 I/O，有測試）。
@@ -8,7 +9,7 @@ import { taipeiDayKey, taipeiWeekday } from "@/lib/pollingSchedule";
  * 頁面上的即時數字照舊 30 秒更新。排程由 cron-job.org 每 5 分鐘呼叫的 /api/cron/warm-cache 觸發
  * （時段 08:00～14:59、21:00～04:59），沒有訪客時也會照時點產生。
  *
- * 時點都是台北時間 "HH:MM"。交易日以「週一～週五」判斷（本站沒有國定假日行事曆）。
+ * 時點都是台北時間 "HH:MM"。交易日以 isTwTradingDay 判斷（週一～週五且不是證交所公告的休市日）。
  */
 
 const halfHours = (from: string, to: string): string[] => {
@@ -20,11 +21,11 @@ const halfHours = (from: string, to: string): string[] => {
 
 /** 今日建議／明日操作建議：交易日 08:30、盤中每 30 分鐘（09:00～13:30）、13:35（盤後定價）、14:35（明日操作建議）、21:35（美股開盤後）。 */
 export const ACTION_BRIEF_SLOTS_TRADING: readonly string[] = ["08:30", ...halfHours("09:00", "13:30"), "13:35", "14:35", "21:35"];
-/** 週末：沒有盤中變化，只在早上與晚上各重寫一次（明日／下個交易日操作建議）。 */
+/** 週末與台股休市日：沒有盤中變化，只在早上與晚上各重寫一次（明日／下個交易日操作建議）。 */
 export const ACTION_BRIEF_SLOTS_HOLIDAY: readonly string[] = ["08:30", "21:35"];
 /** 今日快報：交易日 08:20、09:10（開盤後重寫，2026-12-24 試撮快報掛到 10:30 被回報）、10:30、12:30、13:40、21:40、23:30。 */
 export const DAILY_BRIEF_SLOTS_TRADING: readonly string[] = ["08:20", "09:10", "10:30", "12:30", "13:40", "21:40", "23:30"];
-/** 週末快報：早晚各一次（美股週五夜盤結果、週末新聞）。 */
+/** 週末與台股休市日快報：早晚各一次（美股週五夜盤結果、週末新聞）。 */
 export const DAILY_BRIEF_SLOTS_HOLIDAY: readonly string[] = ["08:20", "21:40"];
 
 export interface ScheduleSlot {
@@ -40,11 +41,6 @@ function taipeiHHMM(now: Date): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
 }
 
-function isWeekday(now: Date): boolean {
-  const d = taipeiWeekday(now);
-  return d >= 1 && d <= 5;
-}
-
 /**
  * 現在所屬的時點＝今天已經到了的最後一個時點；今天第一個時點之前就往回找前一天（或更早）的最後一個時點。
  * `slotsFor`：依日期是否交易日回傳那天的時點。
@@ -53,7 +49,7 @@ export function currentSlot(now: Date, trading: readonly string[], holiday: read
   const hhmm = taipeiHHMM(now);
   for (let back = 0; back < 7; back++) {
     const d = new Date(now.getTime() - back * 86400_000);
-    const slots = isWeekday(d) ? trading : holiday;
+    const slots = isTwTradingDay(d) ? trading : holiday;
     const passed = back === 0 ? slots.filter((t) => t <= hhmm) : [...slots];
     if (passed.length > 0) {
       const day = taipeiDayKey(d);
@@ -83,7 +79,7 @@ export function nextSlotTime(now: Date, trading: readonly string[], holiday: rea
   const hhmm = taipeiHHMM(now);
   for (let ahead = 0; ahead < 7; ahead++) {
     const d = new Date(now.getTime() + ahead * 86400_000);
-    const slots = isWeekday(d) ? trading : holiday;
+    const slots = isTwTradingDay(d) ? trading : holiday;
     const later = ahead === 0 ? slots.filter((t) => t > hhmm) : [...slots];
     if (later.length > 0) return later[0];
   }

@@ -46,7 +46,7 @@ import { buildMarketPulseGrounding, buildMoversGrounding } from "./grounding/mov
 import { answerCardIssues, ensureFuzzyConfirmation, looksTruncated, pickForComparison, renderCardFallback, TRUNCATION_ISSUE_PREFIX } from "./decisionCard";
 import { stripNameMarkersInText } from "./fuzzyName";
 import { MARKET_JUDGMENT_PATTERN } from "./askSystemCompose";
-import { isTaipeiWeekend } from "@/lib/marketStatus";
+import { isTwTradingDay } from "@/lib/marketStatus";
 import { buildTechScreenGrounding } from "./grounding/techScreen";
 import { conditionsForQuestion } from "./techScreenConditions";
 import { buildConceptScreenGrounding } from "./grounding/conceptScreen";
@@ -322,7 +322,7 @@ export async function answerQuestion(
       getNewsFeed().catch(() => ({ pinned: [], items: [], generatedAt: "" })),
       // 主題新聞搜尋：搜尋失敗會標成「失敗」（不是「0 則」），模型才不會把沒搜到說成沒有新聞。
       topicNewsQuery ? searchTopicNews(topicNewsQuery) : Promise.resolve(null),
-      wantsMarketPulse ? buildMarketPulseGrounding(isTaipeiWeekend() ? "最近一個交易日" : "今日") : Promise.resolve(""),
+      wantsMarketPulse ? buildMarketPulseGrounding(isTwTradingDay() ? "今日" : "最近一個交易日") : Promise.resolve(""),
       // 聚焦用：買賣判斷題只附指數本身（getIndices 有快取，不多打上游）。
       getIndices()
         .then((indices) => indices.map((i) => `${i.name}：${i.price}（${i.change >= 0 ? "+" : ""}${i.changePercent}%）`).join("\n"))

@@ -1,4 +1,5 @@
 import type { Market } from "@/lib/data/types";
+import { TW_MARKET_HOLIDAYS } from "@/lib/twHolidayData";
 
 // "pre-market" — TW only: TWSE/TPEx collect orders and publish a simulated
 // 試撮（試算撮合）trial-match price from 08:30 until the real 09:00 open,
@@ -79,28 +80,73 @@ function localParts(date: Date, timeZone: string): { weekday: number; minutes: n
   return { weekday: WEEKDAYS.indexOf(weekdayStr), minutes: hour * 60 + minute };
 }
 
+const TAIPEI_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+const DAY_MS = 86_400_000;
+
 /**
- * Approximate regular-session open/closed check — weekday + local wall-clock
- * time only. Doesn't know about exchange holidays (TWSE/NYSE holiday
- * calendars aren't available from a free public API), so a holiday reads as
- * "open" and the page just polls for updates that never change — harmless,
- * since it never fabricates a price either way, unlike getting this wrong
- * would if it suppressed real updates.
+ * 台股休市日（國定假日、春節前後結算日）的名稱；不是休市日回 null。週六日不算（本來就休市）。
+ * 全站唯一的台股假日判斷：資料在 twHolidayData.ts（證交所公告，scripts/update-tw-holidays.py 產生）。
+ * 颱風臨時休市不在表內。
+ */
+export function twHolidayName(now: Date = new Date()): string | null {
+  return twHolidayNameOn(TAIPEI_DATE.format(now));
+}
+
+/** 同 twHolidayName，直接給台北日期 YYYY-MM-DD（pollingSchedule 已有日期字串時用）。 */
+export function twHolidayNameOn(dayKey: string): string | null {
+  return TW_MARKET_HOLIDAYS[dayKey] ?? null;
+}
+
+/** 這一天（台北日期）台股有沒有交易：不是週六日，也不是 twHolidayName 的休市日。 */
+export function isTwTradingDay(now: Date = new Date()): boolean {
+  const { weekday } = localParts(now, "Asia/Taipei");
+  return weekday !== 0 && weekday !== 6 && !twHolidayName(now);
+}
+
+/** 今天之後（不含今天）的下一個台股交易日，台北日期 YYYY-MM-DD。 */
+export function nextTwTradingDay(now: Date = new Date()): string {
+  for (let i = 1; i <= 30; i++) {
+    const d = new Date(now.getTime() + i * DAY_MS);
+    if (isTwTradingDay(d)) return TAIPEI_DATE.format(d);
+  }
+  return TAIPEI_DATE.format(new Date(now.getTime() + DAY_MS));
+}
+
+/** 今天之前（不含今天）最近一個台股交易日，台北日期 YYYY-MM-DD。 */
+export function prevTwTradingDay(now: Date = new Date()): string {
+  for (let i = 1; i <= 30; i++) {
+    const d = new Date(now.getTime() - i * DAY_MS);
+    if (isTwTradingDay(d)) return TAIPEI_DATE.format(d);
+  }
+  return TAIPEI_DATE.format(new Date(now.getTime() - DAY_MS));
+}
+
+/** 今天台股不交易時的一句原因（週末／假日名稱）；交易日回 null。給 API 與畫面說明用。 */
+export function twClosedReason(now: Date = new Date()): string | null {
+  if (isTwTradingDay(now)) return null;
+  const holiday = twHolidayName(now);
+  return holiday ? `台股休市（${holiday}）` : "台股休市（週末）";
+}
+
+/**
+ * 開收盤判斷：星期＋當地時間；台股（上市櫃、興櫃）另外認得證交所公告的休市日（twHolidayName）。
+ * 美股不認得 NYSE 假日（沒有內建假日表），假日當天會讀成開盤、頁面只是多輪詢幾次，不會捏造價格。
  */
 /**
- * 最近一次「已經開盤過」的時間（毫秒）：今天是平日且已過開盤時間＝今天開盤；否則往前找最近的平日。
+ * 最近一次「已經開盤過」的時間（毫秒）：今天是交易日且已過開盤時間＝今天開盤；否則往前找最近的交易日
+ * （台股跳過週末與休市日，美股只跳週末）。
  * 快取用它判斷舊報價是不是「上一個交易時段」的（swrPolicy.ts liveSwrOptions 的 staleFloorMs）。
- * 跟 getMarketStatus 一樣不認得國定假日（假日當天會把開盤時間算在今天：舊值不當可回的舊值，改現場重抓，不會回錯的數字）。
  */
 export function lastSessionOpenMs(scope: MarketScope, now: Date = new Date()): number {
   const session = SESSIONS[scope];
   const { weekday, minutes } = localParts(now, session.timeZone);
   const todayOpen = now.getTime() - (minutes - session.openMinutes) * 60_000;
   let back = minutes >= session.openMinutes ? 0 : 1;
-  for (;;) {
+  for (; back < 30; back++) {
     const wd = (((weekday - back) % 7) + 7) % 7;
-    if (wd !== 0 && wd !== 6) break;
-    back++;
+    if (wd === 0 || wd === 6) continue;
+    if (scope !== "US" && twHolidayName(new Date(now.getTime() - back * DAY_MS))) continue;
+    break;
   }
   return Math.floor((todayOpen - back * 86_400_000) / 60_000) * 60_000;
 }
@@ -109,6 +155,7 @@ export function getMarketStatus(scope: MarketScope, now: Date = new Date()): Mar
   const session = SESSIONS[scope];
   const { weekday, minutes } = localParts(now, session.timeZone);
   if (weekday === 0 || weekday === 6) return "closed";
+  if (scope !== "US" && twHolidayName(now)) return "closed";
   if (scope === "TW" && minutes >= TW_PRE_MARKET_START_MINUTES && minutes < session.openMinutes) return "pre-market";
   if (minutes < session.openMinutes || minutes >= session.closeMinutes) return "closed";
   return "open";
@@ -123,10 +170,12 @@ export function isTaipeiWeekend(now: Date = new Date()): boolean {
   return weekday === 0 || weekday === 6;
 }
 
-/** AI 參考資料用的一句話：週末時提醒「今天休市」，平日回空字串。 */
+/** AI 參考資料用的一句話：週末或台股休市日時提醒「今天休市」，交易日回空字串。 */
 export function weekendNoteForAi(now: Date = new Date()): string {
-  return isTaipeiWeekend(now)
-    ? "今天是週末（台北時間），台股與美股都休市；描述行情或訊號一律說「最近一個交易日（月/日）」，不可說「今天／今日」。"
+  if (isTaipeiWeekend(now)) return "今天是週末（台北時間），台股與美股都休市；描述行情或訊號一律說「最近一個交易日（月/日）」，不可說「今天／今日」。";
+  const holiday = twHolidayName(now);
+  return holiday
+    ? `今天（台北時間）是台股休市日（${holiday}），台股沒有交易，下一個交易日是 ${nextTwTradingDay(now)}；描述台股行情或訊號一律說「最近一個交易日（${prevTwTradingDay(now).slice(5).replace("-", "/")}）」，不可說「今天／今日」。美股照自己的交易時段判斷。`
     : "";
 }
 

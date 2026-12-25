@@ -18,13 +18,19 @@ describe("frozenListEpochKey：只有資料已定的時段才有代號", () => {
     }
   });
   it("週五夜間、週六、週日、週一 08:30 前＝同一個代號（上週五）", () => {
-    const fri = "2026-10-09";
-    expect(frozenListEpochKey(tpe("2026-10-09T22:30:00"))).toBe(fri);
-    expect(frozenListEpochKey(tpe("2026-10-10T03:00:00"))).toBe(fri);
-    expect(frozenListEpochKey(tpe("2026-10-10T15:00:00"))).toBe(fri);
-    expect(frozenListEpochKey(tpe("2026-10-11T23:59:00"))).toBe(fri);
-    expect(frozenListEpochKey(tpe("2026-10-12T08:00:00"))).toBe(fri);
-    expect(frozenListEpochKey(tpe("2026-10-12T08:30:00"))).toBeNull();
+    const fri = "2026-10-16";
+    expect(frozenListEpochKey(tpe("2026-10-16T22:30:00"))).toBe(fri);
+    expect(frozenListEpochKey(tpe("2026-10-17T03:00:00"))).toBe(fri);
+    expect(frozenListEpochKey(tpe("2026-10-17T15:00:00"))).toBe(fri);
+    expect(frozenListEpochKey(tpe("2026-10-18T23:59:00"))).toBe(fri);
+    expect(frozenListEpochKey(tpe("2026-10-19T08:00:00"))).toBe(fri);
+    expect(frozenListEpochKey(tpe("2026-10-19T08:30:00"))).toBeNull();
+  });
+  it("台股休市日整天等同週末：10/9 國慶日（週五）到 10/12 開盤前＝10/8", () => {
+    expect(frozenListEpochKey(tpe("2026-10-09T11:00:00"))).toBe("2026-10-08");
+    expect(frozenListEpochKey(tpe("2026-10-09T22:30:00"))).toBe("2026-10-08");
+    expect(frozenListEpochKey(tpe("2026-10-12T08:00:00"))).toBe("2026-10-08");
+    expect(frozenListEpochKey(tpe("2026-12-25T10:00:00"))).toBe("2026-12-24");
   });
   it("跨月也正確（週一凌晨的代號是上週五）", () => {
     expect(frozenListEpochKey(tpe("2026-10-05T07:00:00"))).toBe("2026-10-02");

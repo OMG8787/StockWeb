@@ -137,6 +137,7 @@ flowchart TD
 | 操作計畫（明日開盤／盤中可分批買、拉回加碼、出場） | `buildPlan()`（actionPicks.ts，價位全部來自評等） | — | 今日建議／明日操作建議 |
 | 時段（盤前／盤中／盤後定價／收盤後／週末） | `getTwTradingPhase()`（pollingSchedule.ts） | 開收盤時刻 `MARKET_SESSIONS`、`TW_PRE_MARKET_START_MINUTES`（marketStatus.ts）；`TW_LIVE_END_MINUTES`＝14:30（pollingSchedule.ts） | tradingStance、ratingLog session、learningStore、評測假時鐘 |
 | 盤中／收盤徽章 | `getMarketStatus()`（marketStatus.ts） | 同上 | UI、ask.ts 指標「盤中會變動」提示 |
+| 台股休市日（國定假日、春節結算日） | `twHolidayName()`／`isTwTradingDay()`／`nextTwTradingDay()`／`prevTwTradingDay()`／`twClosedReason()`（marketStatus.ts） | `TW_MARKET_HOLIDAYS`（twHolidayData.ts，證交所公告，`scripts/update-tw-holidays.py` 產生；每年 11 月前補隔年，twHolidays.test.ts 會擋） | getMarketStatus、getTwTradingPhase（假日＝weekend）、lastSessionOpenMs、tradingStance 下一個開盤日、actionStability 凍結代號、aiSchedule 重寫時點、simIntraday 盤中掃描、alerts/check 的 twMarket、AI「今天／最近一個交易日」用字 |
 | 回答立場文字、今日／明日模式、標題 | `getTradingStance()`（tradingStance.ts） | — | ask.ts、actionBrief.ts、ActionBriefHeading |
 | 台北日期 | `taipeiDayKey()`（pollingSchedule.ts） | — | 所有快取 key、評等紀錄、ask.ts 歷史期間（2026-10-06 起 ask.ts 也改用它） |
 | 較強模型重寫時點 | `actionBriefSlot()`／`dailyBriefSlot()`（aiSchedule.ts） | `ACTION_BRIEF_SLOTS_*`、`DAILY_BRIEF_SLOTS_*`、`AI_JUDGE_DAILY_CALL_LIMIT`＝10 | actionBrief.ts AI 解說層、brief.ts |

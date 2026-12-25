@@ -105,11 +105,12 @@ describe("③ 上一個交易時段的舊值不當可回的舊值（staleFloorMs
 
 describe("lastSessionOpenMs：最近一次開盤時間", async () => {
   const { lastSessionOpenMs } = await import("@/lib/marketStatus");
-  it("台股：平日盤後＝今天 09:00；平日開盤前＝前一個平日；週六＝週五", () => {
+  it("台股：平日盤後＝今天 09:00；平日開盤前＝前一個交易日；週六＝週五（跳過休市日）", () => {
     expect(new Date(lastSessionOpenMs("TW", new Date("2026-12-23T08:56:00Z"))).toISOString()).toBe("2026-12-23T01:00:00.000Z");
     expect(new Date(lastSessionOpenMs("TW", new Date("2026-12-23T00:30:00Z"))).toISOString()).toBe("2026-12-22T01:00:00.000Z");
     expect(new Date(lastSessionOpenMs("TW", new Date("2026-12-21T00:30:00Z"))).toISOString()).toBe("2026-12-18T01:00:00.000Z");
-    expect(new Date(lastSessionOpenMs("TW", new Date("2026-12-26T04:00:00Z"))).toISOString()).toBe("2026-12-25T01:00:00.000Z");
+    // 12/26（六）往回：12/25 行憲紀念日休市，所以是 12/24
+    expect(new Date(lastSessionOpenMs("TW", new Date("2026-12-26T04:00:00Z"))).toISOString()).toBe("2026-12-24T01:00:00.000Z");
   });
   it("美股：用紐約時間 09:30", () => {
     expect(new Date(lastSessionOpenMs("US", new Date("2026-12-23T21:30:00Z"))).toISOString()).toBe("2026-12-23T14:30:00.000Z");
