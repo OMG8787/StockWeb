@@ -215,19 +215,22 @@ function buildPlan(sectors: RrgSector[], days: number): RrgSummary["plan"] {
       watch.push(item(s, s.flow === "outflow" ? "還比大盤弱且法人在賣，等資金轉買。" : "轉強中但還沒贏過大盤，等進入領先象限。"));
     } else if (s.flow === "outflow") {
       avoid.push(item(s, "走勢轉差且法人在賣。"));
+    } else if (s.flow === "inflow") {
+      // 轉弱／落後但法人在買（例：資金流入最多的類股剛好在轉弱象限）：不追，也不列避開，等走勢止穩
+      watch.push(item(s, "走勢還在轉差但法人在買，等相對強弱止穩、尾跡轉向右上再考慮。"));
     }
   }
   const top = RRG_SUMMARY_RULES.planTop;
   const amount = (s: RrgSector) => s.netAmount ?? 0;
   return {
     priority: priority.sort((a, b) => b.ratio - a.ratio).slice(0, top),
-    // 先列動能最強的
-    watch: watch.sort((a, b) => b.momentum - a.momentum).slice(0, top),
+    // 法人流入的先列（金額大的在前，讓一句話結論點名的類股一定看得到怎麼處理），其餘依動能
+    watch: watch.sort((a, b) => (b.flow === "inflow" ? amount(b) : -Infinity) - (a.flow === "inflow" ? amount(a) : -Infinity) || b.momentum - a.momentum).slice(0, top),
     // 先列賣最多的
     avoid: avoid.sort((a, b) => amount(a) - amount(b)).slice(0, top),
     rules: [
       "優先布局：領先象限、尾跡往右上、而且法人資金流入。",
-      "觀察等待：改善象限，或領先象限但尾跡沒有往右上／法人資金沒跟上。",
+      "觀察等待：改善象限，或領先象限但尾跡沒有往右上／法人資金沒跟上，或轉弱／落後但法人在買。",
       "避開：轉弱或落後象限，而且法人資金流出。",
     ],
   };
@@ -241,7 +244,7 @@ export function buildRrgSummary(items: RrgSummaryItem[], funds: SectorFunds | nu
   const by = (q: RrgQuadrant, cmp: (a: RrgSector, b: RrgSector) => number) => sectors.filter((s) => s.quadrant === q).sort(cmp).slice(0, n);
   const conclusions: RrgConclusion[] = [
     { key: "strongest", title: "現在最強", reason: "比大盤強而且還在變強（領先象限），依相對強度排序", items: by("leading", (a, b) => b.ratio - a.ratio) },
-    { key: "rising", title: "正在轉強", reason: "還比大盤弱，但力道回升中（改善象限），依相對動能排序", items: by("improving", (a, b) => b.momentum - a.momentum) },
+    { key: "rising", title: "正在轉強", reason: "還比大盤弱，但力道回升中（改善象限、這週動能仍在上升），依相對動能排序", items: sectors.filter((s) => s.quadrant === "improving" && s.momentumChange >= 0).sort((a, b) => b.momentum - a.momentum).slice(0, n) },
     { key: "fading", title: "正在轉弱", reason: "還比大盤強，但力道在退（轉弱象限），動能掉最多的排前面", items: by("weakening", (a, b) => a.momentum - b.momentum) },
     { key: "weakest", title: "最弱", reason: "比大盤弱而且還在變弱（落後象限），依相對強度由弱排起", items: by("lagging", (a, b) => a.ratio - b.ratio) },
   ];

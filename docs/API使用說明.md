@@ -879,7 +879,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 權限：全球市場
 - 網址參數：from、to（YYYY-MM-DD，預設最近 14 天）、source（system|muse）、kind（linkage|rrg-rotation）、summaryDays（比較摘要看最近幾天，預設 90）
 - 回傳：predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}}、note、generatedAt
-- 💡 預測寫入後不能修改；系統預測每天台北 06:30～07:55 產生，同時計分到期的預測（雙方同一套計分）。
+- 💡 預測寫入後不能修改；系統預測每個交易日台北 08:00～08:25 產生，同時計分到期的預測（雙方同一套計分）。
 
 #### `GET /api/market/fund-flow` — 資金流向結論：方向、理由、風險、部位做法
 
@@ -1131,7 +1131,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`a8d29e5d8843`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`6053b04418a0`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-26
+
+- 系統每日連動預測的產生與計分時段改為每個交易日台北 08:00～08:25（原寫 06:30～07:55，那段沒有排程觸發）。GET /api/global/linkage-forecast 加 dataError（行情取不到時的原因）、missingAssets、dataDates（各資產判斷用的最後收盤日）。sector-rrg 的 summary.plan.watch 也收「轉弱／落後但法人在買」的類股，法人流入的排前面；conclusions 的「正在轉強」只列這週動能仍在上升的改善象限類股。
 
 ### 2026-12-26
 

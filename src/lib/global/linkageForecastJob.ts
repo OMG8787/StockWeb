@@ -12,11 +12,14 @@ import { fetchHistory } from "./markets";
 
 /**
  * 每日連動預測排程（接在 /api/cron/warm-cache，一天一次）：先計分到期的預測（系統與 Muse 都算），再寫今天的系統預測。
- * 時段：台北 06:30～07:55——美股、歐股前一天已收盤，亞洲股市（日韓 08:00、台股 09:00）還沒開盤，
- * 跟回測「美股 t 日收盤 → 亞洲 t+1」的時間先後一致。其他時間呼叫立刻略過、不碰 Redis。
+ * 時段：台北 08:00～08:25——warm-cache 由 cron-job.org 平日 08:00 起每 5 分鐘觸發（06:00～07:59 沒有排程，
+ * 2026-12-26 獨立驗證抓到原本 06:30～07:55 永遠不會執行）。這時美股、歐股前一天已收盤，台股 09:00 還沒開；
+ * 日韓 08:00 剛開盤但還沒有新收盤，預測與計分都以收盤價為起點，跟回測「美股 t 日收盤 → 亞洲 t+1 收盤」一致。
+ * 其他時間呼叫立刻略過、不碰 Redis。
  */
-export const JOB_START_MIN = 6 * 60 + 30;
-export const JOB_END_MIN = 7 * 60 + 55;
+export const JOB_START_MIN = 8 * 60;
+export const JOB_END_MIN = 8 * 60 + 25;
+export const JOB_WINDOW_TEXT = "08:00～08:25";
 
 export function inJobWindow(now = Date.now()): boolean {
   const d = new Date(now + 8 * 3_600_000);
@@ -39,7 +42,7 @@ async function loadSeries(keys: string[], now: number): Promise<Record<string, S
 }
 
 export async function runLinkageForecastDaily(now = Date.now(), opts: { force?: boolean } = {}): Promise<string> {
-  if (!opts.force && !inJobWindow(now)) return "略過（非 06:30～07:55）";
+  if (!opts.force && !inJobWindow(now)) return `略過（非 ${JOB_WINDOW_TEXT}）`;
   if (!redis) return "略過（沒有資料庫）";
   const today = taipeiDate(now);
   const lockKey = `${PREDICTION_PREFIX}:job:${today}`;

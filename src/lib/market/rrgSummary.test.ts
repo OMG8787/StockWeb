@@ -92,3 +92,18 @@ describe("rrgOutlook", () => {
     expect(o.toWeakening.map((x) => x.name)).toEqual(["乙"]);
   });
 });
+
+describe("布局分類涵蓋資金流入的弱勢類股（2026-12-26 獨立驗證）", () => {
+  it("轉弱象限但法人流入 → 觀察等待，且法人流入的排在觀察最前面", () => {
+    const items = [...ITEMS, item("電子零組件", [102, 101], [101, 99.5])];
+    const s = buildRrgSummary(items, { ...FUNDS, sectors: { ...FUNDS.sectors, 電子零組件: fund(8e9) } });
+    expect(s.plan.watch[0].name).toBe("電子零組件");
+    expect(s.plan.avoid.map((x) => x.name)).not.toContain("電子零組件");
+  });
+  it("正在轉強只列這週動能仍上升的改善象限類股", () => {
+    const items = [...ITEMS, item("造紙", [98, 101.5], [98.5, 101])];
+    const rising = buildRrgSummary(items, FUNDS).conclusions.find((c) => c.key === "rising")!;
+    expect(rising.items.map((x) => x.name)).toContain("光電");
+    expect(rising.items.map((x) => x.name)).not.toContain("造紙");
+  });
+});

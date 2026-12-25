@@ -268,7 +268,7 @@ export default function SectorRrgPanel() {
             ))}
           </div>
           <p className="mt-2 text-xs text-(--text-muted)">
-            括號內為最近一週類股指數漲跌幅。圖上只標各區最突出的幾個類股（避免重疊），其餘把游標移到點上、或點下方名稱查看。計算方式：{data.method}。輪動位置描述相對強弱，不是買賣建議。
+            類股名稱旁的百分比為最近一週類股指數漲跌幅。圖上只標各區最突出的幾個類股（避免重疊），其餘把游標移到點上、或點下方名稱查看。計算方式：{data.method}。輪動位置描述相對強弱，不是買賣建議。
           </p>
           {data.summary && <RrgBreakdown summary={data.summary} onPick={pickFromText} />}
         </>

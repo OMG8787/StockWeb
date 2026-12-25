@@ -155,3 +155,14 @@ describe("Muse 提交格式與雙方比較", () => {
     expect(h.museCorrect).toBe(1);
   });
 });
+
+describe("每日預測時段要落在 warm-cache 有觸發的時間（2026-12-26 獨立驗證：06:30～07:55 沒有排程）", async () => {
+  const { inJobWindow } = await import("@/lib/global/linkageForecastJob");
+  it("台北 08:00、08:25 在時段內，07:55、08:30 不在", () => {
+    const at = (hm: string) => Date.parse(`2026-12-28T${hm}:00+08:00`);
+    expect(inJobWindow(at("08:00"))).toBe(true);
+    expect(inJobWindow(at("08:25"))).toBe(true);
+    expect(inJobWindow(at("07:55"))).toBe(false);
+    expect(inJobWindow(at("08:30"))).toBe(false);
+  });
+});

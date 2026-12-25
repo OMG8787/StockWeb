@@ -16,11 +16,13 @@ const KIND = { all: "全部", linkage: "跨指數連動", "rrg-rotation": "類�
 const TRIG: Record<string, string> = { bigMove: "大漲跌後", maBreak: "突破均線後" };
 const QUAD: Record<string, string> = { leading: "進入領先", weakening: "進入轉弱", lagging: "進入落後", improving: "進入改善" };
 
+const IMPACT_SHOW = 12;
+
 function ImpactList({ items }: { items: Array<LinkageImpact & { type?: string }> }) {
   if (items.length === 0) return <p className="text-[13px] text-(--text-secondary)">回測沒有找到穩定牽動的資產。</p>;
   return (
     <ul className="space-y-1 text-[13px]">
-      {items.slice(0, 12).map((x, i) => (
+      {items.slice(0, IMPACT_SHOW).map((x, i) => (
         <li key={`${x.target}-${x.horizon}-${x.type}-${i}`}>
           <span className={`mr-1 rounded px-1 text-[11px] ${x.verified ? "bg-(--accent) text-white" : "border border-(--gridline) text-(--text-muted)"}`}>{x.verified ? "已驗證" : "未驗證"}</span>
           {x.type && <span className="mr-1 text-[11px] text-(--text-muted)">{TRIG[x.type]}</span>}
@@ -28,10 +30,11 @@ function ImpactList({ items }: { items: Array<LinkageImpact & { type?: string }>
           <span className="text-(--text-secondary)">
             {" "}
             · {x.horizon} 個交易日內 · 命中 {pct(x.hitRate)}（基準 {pct(x.baseRate)}、{x.sampleSize ?? 0} 次）
-            {x.expectedMove != null ? ` · 平均 ${x.expectedMove > 0 ? "+" : ""}${x.expectedMove.toFixed(2)}` : ""}
+            {x.expectedMove != null ? ` · 平均 ${x.expectedMove > 0 ? "+" : ""}${x.expectedMove.toFixed(2)}%` : ""}
           </span>
         </li>
       ))}
+      {items.length > IMPACT_SHOW && <li className="text-[12px] text-(--text-muted)">還有 {items.length - IMPACT_SHOW} 條（完整清單見 GET /api/global/linkage-forecast）</li>}
     </ul>
   );
 }
@@ -53,7 +56,9 @@ export default function ForecastPanel() {
         <p className="mb-2 text-[13px] text-(--text-secondary)">
           回測 {m.combos} 組「誰先動 → 牽動誰」：樣本內候選 {m.candidates} 條、2019 年起樣本外驗證通過 {m.verified} 條（同源配對 {m.sameSourcePairs} 組已排除）。以已收盤的資料判斷。
         </p>
-        {data.anomalies.length === 0 ? (
+        {data.dataError ? (
+          <p className="text-sm text-(--price-down)">{data.dataError}</p>
+        ) : data.anomalies.length === 0 ? (
           <p className="text-sm">最近一個收盤沒有資產出現異動（單日大漲跌或突破均線），沒有牽動預測。</p>
         ) : (
           <ul className="space-y-3">

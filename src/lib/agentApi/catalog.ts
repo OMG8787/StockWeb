@@ -319,7 +319,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     group: G[4], method: "GET", path: "/api/global/predictions", title: "預測帳本：系統與 Muse 雙方的預測、事後計分、準確度比較",
     query: "from、to（YYYY-MM-DD，預設最近 14 天）、source（system|muse）、kind（linkage|rrg-rotation）、summaryDays（比較摘要看最近幾天，預設 90）",
     returns: "predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}}、note、generatedAt",
-    note: "預測寫入後不能修改；系統預測每天台北 06:30～07:55 產生，同時計分到期的預測（雙方同一套計分）。",
+    note: "預測寫入後不能修改；系統預測每個交易日台北 08:00～08:25 產生，同時計分到期的預測（雙方同一套計分）。",
   },
   {
     group: G[4], method: "GET", path: "/api/market/fund-flow", title: "資金流向結論：方向、理由、風險、部位做法",
@@ -459,6 +459,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-26",
+    catalogVersion: "6053b04418a0",
+    items: [
+      "系統每日連動預測的產生與計分時段改為每個交易日台北 08:00～08:25（原寫 06:30～07:55，那段沒有排程觸發）。GET /api/global/linkage-forecast 加 dataError（行情取不到時的原因）、missingAssets、dataDates（各資產判斷用的最後收盤日）。sector-rrg 的 summary.plan.watch 也收「轉弱／落後但法人在買」的類股，法人流入的排前面；conclusions 的「正在轉強」只列這週動能仍在上升的改善象限類股。",
+    ],
+  },
   {
     date: "2026-12-26",
     catalogVersion: "a8d29e5d8843",
