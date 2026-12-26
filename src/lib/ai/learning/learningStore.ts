@@ -32,6 +32,8 @@ const SUMMARY_KEY = `${LEARNING_KEY_PREFIX}summary`;
 const SIMILAR_KEY = `${LEARNING_KEY_PREFIX}similar`;
 const WEIGHTS_KEY = `${LEARNING_KEY_PREFIX}weights`;
 const DONE_KEY_PREFIX = `${LEARNING_KEY_PREFIX}done:`;
+/** 同一個 instance 已確認「今天做完」的日期：預熱每 5 分鐘呼叫一次，不用每次都 GET Redis（省 Upstash 指令）。 */
+const doneMemo = new Set<string>();
 const LOCK_KEY = `${LEARNING_KEY_PREFIX}lock`;
 const TTL_SECONDS = 400 * 86_400;
 
@@ -146,7 +148,11 @@ export async function runLearningUpdate(opts: { force?: boolean; now?: Date } = 
   const phase = getTwTradingPhase(now);
   if (!opts.force) {
     if (phase === "intraday" || phase === "after-hours-fixed") return { status: "skipped", reason: "台股交易時段，收盤後才算" };
-    if (await redis.get(`${DONE_KEY_PREFIX}${today}`)) return { status: "skipped", reason: "今天已算過" };
+    if (doneMemo.has(today)) return { status: "skipped", reason: "今天已算過" };
+    if (await redis.get(`${DONE_KEY_PREFIX}${today}`)) {
+      doneMemo.add(today);
+      return { status: "skipped", reason: "今天已算過" };
+    }
   }
   const locked = await redis.set(LOCK_KEY, now.toISOString(), { nx: true, ex: 300 });
   if (!locked) return { status: "skipped", reason: "另一個執行中" };
@@ -217,7 +223,10 @@ export async function runLearningUpdate(opts: { force?: boolean; now?: Date } = 
     }
     const remaining = symbols.length - batch.size;
     const evaluated = await rebuildAggregates(today);
-    if (remaining <= 0 && index.length > 0) await redis.set(`${DONE_KEY_PREFIX}${today}`, "1", { ex: 2 * 86_400 });
+    if (remaining <= 0 && index.length > 0) {
+      await redis.set(`${DONE_KEY_PREFIX}${today}`, "1", { ex: 2 * 86_400 });
+      doneMemo.add(today);
+    }
     return { status: remaining > 0 ? "partial" : "done", updated, pendingSymbols: remaining, evaluated, ...(index.length ? {} : { reason: "加權指數日K抓不到，這次沒算獎勵" }) };
   } finally {
     await redis.del(LOCK_KEY).catch(() => undefined);

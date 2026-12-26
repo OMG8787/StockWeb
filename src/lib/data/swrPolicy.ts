@@ -45,8 +45,24 @@ export const HEAVY_SWR_MS = 60 * 60_000;
 export const DAILY_DATA_SWR_MS = 24 * 60 * 60_000;
 
 /** 這個市場現在是不是「報價會變動」的時段（台股用輪詢窗 08:30~14:30，美股用盤中）。 */
-function isLiveSession(market: Market): boolean {
-  return market === "TW" ? isTwQuoteWindow() : getMarketStatus("US") === "open";
+function isLiveSession(market: Market, now: Date = new Date()): boolean {
+  return market === "TW" ? isTwQuoteWindow(now) : getMarketStatus("US", now) === "open";
+}
+
+/**
+ * 即時報價類（單檔報價、全市場報價表、指數、當日走勢）在該市場收盤後／週末的 TTL。
+ * 2026-12-27 Upstash 免費額度超標（指令 70 萬／50 萬、傳輸 8／10 GB）：全市場報價表一包約
+ * 620KB，收盤後照盤中 25 秒～2 分鐘的節奏重抓、重寫 Redis，數字卻不會再變。
+ */
+export const OFF_SESSION_QUOTE_TTL_MS = 10 * 60_000;
+
+/**
+ * 依市場是否盤中挑報價 TTL：盤中（或 OFF_SESSION_QUOTE_TTL_MS 內就要開盤）用 liveTtlMs，
+ * 其餘用 OFF_SESSION_QUOTE_TTL_MS——快開盤時不拉長，避免收盤值蓋過開盤後的頭幾分鐘。
+ */
+export function sessionAwareQuoteTtl(market: Market, liveTtlMs: number, now: Date = new Date()): number {
+  if (isLiveSession(market, now) || isLiveSession(market, new Date(now.getTime() + OFF_SESSION_QUOTE_TTL_MS))) return liveTtlMs;
+  return Math.max(liveTtlMs, OFF_SESSION_QUOTE_TTL_MS);
 }
 
 /**

@@ -4,10 +4,9 @@ import type { Market, Quote } from "./types";
 import { fetchTwseQuote, fetchTwseQuotesBatch } from "./twse";
 import { fetchTpexQuote, fetchTpexQuotesBatch } from "./tpex";
 import { fetchUsQuote, fetchUsQuotesBatch } from "./us";
-import { isTwQuoteWindow } from "@/lib/pollingSchedule";
 import { maybeRecordDailyVolumeSnapshot } from "./volumeHistory";
 import { universeFor } from "./symbols";
-import { liveSwrOptions } from "./swrPolicy";
+import { liveSwrOptions, sessionAwareQuoteTtl } from "./swrPolicy";
 import { reconcileTwListedQuoteMap } from "./twOffHoursQuote";
 
 /**
@@ -174,7 +173,8 @@ export async function getMarketQuoteMapRetryOnce(market: Market): Promise<Map<st
 }
 
 export async function getMarketQuoteMap(market: Market): Promise<Map<string, Quote>> {
-  const ttl = market === "TW" && isTwQuoteWindow() ? TW_LIVE_MARKET_MAP_TTL_MS : MARKET_MAP_TTL_MS;
+  // 台股盤中 25 秒、美股盤中 2 分鐘；收盤後／週末 10 分鐘（這包約 620KB，是 Upstash 傳輸量大戶）
+  const ttl = sessionAwareQuoteTtl(market, market === "TW" ? TW_LIVE_MARKET_MAP_TTL_MS : MARKET_MAP_TTL_MS);
   const pool = await universeFor(market);
   const expectedMin = pool.length * MARKET_MAP_DEGRADED_RATIO;
   return cachedMapWithDegradedShortTtl(

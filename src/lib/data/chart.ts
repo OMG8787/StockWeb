@@ -6,7 +6,7 @@ import { fetchTpexCandles } from "./tpex";
 import { fetchEmergingCandles } from "./emerging";
 import { fetchUsCandles, fetchYahooIntradayCandles } from "./us";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "./symbols";
-import { liveSwrOptions } from "./swrPolicy";
+import { liveSwrOptions, sessionAwareQuoteTtl } from "./swrPolicy";
 
 const CHART_TTL_MS = 5 * 60_000;
 // The "today" intraday range updates roughly once a minute at the source
@@ -86,7 +86,7 @@ export async function getChart(
 ): Promise<ChartResponse | null> {
   const symbol = normalizeSymbol(symbolInput);
   const market = marketHint ?? detectMarket(symbol);
-  const ttl = range === "today" ? INTRADAY_CHART_TTL_MS : CHART_TTL_MS;
+  const ttl = range === "today" ? sessionAwareQuoteTtl(market, INTRADAY_CHART_TTL_MS) : CHART_TTL_MS;
   return cachedWithDegradedNullTtl<ChartResponse>(`chart:${market}:${symbol}:${range}`, ttl, CHART_DEGRADED_TTL_MS, async () => {
     try {
       const candles =

@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { kvEnabled, redis } from "./kv";
 
 interface CacheEntry {
@@ -128,6 +129,41 @@ function isEnvelope(value: unknown): value is CacheEnvelope {
   return typeof value === "object" && value !== null && "v" in value && "e" in value;
 }
 
+/**
+ * 大的快取值壓縮後才存 Redis（2026-12-27 Upstash 免費方案傳輸量 8／10 GB、指令 70 萬／50 萬超標）：
+ * 全市場報價表約 620KB、大戶持股 1.3MB、籌碼整包約 300KB，盤中反覆讀寫是傳輸量大戶。
+ * JSON 超過 COMPRESS_MIN_CHARS 就存成 `{ z: base64(gzip(JSON)) }`，報價這類重複欄位多的資料
+ * 通常可縮到 1/5 以下；讀取時 unpackEnvelope() 自動解開，舊格式（沒壓縮）照常讀得到。
+ */
+const COMPRESS_MIN_CHARS = 16_000;
+
+interface PackedEnvelope {
+  z: string;
+}
+
+export function packEnvelope(env: CacheEnvelope): CacheEnvelope | PackedEnvelope {
+  const json = JSON.stringify(env);
+  if (json.length < COMPRESS_MIN_CHARS) return env;
+  return { z: gzipSync(json).toString("base64") };
+}
+
+export function unpackEnvelope(raw: unknown): unknown {
+  if (typeof raw === "object" && raw !== null && "z" in raw && typeof (raw as PackedEnvelope).z === "string") {
+    try {
+      return JSON.parse(gunzipSync(Buffer.from((raw as PackedEnvelope).z, "base64")).toString("utf8"));
+    } catch {
+      return null; // 壞掉的壓縮值當 miss，重算一次覆蓋
+    }
+  }
+  return raw;
+}
+
+/** 讀共用快取的唯一入口（自動解壓）；呼叫端仍要用 isEnvelope() 判斷。 */
+async function readEnvelope(key: string): Promise<CacheEnvelope | null> {
+  if (!redis) return null;
+  return unpackEnvelope(await redis.get<unknown>(key)) as CacheEnvelope | null;
+}
+
 // In-flight request de-duplication ("single-flight"): a Next.js page like
 // the homepage fires off several `cached()` calls for the *same* key
 // (e.g. the daily brief and the homepage movers both ask for TW quotes)
@@ -251,7 +287,7 @@ async function runCached<T>(key: string, ttlMs: number, load: () => Promise<T>, 
 
   if (kvEnabled && redis) {
     try {
-      const hit = await redis.get<CacheEnvelope>(key);
+      const hit = await readEnvelope(key);
       // SWR 條目（有 s 欄位）在 Redis 裡會活到寬限期結束；傳統路徑不回舊資料，
       // 所以它過了新鮮期就當 miss。傳統條目沒有 s，這個判斷對它們永遠不成立。
       if (isEnvelope(hit) && !(hit.s !== undefined && hit.e <= Date.now())) {
@@ -282,7 +318,7 @@ async function writeRedis(key: string, value: unknown, ttlMs: number): Promise<v
     return;
   }
   try {
-    await redis.set(key, { v: value, e: Date.now() + ttlMs } satisfies CacheEnvelope, {
+    await redis.set(key, packEnvelope({ v: value, e: Date.now() + ttlMs }), {
       ex: Math.max(1, Math.round(ttlMs / 1000)),
     });
   } catch {
@@ -362,7 +398,7 @@ export async function readThroughSwr<S>(
 
   if (kvEnabled && redis) {
     try {
-      const hit = await redis.get<CacheEnvelope>(key);
+      const hit = await readEnvelope(key);
       if (isEnvelope(hit)) {
         const now = Date.now();
         const staleUntil = effectiveStaleUntil(hit.s ?? hit.e, hit.e, swrMs, policy.staleFloorMs);
@@ -401,7 +437,7 @@ async function storeSwr<S>(key: string, value: S, swrMs: number, policy: SwrPoli
     return;
   }
   try {
-    await redis.set(key, { v: value, e: expiresAt, w: now, s: staleUntil } satisfies CacheEnvelope, {
+    await redis.set(key, packEnvelope({ v: value, e: expiresAt, w: now, s: staleUntil }), {
       ex: Math.max(1, Math.round((staleUntil - now) / 1000)),
     });
   } catch {
@@ -471,7 +507,7 @@ async function runBackgroundRefresh<S>(
     try {
       // 別的 instance 可能剛更新好（這邊只是記憶體裡還留著舊值）：直接沿用，不重算。
       if (recheckShared) {
-        const current = await redis.get<CacheEnvelope>(key);
+        const current = await readEnvelope(key);
         if (isEnvelope(current) && current.e > Date.now()) {
           writeMemoryEntry(key, current.v, current.e, current.s ?? current.e);
           return { value: current.v as S };
@@ -524,7 +560,7 @@ async function adoptNewerShared<S>(
 ): Promise<{ value: S } | undefined> {
   if (!(kvEnabled && redis)) return undefined;
   try {
-    const current = await redis.get<CacheEnvelope>(key);
+    const current = await readEnvelope(key);
     if (!isEnvelope(current) || current.e <= mineExpiresAt) return undefined;
     if (policy.isDegraded?.(current.v as S)) return undefined;
     const staleUntil = effectiveStaleUntil(current.s ?? current.e, current.e, swrMs, policy.staleFloorMs);
@@ -560,7 +596,7 @@ export async function peekCached<T>(key: string): Promise<T | undefined> {
   if (local.hit) return local.value as T;
   if (kvEnabled && redis) {
     try {
-      const hit = await redis.get<CacheEnvelope>(key);
+      const hit = await readEnvelope(key);
       if (isEnvelope(hit) && hit.e > Date.now()) {
         // Backfilled into the in-memory copy for whatever TTL is actually
         // left, exactly as runCached() already does on a Redis hit — without

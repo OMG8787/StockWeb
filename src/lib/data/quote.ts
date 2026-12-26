@@ -6,12 +6,12 @@ import { fetchTpexQuote } from "./tpex";
 import { fetchEmergingQuote } from "./emerging";
 import { fetchUsQuote } from "./us";
 import { fetchYahooTwMarketDepth, type MarketDepth } from "./yahooTwMarketDepth";
-import { classifyTwQuoteTradeDate, isTwQuoteWindow, LIVE_CACHE_TTL_MS } from "@/lib/pollingSchedule";
+import { classifyTwQuoteTradeDate, LIVE_CACHE_TTL_MS } from "@/lib/pollingSchedule";
 import { reconcileTwListedQuote, type TwListedExchange } from "./twOffHoursQuote";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "./symbols";
 import { ensureTwUniverseWarm, findInUniverse } from "./universe";
 import { getYahooTwQuote } from "./yahooTwQuote";
-import { liveSwrOptions } from "./swrPolicy";
+import { liveSwrOptions, sessionAwareQuoteTtl } from "./swrPolicy";
 
 export const QUOTE_TTL_MS = LIVE_CACHE_TTL_MS;
 /**
@@ -22,9 +22,9 @@ export const QUOTE_TTL_MS = LIVE_CACHE_TTL_MS;
  */
 const TW_LIVE_QUOTE_TTL_MS = LIVE_CACHE_TTL_MS;
 
-/** 台股盤中 1 分鐘、其餘情況（含所有美股報價）維持原本的 20 秒。 */
+/** 盤中用 LIVE_CACHE_TTL_MS；該市場收盤後／週末拉長到 OFF_SESSION_QUOTE_TTL_MS（省 Upstash 指令）。 */
 export function quoteTtlMs(market: Market): number {
-  return market === "TW" && isTwQuoteWindow() ? TW_LIVE_QUOTE_TTL_MS : QUOTE_TTL_MS;
+  return sessionAwareQuoteTtl(market, market === "TW" ? TW_LIVE_QUOTE_TTL_MS : QUOTE_TTL_MS);
 }
 
 /**
