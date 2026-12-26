@@ -10,6 +10,7 @@ import WatchlistButton from "@/components/WatchlistButton";
 import FundamentalsCard from "@/components/FundamentalsCard";
 import EarningsCard from "@/components/EarningsCard";
 import ChipsCard from "@/components/ChipsCard";
+import TrustStockCard from "@/components/TrustStockCard";
 import SocialSentimentCard from "@/components/SocialSentimentCard";
 import StockNewsCard, { StockNewsCardSkeleton } from "@/components/StockNewsCard";
 import MarketDepthCard from "@/components/MarketDepthCard";
@@ -171,6 +172,12 @@ export default async function StockDetailPage({ params, searchParams }: PageProp
       {quote.market === "TW" && <MarketDepthCard depth={marketDepth} />}
 
       {quote.market === "TW" && <ChipsCard chips={chips} announcements={announcements} />}
+
+      {quote.market === "TW" && quote.board !== "emerging" && (
+        <RequirePerm need={[PERM.TRUST_FLOW]}>
+          <TrustStockCard symbol={quote.symbol} />
+        </RequirePerm>
+      )}
 
       {/* 相關新聞：多來源＋Muse 寫入（Suspense 串流，抓新聞慢時不拖住整頁） */}
       <Suspense fallback={<StockNewsCardSkeleton market={quote.market} />}>

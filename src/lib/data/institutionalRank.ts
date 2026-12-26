@@ -136,7 +136,12 @@ async function loadTables(
   return { tables, partial, codesByExchange };
 }
 
-/** 最近 days 個交易日的法人整包表（新到舊），跟雙榜同一份來源與快取；類股資金統整用。 */
+/** 預期的最新法人資料日（今天 15:00 前＝前一交易日）；快取 key 用，跟雙榜同一套判斷（投信動向 investmentTrust.ts 共用）。 */
+export async function expectedInstiDate(): Promise<string | null> {
+  return (await candidateDates().catch(() => [] as string[]))[0] ?? null;
+}
+
+/** 最近 days 個交易日的法人整包表（新到舊），跟雙榜同一份來源與快取；類股資金統整、投信動向用。 */
 export async function getRecentInstiTables(exchange: InstiRankExchange, days: number): Promise<InstiDayTable[]> {
   const { tables } = await loadTables(await candidateDates(), exchange, days);
   return tables;

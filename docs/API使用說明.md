@@ -391,7 +391,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（102 個） {#endpoints}
+## 8. API 一覽（104 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -932,6 +932,30 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 回傳：items[{rank、symbol、name、exchange、netShares、netLots（張）、estValue（股數×現價估算的金額）、price、changePercent、streakDays（連買或連賣天數）、streakCapped（已達查詢上限）}]、note
 - 💡 法人資料約 15:00～16:00 公布，盤中看到的是前一交易日。
 
+#### `GET /api/market/investment-trust` — 投信動向：投信連買／連賣、近 5／20 日累計買賣超、占量比與占股本比
+
+- 權限：投信動向
+- 網址參數：symbol=台股代號（給了只回這一檔）、limit=1～50（名單筆數，預設 30）
+- 範例：
+
+  ```json
+  /api/market/investment-trust?limit=20
+  ```
+- 回傳：dataDate、historyDays（最多 20 個交易日）、partial、lists{buy5、sell5、streakBuy、streakSell、turnToBuy}[{symbol、name、streakDays（正＝連買、負＝連賣）、streakCapped、net1Lots／net5Lots／net20Lots（張）、est5Value／est20Value（股數×現價估算金額）、volRatio5Pct／volRatio20Pct（占近期均量%）、shareRatio20Pct（占已發行股數%，取不到股數不帶）、turnToBuy（由賣轉買）}]、listLabels、note、computedAt；symbol 模式回 stat（近 20 日投信沒進出＝null）
+- 💡 投信合計、不分哪一家（每天哪一家投信在買只有券商分點資料，不提供）。回測 2022～2026 投信訊號沒有穩定贏過 0050，僅供參考。法人資料約 15:00～16:00 公布。
+
+#### `GET /api/market/trust-holdings` — 投信基金月前十大持股：各投信持有哪些台股、與上月比較、反查某檔被哪幾家投信持有
+
+- 權限：投信動向
+- 網址參數：month=YYYYMM（預設最新）；company=投信代碼（例如 A0005 元大投信）或 symbol=台股代號；都不給回各投信概況
+- 範例：
+
+  ```json
+  /api/market/trust-holdings?symbol=2330
+  ```
+- 回傳：概況：month、months（可查月份）、companies[{id、name、fundCount、topHoldings[{code、name、amount}]}]；company：holdings[{code、name、market、amount（元，月底市值）、fundCount、maxPct、change（新增／加碼／減碼／持平／剔除）、prevAmount、amountChange}]、prevMonth；symbol：holders[{companyId、companyName、amount、prevAmount、change、funds[{fund、rank、pct}]}]；皆附 complete、note
+- 💡 來源投信投顧公會（國內股票型基金、國內股票 ETF、國內主動式股票 ETF），次月第 10 個營業日左右公布。只公布每檔基金前十大，不是完整持股；金額增減含股價漲跌。冷快取第一次查詢可能要數十秒。
+
 #### `GET /api/events/calendar` — 事件行事曆：除權息、法說會、月營收與財報期限、處置／注意股
 
 - 權限：事件行事曆
@@ -1132,7 +1156,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`476181a3df70`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`91b442cc60ab`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-27
+
+- 新增 GET /api/market/investment-trust（投信動向）：每檔投信連買／連賣天數、近 5／20 日累計買賣超（張、估算金額）、占近期均量比、占已發行股數比，名單 buy5／sell5／streakBuy／streakSell／turnToBuy；?symbol= 查單一檔。投信合計、不分哪一家。
+- 新增 GET /api/market/trust-holdings（投信基金月前十大持股，來源投信投顧公會）：各投信概況、?company= 單一投信持股與上月比較（新增／加碼／減碼／剔除）、?symbol= 反查被哪幾家投信列在基金前十大。
+- 兩支都屬新權限「投信動向」（代碼 51），管理員可單獨開關；回測 2022～2026 投信訊號沒有穩定贏過 0050，僅供參考、未接進本站評等。
 
 ### 2026-12-27
 

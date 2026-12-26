@@ -34,6 +34,8 @@ export const PERM = {
   BACKTEST: 48,
   SMART_LIST: 49,
   ALERTS: 50,
+  /** 投信動向：每日投信買賣超／連買連賣、投信基金月前十大持股（2026-12-27 新增，獨立一項讓管理員可單獨開關） */
+  TRUST_FLOW: 51,
 } as const;
 
 export type PermCode = (typeof PERM)[keyof typeof PERM];
@@ -47,6 +49,7 @@ export const PERMISSION_LIST: Array<{ code: PermCode; label: string; detail: str
   { code: PERM.MARKET, label: "基本行情", detail: "首頁大盤與排行、個股頁、搜尋篩選", group: "行情與市場" },
   { code: PERM.HIGHLIGHTS, label: "每日焦點", detail: "漲跌幅榜、成交量榜、技術訊號共振股", group: "行情與市場" },
   { code: PERM.MARKET_HEAT, label: "市場熱度", detail: "類股熱力圖、類股輪動、法人排行、資金流向", group: "行情與市場" },
+  { code: PERM.TRUST_FLOW, label: "投信動向", detail: "每日投信買賣超與連買連賣、各投信基金月前十大持股與增減、個股被哪幾家投信持有", group: "行情與市場" },
   { code: PERM.GLOBAL, label: "全球市場", detail: "各國股市、原物料、總經、連動判斷、產業推估", group: "行情與市場" },
   { code: PERM.CALENDAR, label: "事件行事曆", detail: "除權息、法說會、財報期限、處置／注意股", group: "行情與市場" },
   { code: PERM.NEWS, label: "重大新聞與研究", detail: "重大新聞、研究資料", group: "行情與市場" },
@@ -76,7 +79,7 @@ export const LEGACY_EXPAND: Partial<Record<PermCode, PermCode[]>> = {
 /** 新格式權限字串的開頭標記（formatPerms 寫入；parsePerms 看到才不展開舊權限） */
 export const PERM_FORMAT_TAG = "v2";
 
-const MARKET_ALL: PermCode[] = [PERM.MARKET, PERM.HIGHLIGHTS, PERM.MARKET_HEAT, PERM.GLOBAL, PERM.CALENDAR, PERM.NEWS];
+const MARKET_ALL: PermCode[] = [PERM.MARKET, PERM.HIGHLIGHTS, PERM.MARKET_HEAT, PERM.TRUST_FLOW, PERM.GLOBAL, PERM.CALENDAR, PERM.NEWS];
 const LAB_ALL: PermCode[] = [PERM.STRATEGY_LAB, PERM.STRATEGY_LIB, PERM.BACKTEST, PERM.SMART_LIST, PERM.ALERTS];
 
 export const ROLE_TEMPLATES: Array<{ id: string; label: string; perms: PermCode[] }> = [
@@ -164,6 +167,8 @@ export const ROUTE_RULES: Array<{ prefixes: string[]; need: PermCode[] }> = [
   { prefixes: ["/scoreboard", "/api/rating-log", "/api/learning"], need: [PERM.SCOREBOARD] },
   { prefixes: ["/highlights"], need: [PERM.HIGHLIGHTS] },
   { prefixes: ["/api/momentum"], need: [PERM.HIGHLIGHTS, PERM.OVERVIEW] },
+  // 投信動向要放在 /api/market 前面（同一個前綴底下，但是獨立權限）
+  { prefixes: ["/api/market/investment-trust", "/api/market/trust-holdings"], need: [PERM.TRUST_FLOW] },
   { prefixes: ["/market", "/api/market"], need: [PERM.MARKET_HEAT] },
   { prefixes: ["/global", "/api/global"], need: [PERM.GLOBAL] },
   { prefixes: ["/calendar", "/api/events/calendar"], need: [PERM.CALENDAR] },
