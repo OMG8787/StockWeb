@@ -4,6 +4,7 @@ import { AGENT_PROMPTS } from "@/lib/agentApi/prompts";
 import { NewsInputError, parseNewsBatch } from "@/lib/agentApi/newsStore";
 import { RESEARCH_SLOTS } from "@/lib/agentApi/researchStore";
 import { attachBench0050, benchRangeFor } from "@/lib/strategy/benchNav";
+import { valueSim } from "@/lib/strategy/simValue";
 import { STOCK_SOURCES_HELP, normalizeSources, sourcesFormatError } from "@/lib/strategy/screenConfig";
 
 describe("API 目錄版本號與更新紀錄", () => {
@@ -49,6 +50,7 @@ describe("API 目錄版本號與更新紀錄", () => {
 });
 
 describe("模擬倉淨值附 0050 對照", () => {
+  const sim = { initialCash: 1_000_000, createdAt: "2026-12-01 09:00:00" };
   const nav = [
     { day: "2026-12-01", equity: 1_000_000, cash: 1_000_000, indexClose: 100 },
     { day: "2026-12-02", equity: 1_050_000, cash: 0, indexClose: 101 },
@@ -60,15 +62,30 @@ describe("模擬倉淨值附 0050 對照", () => {
     { time: "2026-12-04", open: 0, high: 0, low: 0, close: 220, volume: 0 },
   ];
   it("對齊日期、沒有 K 線的日子用前一根、算報酬與超額", () => {
-    const r = attachBench0050(nav, candles);
+    const r = attachBench0050(nav, candles, sim);
     expect(r.nav.map((p) => p.bench0050Close)).toEqual([200, 210, 220]);
     expect(r.nav.map((p) => p.bench0050ReturnPct)).toEqual([0, 5, 10]);
     expect(r.nav.map((p) => p.returnPct)).toEqual([0, 5, 10]);
     expect(r.summary).toMatchObject({ symbol: "0050", from: "2026-12-01", to: "2026-12-05", excessVs0050Pct: 0 });
   });
   it("沒有 K 線時欄位為 null、不報錯；沒有淨值時摘要為 null", () => {
-    expect(attachBench0050(nav, []).nav[0]).toMatchObject({ bench0050Close: null, bench0050ReturnPct: null, excessVs0050Pct: null, returnPct: 0 });
-    expect(attachBench0050([], candles).summary).toBeNull();
+    expect(attachBench0050(nav, [], sim).nav[0]).toMatchObject({ bench0050Close: null, bench0050ReturnPct: null, excessVs0050Pct: null, returnPct: 0 });
+    expect(attachBench0050([], candles, sim).summary).toBeNull();
+  });
+  it("首日盤中建倉就有損益：報酬以起始資金為基準、跟列表同一算法，0050 以建立日開盤為基準（小奧 FBd3c9178…）", () => {
+    const day1 = [{ day: "2026-12-24", equity: 1_004_011, cash: 0, indexClose: 38_040.02 }];
+    const k = [
+      { time: "2026-12-23", open: 89.95, high: 90.2, low: 87.05, close: 87.05, volume: 1 },
+      { time: "2026-12-24", open: 88.7, high: 89.7, low: 88.2, close: 89.25, volume: 1 },
+    ];
+    const r = attachBench0050(day1, k, { initialCash: 1_000_000, createdAt: "2026-12-24 10:05:00" });
+    const list = valueSim({ cash: 1_004_011, initialCash: 1_000_000, positions: [] }, () => null);
+    expect(r.nav[0].returnPct).toBe(Math.round(list.returnPct * 100) / 100);
+    expect(r.summary).toMatchObject({ returnPct: 0.4, bench0050ReturnPct: 0.62, excessVs0050Pct: -0.22, bench0050BasePrice: 88.7, bench0050BaseDay: "2026-12-24", bench0050BaseField: "open" });
+    // 收盤後才建立：用當天收盤；建立日休市：用之前最近一個交易日收盤
+    expect(attachBench0050(day1, k, { initialCash: 1_000_000, createdAt: "2026-12-24 20:00:00" }).summary).toMatchObject({ bench0050BasePrice: 89.25, bench0050BaseField: "close" });
+    const holiday = attachBench0050([{ ...day1[0], day: "2026-12-28" }], k, { initialCash: 1_000_000, createdAt: "2026-12-26 09:00:00" });
+    expect(holiday.summary).toMatchObject({ bench0050BasePrice: 89.25, bench0050BaseDay: "2026-12-24" });
   });
   it("依期間長短挑 K 線區間", () => {
     expect(benchRangeFor("2026-12-01", "2026-12-23")).toBe("3m");

@@ -8,7 +8,7 @@ import { WEAK_MARKET_MA_DAYS, weakMarketPauseText } from "@/lib/ai/actionPicks";
 import { getTaiexBelowMa } from "@/lib/ai/learning/regimeData";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { maxDrawdown } from "./backtest";
-import { attachBench0050, BENCH_SYMBOL, benchRangeFor } from "./benchNav";
+import { attachBench0050, BENCH_SYMBOL, benchRangeFor, benchStartDay } from "./benchNav";
 import { compareStrategies, MAX_COMPARE_STRATEGIES } from "./compare";
 import { AI_STRATEGY_ID, AI_STRATEGY_NAME, type Signal } from "./history";
 import { withHistory } from "./historyTest";
@@ -58,7 +58,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function summarizeSim(sim: SimView, h: SimHistory, bench: Parameters<typeof attachBench0050>[1], strategyName: string, prices: Map<string, number> = new Map()): SimSummary {
   const live = valueSim(sim, (k) => prices.get(k));
-  const { summary } = attachBench0050(h.nav, bench);
+  const { summary } = attachBench0050(h.nav, bench, sim);
   const sells = h.trades.filter((t) => t.side === "sell" && t.pnl != null);
   return {
     id: sim.id, name: sim.name, strategyName, autoTrade: sim.autoTrade, equity: Math.round(live.equity), returnPct: r2(live.returnPct),
@@ -93,7 +93,13 @@ async function loadAccounts(me: Owner & { name: string }): Promise<{ data: Accou
 
 export async function getAccountSummaries(me: Owner & { name: string }): Promise<{ generatedAt: string; accounts: AccountSummary[] }> {
   const { data, histories } = await loadAccounts(me);
-  const first = data.flatMap((d) => d.sims).map((s) => histories.get(s.id)?.nav[0]?.day).filter((x): x is string => !!x).sort()[0];
+  const first = data
+    .flatMap((d) => d.sims)
+    .flatMap((s) => {
+      const day = histories.get(s.id)?.nav[0]?.day;
+      return day ? [benchStartDay(s.createdAt, day)] : [];
+    })
+    .sort()[0];
   const held = [...new Map(data.flatMap((d) => d.sims).flatMap((s) => s.positions).map((p) => [`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol }])).entries()];
   const [chart, quotes] = await Promise.all([
     first ? getChart(BENCH_SYMBOL, benchRangeFor(first, taipeiDayKey())).catch(() => null) : null,

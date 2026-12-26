@@ -143,7 +143,7 @@ describe("合併判斷", () => {
   it("績效：回撤從初始資金算起、勝率只算賣出、0050 同期", () => {
     const nav = [90, 120, 110].map((equity, i) => ({ day: `2026-12-2${i + 1}`, equity, cash: 0, indexClose: null }));
     const bench = [100, 101, 102].map((c, i) => ({ time: `2026-12-2${i + 1}`, open: c, high: c, low: c, close: c, volume: 0 }));
-    expect(summarizeSim(sim(), { trades: [trade("sell", 5), trade("sell", -1), trade("buy", null)], nav }, bench, "策略")).toMatchObject({ maxDrawdownPct: -10, sells: 2, winRate: 50, bench0050Pct: 2, excessVs0050Pct: 20.22 });
+    expect(summarizeSim(sim(), { trades: [trade("sell", 5), trade("sell", -1), trade("buy", null)], nav }, bench, "策略")).toMatchObject({ maxDrawdownPct: -10, sells: 2, winRate: 50, bench0050Pct: 2, excessVs0050Pct: 8 });
     // 總值用即時價；抓不到的以成本計
     const held = sim({ positions: [{ market: "TW", symbol: "2330", shares: 1, avgCost: 10 }, { market: "TW", symbol: "2317", shares: 1, avgCost: 5 }] as never });
     expect(summarizeSim(held, { trades: [], nav: [] }, bench, "策略", new Map([["TW:2330", 25]]))).toMatchObject({ equity: 130, returnPct: 30 });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mapWithConcurrency, peekCached, writeCached } from "@/lib/data/cache";
-import { backtestWarning, runBacktestInBackground, unsupportedIndicators, type BacktestSegment } from "./backtest";
+import type { Candle } from "@/lib/data/types";
+import { backtestWarning, backtestWindow, runBacktestInBackground, unsupportedIndicators, type BacktestSegment, type BacktestSeries } from "./backtest";
 import { getBacktestCandles, loadBacktestSeries } from "./backtestData";
 import { normalizeParams } from "./indicatorCatalog";
 import type { StrategyConfig, UserIndicator } from "./engine";
@@ -31,7 +32,23 @@ export interface HistoryResult {
   ranAt: string;
   start: string;
   end: string;
+  /** 實際回測的檔數與代號清單（依固定股票池順序；抓不到日K的列在 skippedSymbols） */
   symbols: number;
+  symbolList: string[];
+  skippedSymbols: string[];
+  years: number;
+  initialCash: number;
+  /** 樣本外起始日（含當天）＝結束日往前推 1 年 */
+  splitDay: string;
+  /** 抓到的日K最新一天；比 end 晚代表 0050 當時缺這天，回測一併截到 end */
+  dataLastDay: string;
+  /** 0050 對照：benchStartDay 開盤 → benchEndDay 收盤（分割調整、不含股息） */
+  benchStartDay: string | null;
+  benchStartOpen: number | null;
+  benchEndDay: string | null;
+  benchEndClose: number | null;
+  /** 期間與對照口徑說明 */
+  note: string;
   totalReturnPct: number;
   cagrPct: number;
   maxDrawdownPct: number;
@@ -70,7 +87,7 @@ export function historyKey(cfg: StrategyConfig, indicators: UserIndicator[]): st
     ? [Object.entries(cfg.weights).map(([id, w]) => `${sig.get(id) ?? "?"}=${w}`).sort(), cfg.buyScore, cfg.sellScore]
     : [side(cfg.buy), side(cfg.sell)];
   const body = JSON.stringify([cfg.mode, rule, cfg.stopLossPct, cfg.takeProfitPct, cfg.maxHoldDays, cfg.positionPct, cfg.maxPositions]);
-  return `strategy-history:v1:${createHash("sha256").update(body).digest("hex").slice(0, 24)}`;
+  return `strategy-history:v2:${createHash("sha256").update(body).digest("hex").slice(0, 24)}`;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -101,28 +118,32 @@ export async function readHistory(cfg: StrategyConfig, indicators: UserIndicator
   return describeHistory(await peekCached<Stored>(historyKey(cfg, indicators)).catch(() => undefined), []);
 }
 
-const shiftYears = (day: string, years: number) => {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  return d.toISOString().slice(0, 10);
-};
-
-export async function computeHistory(cfg: StrategyConfig, indicators: UserIndicator[]): Promise<HistoryResult> {
-  await warmUniverseBriefly();
-  const [series, bench] = await Promise.all([
-    loadBacktestSeries(HISTORY_POOL.map((symbol) => ({ symbol, market: "TW" as const }))),
-    getBacktestCandles("0050", "TW"),
-  ]);
-  const latest = bench?.at(-1)?.time;
+/** 依日K算一次歷年回測（純計算的部分，有測試） */
+export async function historyFromSeries(cfg: StrategyConfig, indicators: UserIndicator[], series: BacktestSeries[], bench: Candle[] | null): Promise<HistoryResult> {
+  const w = backtestWindow(series, bench, HISTORY_YEARS);
   const loaded = series.filter((s) => s.candles.length > 0).length;
   // 少掉太多股票，成績就不能跟別的策略比
-  if (!latest || loaded < HISTORY_POOL.length * 0.8) throw new Error("歷史日K暫時抓不齊");
-  const r = await runBacktestInBackground({ cfg, indicators, series, bench, startDay: shiftYears(latest, -HISTORY_YEARS), initialCash: HISTORY_CASH, splitDay: shiftYears(latest, -1) });
+  if (!w || !bench?.length || loaded < HISTORY_POOL.length * 0.8) throw new Error("歷史日K暫時抓不齊");
+  const splitDay = backtestWindow(series, bench, 1)!.startDay;
+  const r = await runBacktestInBackground({ cfg, indicators, series: w.series, bench: w.bench, startDay: w.startDay, initialCash: HISTORY_CASH, splitDay });
+  const symbolList = w.series.map((s) => s.symbol).filter((s) => !r.skipped.includes(s));
+  const lag = w.dataLastDay > w.end ? `本次 0050 日K只到 ${w.end}（個股已有 ${w.dataLastDay}），回測一併截到 ${w.end}。` : "";
   return {
     ranAt: new Date().toISOString(),
     start: r.start,
     end: r.end,
-    symbols: HISTORY_POOL.length - r.skipped.length,
+    symbols: symbolList.length,
+    symbolList,
+    skippedSymbols: r.skipped,
+    years: HISTORY_YEARS,
+    initialCash: HISTORY_CASH,
+    splitDay,
+    dataLastDay: w.dataLastDay,
+    benchStartDay: r.benchStartDay,
+    benchStartOpen: r.benchStartOpen,
+    benchEndDay: r.benchEndDay,
+    benchEndClose: r.benchEndClose,
+    note: `${lag}期間隨執行日往後滾動（結果最多沿用 60 天，看 ranAt、end），不同 end 的 0050 報酬與樣本分段會不同，比較策略變體請確認股票清單與 end 相同。重現：POST /api/strategy/backtest，symbols＝symbolList、years、initialCash、splitDay 照填，endDay＝end。`,
     totalReturnPct: r1(r.totalReturnPct),
     cagrPct: r1(r.cagrPct),
     maxDrawdownPct: r1(r.maxDrawdownPct),
@@ -139,6 +160,15 @@ export async function computeHistory(cfg: StrategyConfig, indicators: UserIndica
     })),
     warning: backtestWarning(r, HISTORY_POOL.length).warning,
   };
+}
+
+export async function computeHistory(cfg: StrategyConfig, indicators: UserIndicator[]): Promise<HistoryResult> {
+  await warmUniverseBriefly();
+  const [series, bench] = await Promise.all([
+    loadBacktestSeries(HISTORY_POOL.map((symbol) => ({ symbol, market: "TW" as const }))),
+    getBacktestCandles("0050", "TW"),
+  ]);
+  return historyFromSeries(cfg, indicators, series, bench);
 }
 
 /** 補跑還沒有結果的策略（放在 after() 裡，不拖慢回應）；一次最多 HISTORY_MAX_PER_REQUEST 個 */

@@ -47,6 +47,7 @@ describe("自動歷年回測", () => {
   const result = (a: number, b: number, buys = 9): HistoryResult => ({
     ranAt: "", start: "2023-12-24", end: "2026-12-24", symbols: 20, totalReturnPct: 30, cagrPct: 9, maxDrawdownPct: -12, winRate: 40, sells: 9, buys,
     benchReturnPct: 20, excessReturnPct: 10, costPct: 2, limitBlocked: { buys: 0, sells: 0 }, segments: [seg("樣本內", a), seg("樣本外", b)], warning: null,
+    symbolList: [], skippedSymbols: [], years: 3, initialCash: 1_000_000, splitDay: "2025-12-24", dataLastDay: "2026-12-24", benchStartDay: null, benchStartOpen: null, benchEndDay: null, benchEndClose: null, note: "",
   });
   const custom = () => {
     const { cfg, inds } = fromTemplate("search-v1");

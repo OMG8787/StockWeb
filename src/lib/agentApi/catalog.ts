@@ -103,7 +103,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 寫明理由。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
@@ -156,7 +156,8 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[3], method: "GET", path: "/api/strategy/sims/{id}", title: "模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）",
-    returns: "sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 自第一天起報酬率%、bench0050ReturnPct、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct）",
+    returns: "sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 建立至當天報酬率%（以起始資金 initialCash 為基準，與列表 returnPct 同一算法）、bench0050ReturnPct 0050 自建倉參考價起的報酬率%、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct、bench0050BasePrice、bench0050BaseDay、bench0050BaseField（open|close））",
+    note: "0050 建倉參考價：台北 13:30 前建立＝建立日開盤價；13:30 後建立＝建立日收盤價；建立日休市＝之前最近一個交易日收盤價。nav 最後一筆是最近一次收盤執行／結算時的淨值，列表 returnPct 是最後一次寫回（含盤中交易）的值，盤中可能略有時間差。GET /api/strategy/accounts 的 bench0050Pct、excessVs0050Pct 同一口徑。",
   },
   {
     group: G[3], method: "POST", path: "/api/strategy/sims/{id}/trade", title: "手動下單（以最新報價成交，含手續費與證交稅）",
@@ -169,8 +170,8 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[3], method: "GET", path: "/api/strategy/strategies", title: "我的策略列表（附自動跑的 3 年歷年回測）",
-    returns: "items[{id、name、summary、note、config、history{status（verified 已回測｜untested 未驗證，排隊或計算中｜unsupported 條件沒有逐日歷史、測不了｜inconclusive 沒有觸發買進）、beatsBoth（樣本內、樣本外都贏 0050）、text、result{ranAt、start、end、symbols、totalReturnPct、cagrPct、maxDrawdownPct、winRate、buys、sells、benchReturnPct、excessReturnPct、costPct、limitBlocked、segments[樣本內｜樣本外]、warning} 或 null}}]",
-    note: "建立或修改策略後系統自動回測：固定 20 檔大型股、3 年、最近 1 年當樣本外，扣手續費與證交稅、漲跌停鎖死不成交。改了條件會重跑，通常幾分鐘內完成，再讀一次這支就有結果。status 不是 verified 的策略一律視為未驗證，不可拿來推薦。",
+    returns: "items[{id、name、summary、note、config、history{status（verified 已回測｜untested 未驗證，排隊或計算中｜unsupported 條件沒有逐日歷史、測不了｜inconclusive 沒有觸發買進）、beatsBoth（樣本內、樣本外都贏 0050）、text、result{ranAt、start、end、symbols（檔數）、symbolList（股票代號清單）、skippedSymbols、years、initialCash、splitDay（樣本外起始日）、dataLastDay、benchStartDay、benchStartOpen、benchEndDay、benchEndClose、note（期間與口徑說明）、totalReturnPct、cagrPct、maxDrawdownPct、winRate、buys、sells、benchReturnPct、excessReturnPct、costPct、limitBlocked、segments[樣本內｜樣本外]、warning} 或 null}}]",
+    note: "建立或修改策略後系統自動回測：固定 20 檔大型股、3 年、最近 1 年當樣本外，扣手續費與證交稅、漲跌停鎖死不成交。改了條件會重跑，通常幾分鐘內完成，再讀一次這支就有結果。status 不是 verified 的策略一律視為未驗證，不可拿來推薦。期間隨執行日滾動、結果最多沿用 60 天，比較策略變體請以同一個股票清單與同一個 end 為準。用 POST /api/strategy/backtest 帶 symbolList、years、initialCash、splitDay、endDay＝end 可重現（日K事後有分割調整或補資料時可能有小差異）。",
   },
   {
     group: G[3], method: "POST", path: "/api/strategy/strategies", title: "建立／修改策略（給 id＝修改）",
@@ -191,9 +192,9 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[3], method: "GET", path: "/api/strategy/catalog", title: "參考指標種類與參數（建立指標前先看）" },
   {
     group: G[3], method: "POST", path: "/api/strategy/backtest", title: "策略回測 1～3 年（隔日開盤成交，對照 0050）",
-    body: "{ strategyId, symbols: string[], years: 1|2|3, initialCash, splitDay?: YYYY-MM-DD（樣本外起始日，含當天；給了就分樣本內／樣本外兩段統計） }",
-    returns: "reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported；excessReturnPct 對 0050 超額報酬、informationRatio 資訊比率、trackingErrorPct 追蹤誤差、stats.costPct 手續費＋證交稅佔初始資金%、limitBlocked{buys,sells,events[{day,symbol,side,limit}]} 漲跌停一價鎖死擋掉的單、segments[樣本內／樣本外：start,end,tradingDays,returnPct,benchReturnPct,excessReturnPct,maxDrawdownPct,trades,sells,winRate,fees]）；用到籌碼／基本面／本站評等／儀表分數的條件沒有歷史資料，一律當作不成立",
-    note: "成交規則：隔日開盤價成交；開盤一價鎖在漲停（買）或跌停（賣）時當天成交不了，隔天重新判斷。ETF 依 50 元以下／以上的升降單位判斷漲跌停價；新上市前五日（無漲跌幅限制）未特別處理。",
+    body: "{ strategyId, symbols: string[], years: 1|2|3, initialCash, splitDay?: YYYY-MM-DD（樣本外起始日，含當天；給了就分樣本內／樣本外兩段統計）, endDay?: YYYY-MM-DD（回測結束日，不給＝最新） }",
+    returns: "reliable（結果能不能當策略表現看）、warning（不能看的原因：用到沒有逐日歷史的指標、零交易、抓不到日K）、result（報酬、最大回撤、勝率、交易明細、對照 0050、unsupported；benchStartDay／benchStartOpen／benchEndDay／benchEndClose 0050 對照起訖價、excessReturnPct 對 0050 超額報酬、informationRatio 資訊比率、trackingErrorPct 追蹤誤差、stats.costPct 手續費＋證交稅佔初始資金%、limitBlocked{buys,sells,events[{day,symbol,side,limit}]} 漲跌停一價鎖死擋掉的單、segments[樣本內／樣本外：start,end,tradingDays,returnPct,benchReturnPct,excessReturnPct,maxDrawdownPct,trades,sells,winRate,fees]）；用到籌碼／基本面／本站評等／儀表分數的條件沒有歷史資料，一律當作不成立",
+    note: "成交規則：隔日開盤價成交；開盤一價鎖在漲停（買）或跌停（賣）時當天成交不了，隔天重新判斷。結束日＝endDay（沒給就是最新）與 0050 最後一根日K取較早者（全台股時不給 endDay 也依 0050 截），起點＝結束日往前推 years 年，與策略自動歷年回測同一算法。ETF 依 50 元以下／以上的升降單位判斷漲跌停價；新上市前五日（無漲跌幅限制）未特別處理。",
   },
   { group: G[3], method: "POST", path: "/api/strategy/compare", title: "策略疊圖：多個策略在同一批股票的買賣點比較", body: '{ symbols: string[], strategyIds: string[]（可含 "ai"） }' },
   { group: G[3], method: "GET", path: "/api/strategy/screen", title: "股票來源／篩選的選項", returns: "metrics、positions、counts、aiModes、sourcesHelp（sources 每種格式的完整說明）" },
@@ -459,6 +460,15 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-27",
+    catalogVersion: "476181a3df70",
+    items: [
+      "模擬倉明細 GET /api/strategy/sims/{id} 與 /api/strategy/accounts 的 0050 對照改口徑：報酬率一律以起始資金 initialCash 為基準（原以首日收盤淨值為基準、首日恆為 0），與列表 returnPct 同一算法；0050 以建倉參考價為基準（13:30 前建立＝當日開盤，之後＝當日收盤，休市＝前一交易日收盤），vs0050 新增 bench0050BasePrice、bench0050BaseDay、bench0050BaseField。",
+      "策略歷年回測 history.result 新增 symbolList、skippedSymbols、years、initialCash、splitDay、dataLastDay、benchStartDay／benchStartOpen、benchEndDay／benchEndClose、note；0050 日K比個股慢一天時，回測一併截到 0050 那天（舊結果會重跑）。POST /api/strategy/backtest 新增 endDay 與相同的結束日算法，result 附 0050 起訖價，可用清單重現 history。",
+      "新聞 check（POST /api/agent/news）：消息發布日晚於報價的交易日（例如週六的週報）也判「無法比對、待下一個交易時段驗證」，同一則新聞同一交易日的代號一律套同一判斷；週報／月報等彙整型消息不用單日漲跌判背離；reason 與 flags 註明比對日期（例如「12/24 單日 -3.04%」）。",
+    ],
+  },
   {
     date: "2026-12-26",
     catalogVersion: "6053b04418a0",

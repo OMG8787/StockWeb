@@ -38,6 +38,11 @@ export interface BacktestResult {
   cagrPct: number;
   maxDrawdownPct: number;
   benchReturnPct: number | null;
+  /** 0050 對照的起訖：起＝回測首日（含）以後第一根的開盤；訖＝結束日（含）以前最後一根的收盤。沒有對照時 null */
+  benchStartDay: string | null;
+  benchStartOpen: number | null;
+  benchEndDay: string | null;
+  benchEndClose: number | null;
   /** 每個交易日的淨值與 0050 對照（都是相對起點的報酬 %） */
   curve: Array<{ day: string; pct: number; bench: number | null }>;
   trades: BacktestTrade[];
@@ -202,6 +207,33 @@ export interface BacktestInput {
   splitDay?: string;
 }
 
+const shiftYears = (day: string, years: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() + years);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * 回測期間的唯一算法（策略自動歷年回測與手動回測共用，相同股票、年數、結束日才會得到相同結果）：
+ * 結束日＝指定的 endDay 與 0050 最後一根日K取較早者；超過結束日的日K全部截掉（0050 偶爾慢一天，
+ * 不截的話策略算到今天、0050 只算到昨天，兩邊期間不同，2026-12-24 小奧回報 FBaa81f5…）；起點＝結束日往前推 years 年。
+ * 美股的日期本來就落後台北，有美股且沒指定 endDay 時不依 0050 截。
+ * 抓不到任何日K回 null。
+ */
+export function backtestWindow(series: BacktestSeries[], bench: Candle[] | null, years: number, endDay?: string) {
+  const benchLast = bench?.at(-1)?.time;
+  const dataLastDay = [benchLast, ...series.map((s) => s.candles.at(-1)?.time)].filter((d): d is string => !!d).sort().at(-1);
+  if (!dataLastDay) return null;
+  const caps = [endDay, series.every((s) => s.market === "TW") || endDay ? benchLast : undefined].filter((d): d is string => !!d);
+  const cap = caps.sort()[0] ?? dataLastDay;
+  const clip = (c: Candle[]) => c.filter((x) => x.time <= cap);
+  const clipped = series.map((s) => ({ ...s, candles: clip(s.candles) }));
+  const clippedBench = bench ? clip(bench) : null;
+  const end = clippedBench?.at(-1)?.time ?? clipped.map((s) => s.candles.at(-1)?.time).filter((d): d is string => !!d).sort().at(-1);
+  if (!end) return null;
+  return { series: clipped, bench: clippedBench, startDay: shiftYears(end, -years), end, dataLastDay };
+}
+
 export function runBacktest(input: BacktestInput): BacktestResult {
   const it = backtestSteps(input);
   for (;;) {
@@ -240,7 +272,8 @@ function* backtestSteps(input: BacktestInput): Generator<void, BacktestResult> {
   // 0050 某天缺根（當天盤中、Yahoo 整根空白）時不能讓基準整個變 null（Muse 12/24 回報 benchReturnPct=null）：
   // 起點取回測首日（含）以後第一根的開盤、每天取當天（含）以前最近一根的收盤。
   const bench = input.bench?.filter((c) => c.close > 0 && c.open > 0) ?? null;
-  const benchStartOpen = bench && calendar.length ? bench.find((c) => c.time >= calendar[0])?.open ?? null : null;
+  const benchFirst = bench && calendar.length ? bench.find((c) => c.time >= calendar[0]) ?? null : null;
+  const benchStartOpen = benchFirst?.open ?? null;
   const holdDays: number[] = [];
   const limitBlocked: BacktestResult["limitBlocked"] = { buys: 0, sells: 0, events: [] };
 
@@ -327,6 +360,7 @@ function* backtestSteps(input: BacktestInput): Generator<void, BacktestResult> {
     per.set(k, cur);
   }
   const benchEnd = benchPct(end);
+  const benchLast = benchEnd == null ? null : bench?.filter((c) => c.time <= end).at(-1) ?? null;
   const { informationRatio, trackingErrorPct } = excessStats(curveEq, calendar, initialCash, bench, benchStartOpen);
   const segments = input.splitDay ? buildSegments(input.splitDay, curveEq, trades, initialCash, benchPct) : undefined;
   return {
@@ -339,6 +373,10 @@ function* backtestSteps(input: BacktestInput): Generator<void, BacktestResult> {
     cagrPct: (Math.pow(Math.max(finalEquity, 0) / initialCash, 1 / years) - 1) * 100,
     maxDrawdownPct: maxDrawdown(curveEq.map((c) => c.equity)),
     benchReturnPct: benchEnd,
+    benchStartDay: benchEnd == null ? null : benchFirst?.time ?? null,
+    benchStartOpen: benchEnd == null ? null : benchStartOpen,
+    benchEndDay: benchLast?.time ?? null,
+    benchEndClose: benchLast?.close ?? null,
     excessReturnPct: benchEnd == null ? null : totalReturnPct - benchEnd,
     informationRatio,
     trackingErrorPct,

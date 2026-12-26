@@ -7,6 +7,7 @@ import { taipeiNow } from "@/lib/auth/accounts";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { INDICATOR_TYPE_MAP, normalizeParams } from "./indicatorCatalog";
 import { normalizeStrategyConfig, type SimPosition, type StrategyConfig, type UserIndicator } from "./engine";
+import { returnPctOf } from "./simValue";
 import { normalizeAlarms, type AlarmSetting } from "./alertFormat";
 import { describeSources, normalizeSources, sourcesFormatError, type SourceMode, type StockSource } from "./screenConfig";
 
@@ -433,7 +434,7 @@ export async function persistSimResult(
   opts: { day: string; runNote?: string; markRun?: boolean; indexClose?: number | null; checkLog?: SimCheck[] },
 ): Promise<void> {
   const now = taipeiNow();
-  const returnPct = sim.initialCash ? ((next.equity / sim.initialCash - 1) * 100).toFixed(2) : "0";
+  const returnPct = returnPctOf(next.equity, sim.initialCash).toFixed(2);
   const patch: Row = {
     Cash: String(Math.round(next.cash * 100) / 100), Positions: JSON.stringify(next.positions), Equity: String(Math.round(next.equity)),
     ReturnPct: returnPct, UpdatedAt: now,
