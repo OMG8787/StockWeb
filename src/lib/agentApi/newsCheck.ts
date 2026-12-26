@@ -26,6 +26,36 @@ export interface NewsQuoteSnap {
   changePercent: number;
   /** 這個價格的成交時間（ISO；上游沒給就沒有） */
   tradeTime?: string;
+  /** 這個價格屬於哪一個交易日（YYYY-MM-DD，台股報價有；沒有 tradeTime 時用它判斷消息是不是更晚才發布） */
+  tradeDate?: string;
+}
+
+/** 這筆報價的交易日（YYYY-MM-DD，台北時間）：優先 tradeDate，其次由 tradeTime 換算。 */
+function quoteDay(q: NewsQuoteSnap | null): string | null {
+  if (!q) return null;
+  if (q.tradeDate && /^\d{4}-\d{2}-\d{2}$/.test(q.tradeDate)) return q.tradeDate;
+  const t = q.tradeTime ? Date.parse(q.tradeTime) : NaN;
+  return Number.isFinite(t) ? taipeiDay(t) : null;
+}
+
+function taipeiDay(ms: number): string {
+  return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** 「12/24 單日」這種比對基準標籤（2026-12-26 FB6a2816：讓讀者知道比的是哪一天的漲跌）。 */
+function dayLabel(q: NewsQuoteSnap | null): string {
+  const d = quoteDay(q);
+  return d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} 單日` : "當日";
+}
+
+/**
+ * 週報、月報這類「一段期間的彙整」消息：時間尺度跟單日漲跌不同，不拿來判背離。
+ * 2026-12-26 Muse 回報 FB6a2816：半導體產業週報寫瑞昱「週漲 18.07%」標利多，卻被 12/24 單日 −3.04% 判成背離。
+ */
+export const NEWS_DIGEST_PATTERN = /週報|周報|週漲|週跌|周漲|周跌|本週|本周|上週|上周|一週|一周|週回顧|週線|月報|月回顧|月營收彙整|月度彙整/;
+
+export function isDigestNews(item: { title?: string; tags?: string[] }): boolean {
+  return NEWS_DIGEST_PATTERN.test([item.title ?? "", ...(item.tags ?? [])].join(" "));
 }
 
 /**
@@ -37,10 +67,15 @@ export const NEWS_AFTER_QUOTE_GRACE_MIN = 10;
 
 /** 消息是不是在這筆報價之後才發布（是＝這次漲跌無法驗證這則消息）。 */
 export function publishedAfterQuote(publishedAt: string, q: NewsQuoteSnap | null): boolean {
-  if (!q?.tradeTime) return false;
+  if (!q) return false;
   const pub = Date.parse(publishedAt);
-  const tt = Date.parse(q.tradeTime);
-  return Number.isFinite(pub) && Number.isFinite(tt) && pub > tt + NEWS_AFTER_QUOTE_GRACE_MIN * 60_000;
+  if (!Number.isFinite(pub)) return false;
+  const tt = q.tradeTime ? Date.parse(q.tradeTime) : NaN;
+  if (Number.isFinite(tt)) return pub > tt + NEWS_AFTER_QUOTE_GRACE_MIN * 60_000;
+  // 沒有成交時間（部分上游只給交易日）：消息發布日晚於報價的交易日，一樣算「之後才發布」。
+  // 2026-12-26 FB6a2816：同一則週六週報，信驊有成交時間判「待驗證」、瑞昱沒有成交時間卻被判背離。
+  const day = quoteDay(q);
+  return day != null && taipeiDay(pub) > day;
 }
 
 export type NewsVerdict = "一致" | "背離" | "無法比對" | "中性";
@@ -75,7 +110,7 @@ const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
  */
 export function judgeSymbol(sentiment: NewsSentiment, q: NewsQuoteSnap | null): { verdict: NewsVerdict; reason: string } {
   if (!q || !Number.isFinite(q.changePercent)) return { verdict: "無法比對", reason: "抓不到這檔的報價" };
-  const pct = fmtPct(q.changePercent);
+  const pct = `${dayLabel(q)} ${fmtPct(q.changePercent)}`;
   if (sentiment === "neutral") return { verdict: "中性", reason: "消息標為中性，不比對漲跌方向" };
   const toward = sentiment === "positive" ? q.changePercent : -q.changePercent;
   const what = `消息${NEWS_SENTIMENT_LABEL[sentiment]}、股價 ${pct}`;
@@ -90,23 +125,38 @@ export function symbolVerdict(sentiment: NewsSentiment, q: NewsQuoteSnap | null)
 }
 
 export function checkNews(
-  item: { sentiment: NewsSentiment; publishedAt: string; symbols: string[]; symbolSentiments?: Partial<Record<string, NewsSentiment>> },
+  item: {
+    sentiment: NewsSentiment;
+    publishedAt: string;
+    symbols: string[];
+    symbolSentiments?: Partial<Record<string, NewsSentiment>>;
+    title?: string;
+    tags?: string[];
+  },
   quotes: Map<string, NewsQuoteSnap | null>,
   now = new Date(),
 ): NewsCheck {
   const flags: string[] = [];
+  const digest = isDigestNews(item);
+  if (digest) flags.push("彙整型消息（週報／月報）：時間尺度跟單日漲跌不同，不用單日漲跌判一致或背離；要驗證請比對同期間漲跌");
+  // 同一則新聞、同一個交易日的代號一律套同一個「是否在成交之後才發布」判斷（FB6a2816：不能一檔待驗證、另一檔背離）
+  const afterDays = new Set(item.symbols.map((sym) => quotes.get(sym) ?? null).filter((q) => publishedAfterQuote(item.publishedAt, q)).map((q) => quoteDay(q)));
   const symbols: NewsSymbolCheck[] = item.symbols.map((sym) => {
     const q = quotes.get(sym) ?? null;
     // 2026-12-23 Muse 回報（FB592d7903…）：同一則新聞對不同股票可能一利多一利空（Intel 拿單＝NVDA 失單），可逐檔指定
     const sentiment = item.symbolSentiments?.[sym] ?? item.sentiment;
-    const after = publishedAfterQuote(item.publishedAt, q);
-    const { verdict, reason } = after
-      ? { verdict: "無法比對" as const, reason: "消息在最近一次成交之後才發布，待下一個交易時段驗證" }
-      : judgeSymbol(sentiment, q);
+    const after = publishedAfterQuote(item.publishedAt, q) || (q != null && afterDays.has(quoteDay(q)));
+    const { verdict, reason } = digest
+      ? { verdict: "無法比對" as const, reason: `彙整型消息（週報／月報），不拿 ${dayLabel(q)}漲跌比對` }
+      : after
+        ? { verdict: "無法比對" as const, reason: "消息在最近一次成交之後才發布，待下一個交易時段驗證" }
+        : judgeSymbol(sentiment, q);
     if (!q) flags.push(`查無代號或暫時抓不到報價：${sym}`);
-    else if (after) flags.push(`${q.name}(${sym}) 消息在最近一次成交之後才發布，今天的 ${fmtPct(q.changePercent)} 是消息公布前的走勢，待下一個交易時段驗證`);
+    else if (digest) {
+      // 已在上面加一則整體說明
+    } else if (after) flags.push(`${q.name}(${sym}) 消息在最近一次成交之後才發布，${dayLabel(q)} ${fmtPct(q.changePercent)} 是消息公布前的走勢，待下一個交易時段驗證`);
     else if (verdict === "背離") {
-      flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但今天股價 ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
+      flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }
     return q
       ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict, reason }
