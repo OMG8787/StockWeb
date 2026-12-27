@@ -41,13 +41,13 @@ import { buildUniverseFor, loadCandlesFor } from "./regimeData";
 import { ROUND_TRIP_COST_PCT } from "./wideConfig";
 
 /** 樣本內延長到 2026-12（含實際推薦紀錄的空頭期）；報告另把 2026-09 之後拆成「近期」一段。 */
-const IS_EXT: PeriodConfig = { ...IS, label: "樣本內 2024-10～2026-12", signalEnd: "2026-12-18" };
-const RECENT_FROM = "2026-09-01";
+export const IS_EXT: PeriodConfig = { ...IS, label: "樣本內 2024-10～2026-12", signalEnd: "2026-12-18" };
+export const RECENT_FROM = "2026-09-01";
 const HS = [5, 10, 20] as const;
 const MAX_HOLD = 20;
 
-interface DayChips { date: string; inst: number; foreign: number; trust: number }
-function loadDailyChips(p: PeriodConfig, sym: string): DayChips[] | null {
+export interface DayChips { date: string; inst: number; foreign: number; trust: number }
+export function loadDailyChips(p: PeriodConfig, sym: string): DayChips[] | null {
   const fn = path.join(p.cacheDir, "daily-chips", `${sym}.json`);
   if (!fs.existsSync(fn)) return null;
   const d = JSON.parse(fs.readFileSync(fn, "utf8")) as { rows: DayChips[] };
@@ -55,7 +55,7 @@ function loadDailyChips(p: PeriodConfig, sym: string): DayChips[] | null {
 }
 
 /** 一檔一天的評等（只留模擬要用的欄位）。 */
-interface Row {
+export interface Row {
   sym: string;
   tier: Tier;
   date: string;
@@ -105,7 +105,7 @@ function featuresOf(r: SiteRating, chase: { rsi: number | null; ret5: number | n
   ];
 }
 
-interface PeriodData {
+export interface PeriodData {
   p: PeriodConfig;
   cal: string[];
   rowsByDate: Map<string, Row[]>;
@@ -119,11 +119,13 @@ interface PeriodData {
   /** 同日同層級平均（固定持有 h 日，隔日開盤進場） */
   tierAvg: Map<string, number>;
   used: number;
+  /** 每檔每天的持有評等（simRules.ts 組合規則回測用：持有中評等轉弱、建議出場）：sym → date → holdingCode */
+  holdBy: Map<string, Map<string, SiteRating["holdingCode"]>>;
 }
 
 const fwd = (cs: Candle[], i: number, h: number) => (cs[i + 1] && cs[i + h] ? (cs[i + h].close / cs[i + 1].open - 1) * 100 : null);
 
-function loadPeriod(p: PeriodConfig): PeriodData {
+export function loadPeriod(p: PeriodConfig): PeriodData {
   const { universe } = buildUniverseFor(p);
   const cal = loadCandlesFor(p, "2330")!.map((c) => c.time).filter((d) => d >= p.signalStart && d <= p.signalEnd);
   const twii = loadCandlesFor(p, "_TWII")!;
@@ -147,6 +149,7 @@ function loadPeriod(p: PeriodConfig): PeriodData {
   const candles = new Map<string, Candle[]>();
   const tierOf = new Map<string, Tier>();
   const tierAcc = new Map<string, number[]>();
+  const holdBy = new Map<string, Map<string, SiteRating["holdingCode"]>>();
   let used = 0;
   for (const u of universe) {
     const cs = loadCandlesFor(p, u.sym);
@@ -159,6 +162,8 @@ function loadPeriod(p: PeriodConfig): PeriodData {
     const chipDates = dc.map((r) => r.date);
     let j = -1;
     let prev: ConfirmState | null = null;
+    const hb = new Map<string, SiteRating["holdingCode"]>();
+    holdBy.set(u.sym, hb);
     for (const date of cal) {
       const i = cIdx.get(date);
       if (i == null || i < 63 || cs[i].volume === 0) continue;
@@ -175,6 +180,7 @@ function loadPeriod(p: PeriodConfig): PeriodData {
         guards: ACTIVE_CHASE_GUARDS, marketRet60Pct: ret60.get(date) ?? null, confirmPrev: prev,
       });
       prev = core.rating.confirmState ?? null;
+      hb.set(date, core.rating.holdingCode);
       if (core.rating.code !== "buy") continue;
       rowsByDate.get(date)!.push({
         sym: u.sym, tier: u.tier, date, i, rating: core.rating,
@@ -186,7 +192,7 @@ function loadPeriod(p: PeriodConfig): PeriodData {
   }
   const tierAvg = new Map<string, number>();
   for (const [k, v] of tierAcc) tierAvg.set(k, mean(v));
-  return { p, cal, rowsByDate, candles, tierOf, weak, weak200, bench, tierAvg, used };
+  return { p, cal, rowsByDate, candles, tierOf, weak, weak200, bench, tierAvg, used, holdBy };
 }
 
 // ── 自我訓練：walk-forward 嶺迴歸（訊號日前「20 日超額已實現」的建議買進列當訓練資料） ──
@@ -495,10 +501,12 @@ function run(p: PeriodConfig, splits: Array<[string, string, string]>) {
   }
 }
 
+// 被 simRules.ts import 時不執行（只有直接 npx tsx scripts/backtest/recQuality.ts 才跑）
+const isMain = /recQuality\.ts$/.test((process.argv[1] ?? "").replace(/\\/g, "/"));
 const which = process.argv[2] ?? "both";
-if (which === "is" || which === "both")
+if (isMain && (which === "is" || which === "both"))
   run(IS_EXT, [
     ["樣本內 2024-10～2026-08", "2024-10-01", "2026-08-31"],
     ["近期 2026-09～2026-12（實際推薦紀錄同期）", RECENT_FROM, "2026-12-18"],
   ]);
-if (which === "oos" || which === "both") run(OOS, [["樣本外 2022-01～2024-09", "2022-01-01", "2024-09-30"]]);
+if (isMain && (which === "oos" || which === "both")) run(OOS, [["樣本外 2022-01～2024-09", "2022-01-01", "2024-09-30"]]);
