@@ -438,7 +438,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 **進行中（12/28 01:45）**
 - 分身 agent：保守派 AI 模擬組合（使用者 12/28「我希望有不同路線1積極派2.保守派 然後可以看積極、保守派AI各自買甚麼」）。規則＝scripts/backtest/simRules.ts 的 ALL 變體；積極派＝現行不動；profile 參數化、獨立 Redis key、/portfolio 切換、首頁並列。驗收：tsc／eslint／vitest／build、積極派輸出逐值不變。限時 120 分鐘；中斷時看 git log 與 scratchpad patch 接續。
-- main：個股預測（使用者 12/28「要做個股預測」；布告欄 BPc792acbb7d544aca Muse 提案）：predictions 帳本新增 kind＝stock、計分、與系統評等並列。
+- ✅ main：個股預測已完成 `e0c2854`（使用者 12/28「要做個股預測」；布告欄 BPc792acbb7d544aca）：kind＝stock、寫入附評等快照、到期計分＋評等方向對錯、stockVsRating、預測面板並列；vitest 14 項＋agentApiGuide 通過、tsc 無錯。待：正式站 curl 確認、布告欄公告新 API 與請 AI 們實測回報（使用者 12/28「功能需要寫到布告欄告訴AI新的API使用方式」「要請AI們測試數據回測後回報需改進資訊」）。
 - 兩項完成後派 Sonnet 驗證 agent（正式站）。
 
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
