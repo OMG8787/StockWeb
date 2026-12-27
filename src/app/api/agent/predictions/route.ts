@@ -4,10 +4,11 @@ import { canUseApi } from "@/lib/auth/apiKeys";
 import { PERM, hasPerm } from "@/lib/auth/permissions";
 import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
 import { MAX_PER_POST, PredictionError, parseMusePrediction, predictionsReport, savePrediction } from "@/lib/predictions/ledger";
+import { attachStockContext } from "@/lib/predictions/stockPrediction";
 
 /**
  * 預測帳本的 AI 代理入口（lib/predictions/ledger.ts）：
- * - POST { predictions: [...] }：Muse（小奧）寫自己的預測，source 固定 muse；要有「API 串接」權限；一次最多 MAX_PER_POST 筆；
+ * - POST { predictions: [...] }：Muse（小奧）寫自己的預測（kind＝linkage／rrg-rotation／stock），source 固定 muse；要有「API 串接」權限；一次最多 MAX_PER_POST 筆；
  *   一次寫入、不可修改（同一天同一 id 再寫回 rejected）。
  * - GET：同 /api/global/predictions（雙方預測、計分、比較摘要）；要有「全球市場」或「API 串接」權限，服務金鑰也可以。
  */
@@ -21,7 +22,10 @@ async function handlePOST(req: NextRequest) {
   if (raw.length > MAX_PER_POST) return NextResponse.json({ error: `一次最多 ${MAX_PER_POST} 筆，請分批` }, { status: 400 });
   try {
     const now = Date.now();
-    const items = raw.map((x, i) => parseMusePrediction(x, i, now, s.name || s.acc));
+    const parsed = raw.map((x, i) => parseMusePrediction(x, i, now, s.name || s.acc));
+    // 個股預測：附名稱與寫入當下的本站評等快照（之後跟小奧比準）；查不到評等就整批拒絕，避免存進比不了的預測
+    const items: typeof parsed = [];
+    for (const [i, p] of parsed.entries()) items.push(await attachStockContext(p, `第 ${i + 1} 筆`));
     const saved: string[] = [];
     const rejected: Array<{ id: string; reason: string }> = [];
     for (const p of items) {

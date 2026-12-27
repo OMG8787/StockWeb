@@ -4,6 +4,7 @@ import { getSectorRrg } from "@/lib/data/sectorIndices";
 import { rrgQuadrant } from "@/lib/market/rrg";
 import { rrgOutlook } from "@/lib/market/rrgSummary";
 import { PREDICTION_PREFIX, savePrediction, scoreOpenPredictions, taipeiDate, type Prediction } from "@/lib/predictions/ledger";
+import { stockCloseSeries } from "@/lib/predictions/stockPrediction";
 import { ASSET_BY_KEY } from "./assets";
 import { LINKAGE_ASSETS } from "./linkageForecastConfig";
 import { completedSeries, type Series } from "./linkageForecastCalc";
@@ -60,6 +61,7 @@ export async function runLinkageForecastDaily(now = Date.now(), opts: { force?: 
           if (!extra.has(k)) extra.set(k, (await loadSeries([k], now))[k] ?? null);
           return extra.get(k)!;
         },
+        stockSeries: (sym) => stockCloseSeries(sym),
         rrgAfter: async (sector, baseDate) => {
           const r = await getRrg();
           const p = r?.items.find((x) => x.name === sector)?.tail.find((t) => t.date > baseDate);

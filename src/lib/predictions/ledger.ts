@@ -10,13 +10,16 @@ import { responseAfter, scoreOutcome, type Series } from "@/lib/global/linkageFo
  * kind：
  *  - linkage：跨指數連動（target＝assets.ts 的資產 key，expect＝up|down，horizon＝被牽動資產自己的交易日數）
  *  - rrg-rotation：類股輪動（target＝上市類股名稱，expect＝leading|weakening|lagging|improving，horizon＝週數）
+ *  - stock：台股個股（target＝代號，expect＝up|down，horizon＝交易日數，expectedMove＝%）。2026-12-28 使用者「要做個股預測」
+ *    （布告欄 BPc792acbb7d544aca：小奧寫個股預測，到期計分並跟系統評等比準）。寫入時附當下的系統評等快照（systemRating，
+ *    stockPrediction.ts），計分時一併算「系統評等方向」對不對：建議買進＝看漲（實際漲才算對），先不要買＝不看漲（實際沒漲才算對）。
  *
  * 公平起點：起點日 baseDate 之「當天或之前最後一個收盤」是起點、之後第 horizon 根收盤是終點，兩者都在計分時才從最終資料取，
  * 所以不會用到預測當下還沒定案的價格。Muse 的 baseDate＝寫入當天（台北日期），只算之後的變化；
  * 系統連動預測的 baseDate＝異動當天，寫入前會確認被牽動資產在那之後還沒有新的收盤（見 linkageForecastJob.ts）。
  */
 
-export const PREDICTION_KINDS = ["linkage", "rrg-rotation"] as const;
+export const PREDICTION_KINDS = ["linkage", "rrg-rotation", "stock"] as const;
 export type PredictionKind = (typeof PREDICTION_KINDS)[number];
 export const PREDICTION_SOURCES = ["system", "muse"] as const;
 export type PredictionSource = (typeof PREDICTION_SOURCES)[number];
@@ -45,6 +48,23 @@ export interface Prediction {
   sampleSize: number | null;
   confidence?: number | null;
   author?: string;
+  /** stock：寫入當下的本站綜合評等快照（跟小奧預測比準用） */
+  systemRating?: SystemRatingSnapshot | null;
+}
+
+export interface SystemRatingSnapshot {
+  code: string;
+  label: string;
+  holdingLabel: string;
+  supportCount: number;
+  againstCount: number;
+  confidence: string | null;
+  price: number;
+}
+
+/** 系統評等隱含的方向：建議買進＝看漲；其他（先不要買）＝不看漲 */
+export function ratingImpliesUp(code: string): boolean {
+  return code === "buy" || code === "buy-on-pullback";
 }
 
 export interface PredictionScore {
@@ -55,6 +75,8 @@ export interface PredictionScore {
   directionCorrect: boolean;
   hit: boolean;
   error: number | null;
+  /** stock：系統評等方向對不對（建議買進且實際上漲、或先不要買且實際沒漲＝對）；沒有快照是 null */
+  systemCorrect?: boolean | null;
 }
 
 export const PREDICTION_PREFIX = "pred:v1";
@@ -91,6 +113,8 @@ export async function savePrediction(p: Prediction): Promise<boolean> {
 // ---------- Muse 提交的格式驗證 ----------
 
 const ID_RE = /^[\p{L}\p{N}_.-]{1,80}$/u;
+/** 台股代號（含 ETF、權證以外的英文尾碼，例如 00631L、2881A） */
+export const STOCK_TARGET_RE = /^\d{4,6}[A-Z]?$/;
 export const MAX_PER_POST = 40;
 
 export function parseMusePrediction(raw: unknown, i: number, now = Date.now(), author = ""): Prediction {
@@ -106,10 +130,12 @@ export function parseMusePrediction(raw: unknown, i: number, now = Date.now(), a
   let targetName = target;
   let horizon: number;
   let expectedMove: number | null = null;
-  if (kind === "linkage") {
-    const a = ASSET_BY_KEY.get(target);
-    if (!a) throw new PredictionError(`${at}：target 必須是全球市場資產 key（例如 taiex、sox、btc、us10y），見 /api/global/markets`);
-    targetName = a.name;
+  if (kind === "linkage" || kind === "stock") {
+    if (kind === "linkage") {
+      const a = ASSET_BY_KEY.get(target);
+      if (!a) throw new PredictionError(`${at}：target 必須是全球市場資產 key（例如 taiex、sox、btc、us10y），見 /api/global/markets`);
+      targetName = a.name;
+    } else if (!STOCK_TARGET_RE.test(target.toUpperCase())) throw new PredictionError(`${at}：target 必須是台股代號（例如 2330、00631L）`);
     if (expect !== "up" && expect !== "down") throw new PredictionError(`${at}：expect 必須是 up 或 down`);
     horizon = Number(r.horizon ?? r.horizonDays);
     if (!Number.isInteger(horizon) || horizon < 1 || horizon > 20) throw new PredictionError(`${at}：horizon 必須是 1～20 的整數（交易日）`);
@@ -125,6 +151,7 @@ export function parseMusePrediction(raw: unknown, i: number, now = Date.now(), a
     horizon = 1;
   }
   const date = taipeiDate(now);
+  if (kind === "stock") targetName = target.toUpperCase();
   const id = r.id == null ? `${kind}-${target}-${expect}-h${horizon}` : String(r.id);
   if (!ID_RE.test(id)) throw new PredictionError(`${at}：id 只能用文字、數字、底線、點、減號，最多 80 字`);
   let confidence: number | null = null;
@@ -134,7 +161,7 @@ export function parseMusePrediction(raw: unknown, i: number, now = Date.now(), a
   }
   const leaderKey = typeof r.leader === "string" ? r.leader : null;
   return {
-    id, source: "muse", kind: kind as PredictionKind, date, createdAt: new Date(now).toISOString(), target, targetName, expect, horizon,
+    id, source: "muse", kind: kind as PredictionKind, date, createdAt: new Date(now).toISOString(), target: kind === "stock" ? target.toUpperCase() : target, targetName, expect, horizon,
     baseDate: date, expectedMove,
     leader: leaderKey ? { key: leaderKey, name: ASSET_BY_KEY.get(leaderKey)?.name ?? leaderKey, trigger: "", move: 0, z: 0 } : null,
     basis, hitRate: null, baseRate: null, sampleSize: null, confidence, ...(author ? { author } : {}),
@@ -170,6 +197,8 @@ export interface ScoreDeps {
   series: (assetKey: string) => Promise<Series | null>;
   /** 類股在 baseDate 之後第一週的象限與日期；還沒有就 null */
   rrgAfter?: (sector: string, baseDate: string) => Promise<{ date: string; quadrant: string } | null>;
+  /** 台股個股已收盤日K（stock 計分用；不含盤中那根） */
+  stockSeries?: (symbol: string) => Promise<Series | null>;
 }
 
 export async function scoreOne(p: Prediction, deps: ScoreDeps, now = Date.now()): Promise<PredictionScore | null> {
@@ -180,6 +209,15 @@ export async function scoreOne(p: Prediction, deps: ScoreDeps, now = Date.now())
     if (!r) return null;
     const sc = scoreOutcome(p.expect as "up" | "down", p.expectedMove, r.move);
     return { id: p.id, scoredAt: new Date(now).toISOString(), endDate: s.dates[r.endIdx], ...sc };
+  }
+  if (p.kind === "stock" && deps.stockSeries) {
+    const s = await deps.stockSeries(p.target);
+    if (!s) return null;
+    const r = responseAfter(s, p.baseDate, p.horizon, false, 15);
+    if (!r) return null;
+    const sc = scoreOutcome(p.expect as "up" | "down", p.expectedMove, r.move);
+    const systemCorrect = p.systemRating ? (ratingImpliesUp(p.systemRating.code) ? r.move > 0 : r.move <= 0) : null;
+    return { id: p.id, scoredAt: new Date(now).toISOString(), endDate: s.dates[r.endIdx], ...sc, systemCorrect };
   }
   if (p.kind === "rrg-rotation" && deps.rrgAfter) {
     const a = await deps.rrgAfter(p.target, p.baseDate);
@@ -264,10 +302,21 @@ export function headToHead(rows: PredictionRow[]) {
   };
 }
 
+/** 個股預測：小奧方向正確率 vs 同一題寫入當下的系統評等方向正確率 */
+export function stockVsRating(rows: PredictionRow[]) {
+  const sc = rows.filter((r) => r.kind === "stock" && r.source === "muse" && r.score && r.score.systemCorrect != null);
+  return {
+    scored: sc.length,
+    museCorrect: sc.filter((r) => r.score!.directionCorrect).length,
+    systemCorrect: sc.filter((r) => r.score!.systemCorrect).length,
+    smallSample: sc.length < SMALL_SAMPLE,
+  };
+}
+
 // ---------- 查詢 API 共用（/api/global/predictions 與 /api/agent/predictions 同一份） ----------
 
 export const PREDICTIONS_NOTE =
-  "預測一經寫入就不能修改或刪除（同一來源、同一天、同一 id 再寫會被拒絕）；到期後用實際收盤計分，計分另存。方向正確＝實際漲跌方向跟預測相同；命中＝方向正確且實際幅度達預期幅度的一半以上（沒寫預期幅度就等於方向正確）。已計分少於 30 筆時標示樣本少，比較結果僅供參考。";
+  "預測一經寫入就不能修改或刪除（同一來源、同一天、同一 id 再寫會被拒絕）；到期後用實際收盤計分，計分另存。個股預測（kind＝stock）另附寫入當下的本站評等，計分時一併算評等方向對不對（建議買進＝看漲、先不要買＝不看漲）。方向正確＝實際漲跌方向跟預測相同；命中＝方向正確且實際幅度達預期幅度的一半以上（沒寫預期幅度就等於方向正確）。已計分少於 30 筆時標示樣本少，比較結果僅供參考。";
 
 export async function predictionsReport(p: URLSearchParams, now = Date.now()) {
   const day = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
@@ -282,5 +331,5 @@ export async function predictionsReport(p: URLSearchParams, now = Date.now()) {
   const summaryDays = Math.min(400, Math.max(7, Number(p.get("summaryDays")) || 90));
   const sFrom = taipeiDate(now - summaryDays * 86_400_000);
   const [rows, all] = await Promise.all([listPredictions({ from, to, source, kind }), listPredictions({ from: sFrom, to: taipeiDate(now) })]);
-  return { from, to, predictions: rows, summary: { days: summaryDays, bySource: summarize(all), headToHead: headToHead(all) }, note: PREDICTIONS_NOTE, generatedAt: new Date(now).toISOString() };
+  return { from, to, predictions: rows, summary: { days: summaryDays, bySource: summarize(all), headToHead: headToHead(all), stockVsRating: stockVsRating(all) }, note: PREDICTIONS_NOTE, generatedAt: new Date(now).toISOString() };
 }

@@ -125,7 +125,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[2], method: "POST", path: "/api/agent/predictions", title: "寫入自己的預測（每班快照同步寫；一次最多 40 筆，寫入後不能修改）",
-    body: "{ predictions: [{ kind?: linkage（預設）|rrg-rotation, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name）, expect（linkage：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }",
+    body: "{ predictions: [{ kind?: linkage（預設）|rrg-rotation|stock, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name；stock＝台股代號，如 2330、00631L）, expect（linkage、stock：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage、stock：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }。stock 寫入時系統自動附上當下的本站綜合評等快照（systemRating），代號查不到評等會整批回 400",
     example: '{"predictions":[{"target":"taiex","expect":"down","horizon":1,"expectedMove":-0.8,"leader":"vix","basis":"VIX 單日大漲 25%，系統回測 2019 年起 VIX 大漲後台股隔天下跌 83%；另查到…","confidence":0.6}]}',
     returns: "ok、date（帳本日期＝台北今天）、saved[id]、rejected[{id、reason}]（今天已寫過同一個 id）",
   },
@@ -319,7 +319,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[4], method: "GET", path: "/api/global/predictions", title: "預測帳本：系統與 Muse 雙方的預測、事後計分、準確度比較",
     query: "from、to（YYYY-MM-DD，預設最近 14 天）、source（system|muse）、kind（linkage|rrg-rotation）、summaryDays（比較摘要看最近幾天，預設 90）",
-    returns: "predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}}、note、generatedAt",
+    returns: "predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、systemRating（stock 才有：寫入當下的本站評等 {code、label、holdingLabel、supportCount、againstCount、confidence、price}）、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt、systemCorrect（stock：同時間評等方向對不對，建議買進＝看漲、先不要買＝不看漲）}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation|stock）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}、stockVsRating{scored、museCorrect（小奧個股預測方向答對）、systemCorrect（同時間本站評等答對）、smallSample}}、note、generatedAt",
     note: "預測寫入後不能修改；系統預測每個交易日台北 08:00～08:25 產生，同時計分到期的預測（雙方同一套計分）。",
   },
   {
@@ -472,6 +472,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-28",
+    catalogVersion: "ccc8bdea68f4",
+    items: [
+      "預測帳本新增個股預測：POST /api/agent/predictions 的 kind 可用 stock（target＝台股代號、expect＝up|down、horizon＝1～20 個交易日、expectedMove＝%）。寫入時系統自動附上當下的本站綜合評等快照 systemRating；到期用已收盤日K計分，score 另附 systemCorrect（同時間評等方向對不對：建議買進＝看漲、先不要買＝不看漲）；GET /api/global/predictions 的 summary 新增 stockVsRating（小奧 vs 本站評等的方向答對數），可用 kind=stock 篩選。",
+    ],
+  },
   {
     date: "2026-12-27",
     catalogVersion: "91b442cc60ab",

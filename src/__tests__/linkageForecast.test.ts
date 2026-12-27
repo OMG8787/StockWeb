@@ -166,3 +166,35 @@ describe("每日預測時段要落在 warm-cache 有觸發的時間（2026-12-26
     expect(inJobWindow(at("08:30"))).toBe(false);
   });
 });
+
+describe("個股預測（kind＝stock，2026-12-28 使用者「要做個股預測」）", () => {
+  const snap = (code: string) => ({ code, label: code === "buy" ? "建議買進" : "建議先不要買", holdingLabel: "續抱", supportCount: 3, againstCount: 0, confidence: null, price: 100 });
+  const series = { dates: ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"], closes: [100, 101, 99, 103] };
+
+  it("格式驗證：target 要是台股代號（自動轉大寫）、expect up/down、horizon 1～20、幅度正負號一致", () => {
+    const p = ledger.parseMusePrediction({ kind: "stock", target: "00631l", expect: "up", horizon: 3, expectedMove: 2, basis: "法人連買" }, 0, NOW);
+    expect(p).toMatchObject({ kind: "stock", target: "00631L", id: "stock-00631l-up-h3", horizon: 3, expectedMove: 2 });
+    expect(() => ledger.parseMusePrediction({ kind: "stock", target: "台積電", expect: "up", horizon: 3, basis: "a" }, 0)).toThrow(/台股代號/);
+    expect(() => ledger.parseMusePrediction({ kind: "stock", target: "2330", expect: "flat", horizon: 3, basis: "a" }, 0)).toThrow(/expect/);
+    expect(() => ledger.parseMusePrediction({ kind: "stock", target: "2330", expect: "down", horizon: 3, expectedMove: 2, basis: "a" }, 0)).toThrow(/正負號/);
+  });
+
+  it("計分：小奧方向與同時間評等方向分開算（建議買進＝看漲、先不要買＝不看漲）", async () => {
+    const base = ledger.parseMusePrediction({ kind: "stock", target: "2330", expect: "down", horizon: 3, basis: "a" }, 0, NOW);
+    const p = { ...base, baseDate: "2026-12-28", systemRating: snap("buy") };
+    const sc = await ledger.scoreOne(p, { series: async () => null, stockSeries: async () => series });
+    expect(sc).toMatchObject({ directionCorrect: false, systemCorrect: true, endDate: "2026-12-31", actual: 3 });
+    const sc2 = await ledger.scoreOne({ ...p, systemRating: snap("avoid") }, { series: async () => null, stockSeries: async () => series });
+    expect(sc2?.systemCorrect).toBe(false);
+    // 還沒到期（horizon 超過現有收盤）不計分
+    expect(await ledger.scoreOne({ ...p, horizon: 5 }, { series: async () => null, stockSeries: async () => series })).toBeNull();
+  });
+
+  it("stockVsRating：只統計有評等快照且已計分的小奧個股預測", () => {
+    const row = (dir: boolean, sys: boolean | null) => ({
+      ...ledger.parseMusePrediction({ kind: "stock", target: "2330", expect: "up", horizon: 1, basis: "a" }, 0, NOW),
+      score: { id: "x", scoredAt: "", endDate: "", actual: 1, directionCorrect: dir, hit: dir, error: null, systemCorrect: sys },
+    });
+    expect(ledger.stockVsRating([row(true, false), row(false, true), row(true, null)])).toEqual({ scored: 2, museCorrect: 1, systemCorrect: 1, smallSample: true });
+  });
+});

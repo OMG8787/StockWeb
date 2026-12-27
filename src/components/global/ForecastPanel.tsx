@@ -12,7 +12,7 @@ type Report = Awaited<ReturnType<typeof predictionsReport>>;
 const pct = (x: number | null) => (x == null ? "—" : `${Math.round(x * 100)}%`);
 const DIR = { up: "上漲", down: "下跌" } as const;
 const SOURCE = { system: "系統", muse: "小奧（Muse）" } as const;
-const KIND = { all: "全部", linkage: "跨指數連動", "rrg-rotation": "類股輪動" } as const;
+const KIND = { all: "全部", linkage: "跨指數連動", "rrg-rotation": "類股輪動", stock: "個股" } as const;
 const TRIG: Record<string, string> = { bigMove: "大漲跌後", maBreak: "突破均線後" };
 const QUAD: Record<string, string> = { leading: "進入領先", weakening: "進入轉弱", lagging: "進入落後", improving: "進入改善" };
 
@@ -128,6 +128,8 @@ export default function ForecastPanel() {
             </div>
             <p className="mt-2 text-[12px] text-(--text-muted)">
               最近 {rep.data.summary.days} 天；同一題雙方都有預測 {rep.data.summary.headToHead.count} 題、已計分 {rep.data.summary.headToHead.scored} 題（系統答對 {rep.data.summary.headToHead.systemCorrect}、小奧答對 {rep.data.summary.headToHead.museCorrect}）。
+              {rep.data.summary.stockVsRating.scored > 0 &&
+                `個股預測已計分 ${rep.data.summary.stockVsRating.scored} 題：小奧方向答對 ${rep.data.summary.stockVsRating.museCorrect}、同一時間的本站評等答對 ${rep.data.summary.stockVsRating.systemCorrect}${rep.data.summary.stockVsRating.smallSample ? "（樣本少，僅供參考）" : ""}。`}
             </p>
             <ul className="mt-3 space-y-2 text-[13px]">
               {rep.data.predictions.slice(0, 40).map((p) => (
@@ -135,7 +137,10 @@ export default function ForecastPanel() {
                   <p>
                     <span className="mr-1 text-[11px] text-(--text-muted)">{p.date}</span>
                     <b>{SOURCE[p.source]}</b>：{p.targetName}{" "}
-                    {p.kind === "linkage" ? `${p.horizon} 個交易日內${DIR[p.expect as "up" | "down"] ?? p.expect}` : `下週${QUAD[p.expect] ?? p.expect}`}
+                    {p.kind === "stock" && <span className="text-(--text-muted)">（{p.target}）</span>}
+                    {p.kind === "linkage" || p.kind === "stock"
+                      ? `${p.horizon} 個交易日內${DIR[p.expect as "up" | "down"] ?? p.expect}${p.expectedMove != null ? ` ${p.expectedMove > 0 ? "+" : ""}${p.expectedMove}%` : ""}`
+                      : `下週${QUAD[p.expect] ?? p.expect}`}
                     {p.hitRate != null && <span className="text-(--text-secondary)">（歷史命中 {pct(p.hitRate)}、基準 {pct(p.baseRate)}、{p.sampleSize} 次）</span>}
                     {"　"}
                     {p.score ? (
@@ -147,6 +152,15 @@ export default function ForecastPanel() {
                       <span className="text-(--text-muted)">待計分</span>
                     )}
                   </p>
+                  {p.systemRating && (
+                    <p className="text-[12px]">
+                      同時間本站評等：<b>{p.systemRating.label}</b>（支持 {p.systemRating.supportCount}、不支持 {p.systemRating.againstCount}
+                      {p.systemRating.confidence ? `、${p.systemRating.confidence}` : ""}，寫入時價格 {p.systemRating.price}）
+                      {p.score?.systemCorrect != null && (
+                        <span className={p.score.systemCorrect ? "text-(--price-up)" : "text-(--price-down)"}>{p.score.systemCorrect ? "　評等 ✔" : "　評等 ✘"}</span>
+                      )}
+                    </p>
+                  )}
                   <p className="text-[12px] text-(--text-secondary)">{p.basis}</p>
                 </li>
               ))}

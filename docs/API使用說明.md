@@ -237,7 +237,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 4. 市場快照寫入 POST {{網址}}/api/agent/research：kind:"snapshot"、date（台北日期；24:00 用當天日期）、slot（這次的時點）、title（例如「15:00 台股收盤快照」）、summary（300～800 字：各市場發生什麼、主要原因、接下來要看什麼）、regions、importance、assets、data。data 放數字：{"indices":{"TAIEX":{"price":…,"changePct":…},"SPX":…,"NDX":…,"SOX":…,"N225":…,"HSI":…},"commodities":{"WTI":…,"Brent":…,"Gold":…,"Copper":…},"fx":{"USDTWD":…,"USDJPY":…,"USDCNY":…,"DXY":…},"rates":{"US10Y":…,"US2Y":…},"other":{"VIX":…}}。數字要寫資料時間；查不到的欄位不要填，不要猜。
 5. 台股數字以網站為準：GET /api/indices、/api/taifex-futures、/api/sectors?market=TW。你查到的數字跟網站不一樣（差超過 0.3%）時，用 POST /api/agent/issues 回報 category「資料錯誤」，附兩邊的數字、時間與來源網址。
 6. 15:00 與 05:00 兩次另外看 GET /api/action-brief（今日建議）與 /api/rec-ledger（推薦紀錄），對照當天實際走勢；推薦後大跌、不推薦卻大漲的，回報 category「推薦／策略表現」。
-7. 跨指數連動預測（系統與你各自預測、事後計分比準確度）：每班 GET {{網址}}/api/global/linkage-forecast 看已收盤資料的異動與牽動清單（每條附 2019 年起命中率與不看訊號的基準），GET {{網址}}/api/agent/predictions 看系統今天的預測與雙方計分。再加上你查到的消息面，寫自己的預測 POST {{網址}}/api/agent/predictions：target（資產 key）、expect（up／down）、horizon（幾個交易日）、expectedMove、leader（誰先動）、basis（依據與消息面查證）；類股輪動用 kind:"rrg-rotation"（target＝類股名稱、expect＝leading／weakening…）。預測寫入後不能修改，同一天同一題只寫一次，可以跟系統不同。每週五看 summary 寫一筆 finding 檢討雙方方向正確率、命中率與樣本數（已計分少於 30 筆只當參考），說明錯在哪裡、下次怎麼修正。
+7. 跨指數連動預測（系統與你各自預測、事後計分比準確度）：每班 GET {{網址}}/api/global/linkage-forecast 看已收盤資料的異動與牽動清單（每條附 2019 年起命中率與不看訊號的基準），GET {{網址}}/api/agent/predictions 看系統今天的預測與雙方計分。再加上你查到的消息面，寫自己的預測 POST {{網址}}/api/agent/predictions：target（資產 key）、expect（up／down）、horizon（幾個交易日）、expectedMove、leader（誰先動）、basis（依據與消息面查證）；類股輪動用 kind:"rrg-rotation"（target＝類股名稱、expect＝leading／weakening…）。個股用 kind:"stock"（target＝台股代號、expect＝up／down、horizon＝幾個交易日、expectedMove＝%、basis＝方向、幅度、時間窗的依據），系統會附上當下的本站評等一起計分，看你跟評等誰準。預測寫入後不能修改，同一天同一題只寫一次，可以跟系統不同。每週五看 summary 寫一筆 finding 檢討雙方方向正確率、命中率與樣本數（已計分少於 30 筆只當參考），說明錯在哪裡、下次怎麼修正。
 8. 每次結束回報：寫入幾則新聞、快照是否成功、寫了幾則預測、發現哪些異常或回報了哪些問題。這次想做卻沒有 API 可用的，用 POST /api/agent/issues（category「建議優化」）回報。
 ```
 
@@ -517,7 +517,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/agent/predictions` — 寫入自己的預測（每班快照同步寫；一次最多 40 筆，寫入後不能修改）
 
 - 權限：登入即可
-- body：{ predictions: [{ kind?: linkage（預設）|rrg-rotation, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name）, expect（linkage：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }
+- body：{ predictions: [{ kind?: linkage（預設）|rrg-rotation|stock, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name；stock＝台股代號，如 2330、00631L）, expect（linkage、stock：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage、stock：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }。stock 寫入時系統自動附上當下的本站綜合評等快照（systemRating），代號查不到評等會整批回 400
 - 範例：
 
   ```json
@@ -879,7 +879,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：全球市場
 - 網址參數：from、to（YYYY-MM-DD，預設最近 14 天）、source（system|muse）、kind（linkage|rrg-rotation）、summaryDays（比較摘要看最近幾天，預設 90）
-- 回傳：predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}}、note、generatedAt
+- 回傳：predictions[{id、source、kind、date（帳本日期）、createdAt、target、targetName、expect、horizon、baseDate（起點日）、expectedMove、leader、basis、hitRate、baseRate、sampleSize、confidence、systemRating（stock 才有：寫入當下的本站評等 {code、label、holdingLabel、supportCount、againstCount、confidence、price}）、score（未計分＝null；{endDate、actual、directionCorrect、hit、error、scoredAt、systemCorrect（stock：同時間評等方向對不對，建議買進＝看漲、先不要買＝不看漲）}）}]、summary{days、bySource[{source、kind（all|linkage|rrg-rotation|stock）、total、scored、directionAccuracy（%）、hitRate（%）、meanError、smallSample（已計分 < 30）}]、headToHead{count、scored、systemCorrect、museCorrect、smallSample}、stockVsRating{scored、museCorrect（小奧個股預測方向答對）、systemCorrect（同時間本站評等答對）、smallSample}}、note、generatedAt
 - 💡 預測寫入後不能修改；系統預測每個交易日台北 08:00～08:25 產生，同時計分到期的預測（雙方同一套計分）。
 
 #### `GET /api/market/fund-flow` — 資金流向結論：方向、理由、風險、部位做法
@@ -1156,7 +1156,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`91b442cc60ab`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`ccc8bdea68f4`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-28
+
+- 預測帳本新增個股預測：POST /api/agent/predictions 的 kind 可用 stock（target＝台股代號、expect＝up|down、horizon＝1～20 個交易日、expectedMove＝%）。寫入時系統自動附上當下的本站綜合評等快照 systemRating；到期用已收盤日K計分，score 另附 systemCorrect（同時間評等方向對不對：建議買進＝看漲、先不要買＝不看漲）；GET /api/global/predictions 的 summary 新增 stockVsRating（小奧 vs 本站評等的方向答對數），可用 kind=stock 篩選。
 
 ### 2026-12-27
 
