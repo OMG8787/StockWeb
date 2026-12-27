@@ -436,6 +436,11 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-27 09:50 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
+**進行中（12/28 01:45）**
+- 分身 agent：保守派 AI 模擬組合（使用者 12/28「我希望有不同路線1積極派2.保守派 然後可以看積極、保守派AI各自買甚麼」）。規則＝scripts/backtest/simRules.ts 的 ALL 變體；積極派＝現行不動；profile 參數化、獨立 Redis key、/portfolio 切換、首頁並列。驗收：tsc／eslint／vitest／build、積極派輸出逐值不變。限時 120 分鐘；中斷時看 git log 與 scratchpad patch 接續。
+- main：個股預測（使用者 12/28「要做個股預測」；布告欄 BPc792acbb7d544aca Muse 提案）：predictions 帳本新增 kind＝stock、計分、與系統評等並列。
+- 兩項完成後派 Sonnet 驗證 agent（正式站）。
+
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
 1. 每則使用者訊息先跑 `py scripts/check-feedback.py 2026-12-27T17:10:17Z`（之後用本節「AI 回饋檢查紀錄」最新時間）。
 2. **12/28（一）排定**：08:30 後 GET /api/global/predictions 看系統連動預測是否寫入（`pred:v1:*`）、當天幾筆→估算滿 30 筆計分的日期回報使用者（使用者 12/27 問「預計幾月幾號之後看到的推測數據會是準的」，已答：要等同類已計分滿 30 筆，12/28 看筆數再給日期）；09:00～09:05 驗收 FB8dd938＋FB0266（首頁 AI 模擬組合與焦點排行）＋FB145b217c 指數；11:30、13:00 Muse 看模擬倉 checkLog；收盤後 Muse 複查 FB34915（NVDA／6669）。
