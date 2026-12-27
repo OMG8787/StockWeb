@@ -434,9 +434,22 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - **假日顯示盤中／休市日還在掃描或說「今天」** → 台股假日唯一來源 twHolidayData.ts（marketStatus.ts twHolidayName 等），每年 11 月前跑 `py scripts/update-tw-holidays.py <今年> <明年>`。→ 2026-12-25，搜尋「台股休市日＋FRED」。
 - **通知一直重複或看到別人的** → 瀏覽器端紀錄沒有分帳號，評等短暫抓不到又恢復時也會重發。→ 2026-12-24，回報 FB06e269。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-27 08:20 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-27 09:50 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
-**下次從這裡開始（12/27 08:20）**
+**下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
+1. 每則使用者訊息先跑 `py scripts/check-feedback.py 2026-12-27T01:40:00Z`（之後用本節「AI 回饋檢查紀錄」最新時間）。
+2. **12/28（一）排定**：08:30 後 GET /api/global/predictions 看系統連動預測是否寫入（`pred:v1:*`）、當天幾筆→估算滿 30 筆計分的日期回報使用者（使用者 12/27 問「預計幾月幾號之後看到的推測數據會是準的」，已答：要等同類已計分滿 30 筆，12/28 看筆數再給日期）；09:00～09:05 驗收 FB8dd938＋FB0266（首頁 AI 模擬組合與焦點排行）＋FB145b217c 指數；11:30、13:00 Muse 看模擬倉 checkLog；收盤後 Muse 複查 FB34915（NVDA／6669）。
+3. **等使用者提供／決定**：
+   - Vercel Usage 截圖（Fluid Active CPU 依函式分布＋重置日）→ 針對性減 CPU（已 90%）。
+   - Upstash Usage 分頁截圖（12/28 晚或 12/29）→ 確認 `92d48c3` 減量效果，不夠再查清單第一點的下一步。
+   - GitHub「自動修改發布」：安裝 Claude GitHub App 或停用排程（每天失敗寄信）。
+   - 輸 0050 改善方向要先回測哪個：核心／衛星、偏重大型股、固定持有天數。
+   - 拆 6 個 >800 行檔（universe、tpex、twse、WatchlistTable、ask 等）：已提議等用量穩定後分 3 批，待同意。
+   - Web Push、紀錄庫第 2 階段、自動發布第 3 階段（舊待決）。
+4. **未驗證**：投信動向／RRG／連動預測的登入畫面（瀏覽器）、有異動時的牽動清單、實際計分流程、模擬倉明細與 strategies history 的正式站回應（需登入，等 Muse confirm）。
+5. **沒人在做的待辦**：跨模型評測（deniedNote、macro-sector grounding、priceLevels 等，需管理頁 AI 金鑰）；CLAUDE.md 瘦身（28 KB）；PROGRESS.md 舊日誌搬 archive（692 行）；專案盤點重掃（hook：改了 197 檔）。
+
+**本日細節（12/27）**
 - 🔴 **Upstash 免費額度已超標**（使用者 12/27 截圖：指令 70 萬／每月 50 萬、傳輸 8／10 GB、費用 $0；Vercel Fluid Active CPU 75%／4 小時）。使用者 12/27：「先優化減少用量」。已做 `92d48c3`：大快取值 gzip（全市場報價 601KB→133KB 正式站已確認）、報價類收盤後／週末 TTL 10 分鐘、學習工作完成標記記在記憶體。**排定觀察**：請使用者 12/28 晚、12/29 再截 Upstash Usage 分頁（Details 旁邊）看每日指令與傳輸是否下降；若指令仍高，下一步查：warm-cache 每 5 分鐘的固定讀寫、AgentNews（289KB）／Feedback（195KB）整張表 HGETALL、SWR 鎖。Redis 沒有每日指令統計（INFO commandstats 空），只能看 Upstash 畫面。不可升級付費方案。
 - ✅ FBd3c9＋FBaa81 已完成 `84bee9b`（Sonnet agent；我自己複跑全套 1274 通過、核對改動的測試期望值），已標完成待 Muse confirm。正式站 sims/{id}、strategies 需要登入，SERVICE_API_KEY 驗不到，用本機程式讀正式資料算出趨勢倉 0.40／突破倉 0.27。
 - ✅ **投信數據完成**（使用者 12/27 原話：「可以增加判斷一個數據嗎?就是投信的數據，哪幾間碼了甚麼，股票買賣超投信買賣多少，方便判斷預測，之後看到哪些股票有動作時就可以預測漲跌」）：回測 `369f1e9`（7 訊號都贏不了 0050；由賣轉買樣本內外 t≥2 但鏡像由買轉賣樣本內一樣強→不接評分，2027 年中用新資料重跑 scripts/backtest/investmentTrust.ts）；功能 `50f5369` `5b2d046`（Opus agent；權限 51「投信動向」、/api/market/investment-trust、/api/market/trust-holdings、市場熱度分頁、個股卡）。agent 在等公會網站恢復時被對話結束中斷，之後我接手修 `5496216`：①非最新月份只抓到兆豐一家（表單要先切依類型再切月份），上月比較原本整個錯，加防呆、快取 v2；②API 改只讀快取、缺的背景補抓（鎖、失敗 1 小時不重試），原本每請求等 40 秒＞60 秒無回應、耗 Vercel CPU；③scripts/fill-trust-holdings.ts 本機補抓（已補 202611 229 檔、202610 227 檔）。正式站 curl 兩種查詢正常。投信動向的畫面（登入後）未用瀏覽器驗。
@@ -463,7 +476,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
   - `600b257` 需求 9：/admin「🤖 AI 排序」可新增、排序、刪除 Gemini／NVIDIA／Groq 金鑰（AES-GCM 加密存 Redis `ai:provider-keys:v1`，只顯示末 4 碼，排在環境變數金鑰後；Claude 付費不開放）。加密抽成共用 src/lib/secretBox.ts（API 金鑰舊密文相容，有測試）。
 - 仍未做：
   - 跨模型評測：等伺服器 AI 金鑰。現在系統管理員可以在管理頁直接新增金鑰。
-  - 「為何輸大盤、輸 0050」分析：進行中，用 check-rating-log.py。
+  - 「為何輸大盤、輸 0050」分析：12/26 已完成（`74d80ce`）。
   - 拆檔：等使用者同意。
   - CLAUDE.md 瘦身。
 
