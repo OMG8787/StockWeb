@@ -166,6 +166,8 @@ interface ActionListLayer {
   grounding: string;
   picks: ActionBriefPick[];
   listPicks: ActionBriefPick[];
+  /** 不套用大盤暫停的排名（v11 起；只給保守派模擬組合，見 getUncappedActionList） */
+  uncapped?: Array<{ symbol: string; name: string }>;
   ratings: StockRatingResult[];
   indexSummary: string;
   notChase: NotChasePick | null;
@@ -202,7 +204,7 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
   // 上游抓失敗不會讓整份名單重排（見 actionStability.ts；盤中與 14:30～22:00 資料在變，不套用）。
   const epoch = frozenListEpochKey(new Date());
   const last = epoch ? await peekCached<LastActionList>(lastActionListKey(epoch)).catch(() => undefined) : undefined;
-  const { text: grounding, picks: ratedPicks, listPicks: ratedListPicks, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, degradedReasons } =
+  const { text: grounding, picks: ratedPicks, listPicks: ratedListPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, degradedReasons } =
     await buildActionGrounding({ previousPicks: last?.picks });
   if (degradedReasons.length > 0) console.warn("[action-list] 輸入不完整：", degradedReasons.join("、"));
   const toBriefPick = (p: (typeof ratedPicks)[number]): ActionBriefPick => ({
@@ -258,7 +260,8 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
   if (epoch && degradedReasons.length === 0) {
     await writeCached<LastActionList>(lastActionListKey(epoch), { at: new Date().toISOString(), picks: ratings }, LAST_LIST_TTL_MS).catch(() => {});
   }
-  return { grounding, picks, listPicks, ratings, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, listAt: new Date().toISOString(), degradedReasons };
+  const uncapped = uncappedListPicks.map((p) => ({ symbol: p.rating.symbol, name: p.rating.name }));
+  return { grounding, picks, listPicks, uncapped, ratings, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, listAt: new Date().toISOString(), degradedReasons };
 }
 
 async function getActionList(stance: TradingStance, forceRefresh: boolean): Promise<ActionListLayer> {
@@ -268,7 +271,8 @@ async function getActionList(stance: TradingStance, forceRefresh: boolean): Prom
   // v5：2026-10-07 KD 改券商遞迴算法（舊 KD 算的名單不可沿用）。
   // v9：2026-12-22 出場價改近端停損、名單品質規則（docs/backtest/2026-12-rec-quality.md）。
   // v10：2026-12-23 弱市暫停新推薦、出場價改回遠端支撐（rec-quality 第五節）。
-  const key = `action-list:v10:${taipeiDayKey()}:${stance.briefMode}`;
+  // v11：2026-12-28 加 uncapped（不套用大盤暫停的排名，保守派模擬組合用）。
+  const key = `action-list:v11:${taipeiDayKey()}:${stance.briefMode}`;
   const isDegraded = (l: ActionListLayer) => (l.degradedReasons?.length ?? 0) > 0;
   if (forceRefresh) {
     const fresh = await computeActionList(stance);
@@ -276,6 +280,16 @@ async function getActionList(stance: TradingStance, forceRefresh: boolean): Prom
     return fresh;
   }
   return cachedWithDegradedPredicate(key, ACTION_LIST_TTL_MS, ACTION_LIST_DEGRADED_TTL_MS, isDegraded, () => computeActionList(stance));
+}
+
+/**
+ * 保守派 AI 模擬組合的候選來源：跟今日建議同一份程式即時名單（同一個快取，不另算），但取**沒套用大盤跌破季線暫停**的排名
+ * （保守派有自己的大盤規則：rulesConservative.ts）。最多 AI_LIST_MAX 檔、順序＝本站排名；抓不到回 null。
+ */
+export async function getUncappedActionList(): Promise<{ list: Array<{ symbol: string; name: string }>; listAt: string; degraded: boolean } | null> {
+  const list = await getActionList(getTradingStance(), false).catch(() => null);
+  if (!list) return null;
+  return { list: list.uncapped ?? list.listPicks.map((p) => ({ symbol: p.symbol, name: p.name })), listAt: list.listAt, degraded: (list.degradedReasons?.length ?? 0) > 0 };
 }
 
 /**

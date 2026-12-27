@@ -138,9 +138,13 @@ export function buyFee(price: number, shares: number): number {
   return Math.floor(price * shares * TW_BUY_COMMISSION_RATE);
 }
 
-export function sellFee(price: number, shares: number): number {
-  return Math.floor(price * shares * TW_SELL_COMMISSION_RATE) + Math.floor(price * shares * TW_SELL_TAX_RATE);
+/** `taxRate` 預設＝一般股票 0.3%；保守派的反向／槓桿 ETF 傳 SIM_ETF_SELL_TAX_RATE（0.1%）。 */
+export function sellFee(price: number, shares: number, taxRate: number = TW_SELL_TAX_RATE): number {
+  return Math.floor(price * shares * TW_SELL_COMMISSION_RATE) + Math.floor(price * shares * taxRate);
 }
+
+/** ETF 證交稅（0.1%）：只有保守派的避險／槓桿 ETF 賣出時用（積極派不買 ETF，沿用 0.3%）。 */
+export const SIM_ETF_SELL_TAX_RATE = 0.001;
 
 /** 預算內最多買幾股（含手續費，以 SIM_SHARE_UNIT 為單位）。 */
 export function sharesForBudget(budget: number, price: number): number {
@@ -189,6 +193,8 @@ export interface SimOrder {
   reduce?: boolean;
   /** 這筆買進是加碼 */
   add?: boolean;
+  /** 賣出的證交稅率（沒給＝一般股票 0.3%；保守派 ETF 用 SIM_ETF_SELL_TAX_RATE） */
+  taxRate?: number;
 }
 
 export function holdingsValue(holdings: SimHolding[], prices: Map<string, number>): number {
@@ -377,7 +383,7 @@ export function applySimOrder(
   }
   const h = state.holdings.find((x) => x.symbol === order.symbol);
   if (!h || shares > h.shares) return null;
-  const fee = sellFee(price, shares);
+  const fee = sellFee(price, shares, order.taxRate);
   const costPortion = (h.invested * shares) / h.shares;
   const realized = Math.round(amount - fee - costPortion);
   const realizedPct = costPortion > 0 ? r2((realized / costPortion) * 100) : 0;

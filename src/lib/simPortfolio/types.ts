@@ -4,6 +4,7 @@
  */
 
 import type { SimRatingSnapshot } from "./archive";
+import type { ConsState } from "./rulesConservative";
 
 /** 1300／1335 是 2026-10-12 以前的舊時點（舊交易紀錄還會有），現在的下單時點是 0930／1100／1230，1435 只結算與檢討 */
 export type SimSlotId = "0930" | "1100" | "1230" | "1300" | "1335" | "1435";
@@ -139,6 +140,10 @@ export interface SimState {
   archiveBackfilled?: boolean;
   /** 最近一次執行 */
   lastRun?: { at: string; slot: SimSlotId; day: string; note: string };
+  /** 保守派專用狀態（期限、最高價、冷卻、急跌避險；積極派沒有這欄） */
+  cons?: ConsState;
+  /** 保守派：最近一次的逐檔決策（積極派的決策紀錄在 archive.ts 封存；保守派為省 Redis 只留最近一次） */
+  lastDecision?: { at: string; slot: SimSlotId; notes: string[]; candidates: Array<{ symbol: string; name: string; why: string }>; holdings: Array<{ symbol: string; name: string; why: string }> };
 }
 
 /** 盤後定價委託（13:30～14:30 下單、14:30 以收盤價撮合）。 */

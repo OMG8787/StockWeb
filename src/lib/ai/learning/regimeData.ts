@@ -20,6 +20,20 @@ export function getTaiexCandles(): Promise<Candle[]> {
   });
 }
 
+/**
+ * 加權指數 2 年日K（保守派 AI 模擬組合的 250 日線、20／60 日報酬、期限計數用；一天一次快取，抓不到回空陣列）。
+ * 6 個月版（getTaiexCandles）不夠算 250 日線，所以另一個 key。
+ */
+export function getTaiexCandlesLong(): Promise<Candle[]> {
+  return cachedListWithDegradedEmptyTtl<Candle>(`learning:taiex:2y:v1:${taipeiDayKey()}`, TAIEX_CANDLES_TTL_MS, TAIEX_DEGRADED_TTL_MS, async () => {
+    try {
+      return await fetchUsCandles(TAIEX_YAHOO_SYMBOL, "2y");
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** 加權指數近 60 個交易日報酬（%，弱市況提示用）；抓不到回 null（fail open，不提示）。 */
 export async function getTaiexRet60Pct(): Promise<number | null> {
   const candles = await getTaiexCandles().catch(() => [] as Candle[]);

@@ -237,6 +237,11 @@ export interface ActionGrounding {
   picks: RatedPick[];
   /** 完整排名名單（含 picks 在內，最多 AI_LIST_MAX 檔，順序＝排名） */
   listPicks: RatedPick[];
+  /**
+   * 同一份排名但**不套用大盤跌破季線的縮量／暫停**（capListForWeakMarket 之前）：只給保守派 AI 模擬組合讀
+   * （它有自己的大盤規則，見 simPortfolio/rulesConservative.ts）；今日建議、AI 建議清單、推薦紀錄一律用 listPicks。
+   */
+  uncappedListPicks: RatedPick[];
   indexSummary: string;
   /** 「不建議追」程式選定的一檔（已排除建議名單；沒有合適的是 null） */
   notChase: NotChasePick | null;
@@ -346,7 +351,8 @@ export async function buildActionGrounding(opts: ActionGroundingOptions = {}): P
   // 完整排名名單（最多 AI_LIST_MAX 檔，各帳號依自己設定的檔數取前 N 檔）；今日建議文字與 AI 解說只用前 PICK_GROUP_LIMIT 檔。
   // 2026-12-22：大盤跌破季線時名單縮量（actionPicks.capListForWeakMarket；個股評等不變），所有入口讀這同一份名單。
   const trend = await getTaiexBelowMa(WEAK_MARKET_MA_DAYS).catch(() => null);
-  const capped = capListForWeakMarket(selectPickGroups(members, AI_LIST_MAX).buy.map((g) => g.pick), trend);
+  const uncappedListPicks: RatedPick[] = selectPickGroups(members, AI_LIST_MAX).buy.map((g) => g.pick);
+  const capped = capListForWeakMarket(uncappedListPicks, trend);
   const listPicks: RatedPick[] = capped.list;
   const listCapNote = capped.note;
   const picks: RatedPick[] = listPicks.slice(0, PICK_GROUP_LIMIT);
@@ -455,5 +461,5 @@ export async function buildActionGrounding(opts: ActionGroundingOptions = {}): P
       : "（目前沒有夠格的重大消息）",
   ].join("\n");
 
-  return { text, qualified, picks, listPicks, indexSummary, notChase, gainersAvailable: liquidGainers.length > 0, marketNote, listCapNote, degradedReasons };
+  return { text, qualified, picks, listPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable: liquidGainers.length > 0, marketNote, listCapNote, degradedReasons };
 }
