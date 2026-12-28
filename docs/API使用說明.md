@@ -920,7 +920,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   /api/market/sector-rrg?exchange=TPEX
   ```
 - 回傳：asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt、exchange（TWSE|TPEX）、benchmark（基準指數名稱）、reason（資料不完整時的原因，齊全時沒有）、summary{headline（一句話判讀）、conclusions[{key（strongest|rising|fading|weakest）、title、reason、items[]}]、strong[]、weak[]、funds{available、days、instiDate、tradeDate、inflow[]、outflow[]、note}、plan{priority[]、watch[]、avoid[]（各項附 reason）、rules[]}、outlook{toLeading[]、toWeakening[]（依最近一週尾跡推估下週可能進入）}、risks[]}；summary 內類股項目為 {name、quadrant、ratio、momentum、ratioChange、momentumChange、heading（右上|右下|左上|左下）、weekChangePercent、flow（inflow|outflow|flat|unknown）、netAmount（近 5 日三大法人買賣超估算金額，元）、turnoverShare（成交值占比%）}
-- 💡 引用結論直接用 summary（程式依固定規則算，不要自己重算）。上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。
+- 💡 引用結論直接用 summary（程式依固定規則算，不要自己重算）。上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝相對大盤走強，momentum＞100＝相對強度正在變強。
 
 #### `GET /api/market/institutional-rank` — 三大法人買賣超排行（單日／近 5 日，附連買連賣天數）
 
@@ -1160,7 +1160,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`e3a28f239586`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`f1a40fdccc6e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-28
+
+- GET /api/market/sector-rrg 說明用詞更正：ratio＞100 是「相對大盤走強」（跟大盤比的強弱高於這個類股近 10 週的平常水準），不等於累積漲幅贏大盤；summary 文字同步改用「相對大盤走強／走弱」。
 
 ### 2026-12-28
 

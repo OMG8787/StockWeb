@@ -219,7 +219,7 @@ function buildPlan(sectors: RrgSector[], days: number): RrgSummary["plan"] {
       const why = s.heading !== "右上" ? "尾跡已不是往右上，等重新轉強。" : s.flow === "unknown" ? "資金面無法確認。" : "法人資金還沒跟上。";
       watch.push(item(s, why));
     } else if (s.quadrant === "improving") {
-      watch.push(item(s, s.flow === "outflow" ? "還比大盤弱且法人在賣，等資金轉買。" : "轉強中但還沒贏過大盤，等進入領先象限。"));
+      watch.push(item(s, s.flow === "outflow" ? "還在相對大盤走弱且法人在賣，等資金轉買。" : "轉強中但相對強度還沒回到 100 以上，等進入領先象限。"));
     } else if (s.flow === "outflow") {
       avoid.push(item(s, "走勢轉差且法人在賣。"));
     } else if (s.flow === "inflow") {
@@ -246,10 +246,10 @@ export function buildRrgSummary(items: RrgSummaryItem[], funds: SectorFunds | nu
   const n = RRG_SUMMARY_RULES.conclusionTop;
   const by = (q: RrgQuadrant, cmp: (a: RrgSector, b: RrgSector) => number) => sectors.filter((s) => s.quadrant === q).sort(cmp).slice(0, n);
   const conclusions: RrgConclusion[] = [
-    { key: "strongest", title: "現在最強", reason: "比大盤強而且還在變強（領先象限），依相對強度排序", items: by("leading", (a, b) => b.ratio - a.ratio) },
-    { key: "rising", title: "正在轉強", reason: "還比大盤弱，但力道回升中（改善象限、這週動能仍在上升），依相對動能排序", items: sectors.filter((s) => s.quadrant === "improving" && s.momentumChange >= 0).sort((a, b) => b.momentum - a.momentum).slice(0, n) },
-    { key: "fading", title: "正在轉弱", reason: "還比大盤強，但力道在退（轉弱象限），動能掉最多的排前面", items: by("weakening", (a, b) => a.momentum - b.momentum) },
-    { key: "weakest", title: "最弱", reason: "比大盤弱而且還在變弱（落後象限），依相對強度由弱排起", items: by("lagging", (a, b) => a.ratio - b.ratio) },
+    { key: "strongest", title: "現在最強", reason: "相對大盤走強而且還在變強（領先象限），依相對強度排序", items: by("leading", (a, b) => b.ratio - a.ratio) },
+    { key: "rising", title: "正在轉強", reason: "還在相對大盤走弱，但力道回升中（改善象限、這週動能仍在上升），依相對動能排序", items: sectors.filter((s) => s.quadrant === "improving" && s.momentumChange >= 0).sort((a, b) => b.momentum - a.momentum).slice(0, n) },
+    { key: "fading", title: "正在轉弱", reason: "還在相對大盤走強，但力道在退（轉弱象限），動能掉最多的排前面", items: by("weakening", (a, b) => a.momentum - b.momentum) },
+    { key: "weakest", title: "最弱", reason: "相對大盤走弱而且還在變弱（落後象限），依相對強度由弱排起", items: by("lagging", (a, b) => a.ratio - b.ratio) },
   ];
 
   const byRatio = [...sectors].sort((a, b) => b.ratio - a.ratio);

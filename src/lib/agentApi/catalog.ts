@@ -347,7 +347,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     group: G[4], method: "GET", path: "/api/market/sector-rrg", title: "類股輪動 RRG：上市／上櫃各類股相對大盤指數的強弱四象限",
     query: "exchange=TWSE（上市對加權指數，預設）|TPEX（上櫃對櫃買指數）", example: "/api/market/sector-rrg?exchange=TPEX",
     returns: "asOf、loadedWeeks、neededWeeks、partial（週資料還沒抓齊）、items[{name、quadrant（leading 領先|weakening 轉弱|lagging 落後|improving 改善）、close、weekChangePercent、tail[最近 6 週 {date、ratio、momentum}]}]、method、generatedAt、exchange（TWSE|TPEX）、benchmark（基準指數名稱）、reason（資料不完整時的原因，齊全時沒有）、summary{headline（一句話判讀）、conclusions[{key（strongest|rising|fading|weakest）、title、reason、items[]}]、strong[]、weak[]、funds{available、days、instiDate、tradeDate、inflow[]、outflow[]、note}、plan{priority[]、watch[]、avoid[]（各項附 reason）、rules[]}、outlook{toLeading[]、toWeakening[]（依最近一週尾跡推估下週可能進入）}、risks[]}；summary 內類股項目為 {name、quadrant、ratio、momentum、ratioChange、momentumChange、heading（右上|右下|左上|左下）、weekChangePercent、flow（inflow|outflow|flat|unknown）、netAmount（近 5 日三大法人買賣超估算金額，元）、turnoverShare（成交值占比%）}",
-    note: "引用結論直接用 summary（程式依固定規則算，不要自己重算）。上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝比大盤強，momentum＞100＝相對強度正在變強。",
+    note: "引用結論直接用 summary（程式依固定規則算，不要自己重算）。上市 32 個、上櫃 21 個類股（週收盤）；ratio＞100＝相對大盤走強，momentum＞100＝相對強度正在變強。",
   },
   {
     group: G[4], method: "GET", path: "/api/market/institutional-rank", title: "三大法人買賣超排行（單日／近 5 日，附連買連賣天數）",
@@ -488,6 +488,11 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-28",
+    catalogVersion: "f1a40fdccc6e",
+    items: ["GET /api/market/sector-rrg 說明用詞更正：ratio＞100 是「相對大盤走強」（跟大盤比的強弱高於這個類股近 10 週的平常水準），不等於累積漲幅贏大盤；summary 文字同步改用「相對大盤走強／走弱」。"],
+  },
   {
     date: "2026-12-28",
     catalogVersion: "e3a28f239586",

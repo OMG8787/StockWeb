@@ -228,7 +228,7 @@ export default function SectorRrgPanel() {
               </text>
             ))}
             <g fontSize="11" fill="var(--text-muted)">
-              <text x={W / 2} y={H - 8} textAnchor="middle">RS-Ratio 相對強度（比大盤強或弱）→</text>
+              <text x={W / 2} y={H - 8} textAnchor="middle">RS-Ratio 相對強度（相對大盤走強或走弱）→</text>
               <text x={12} y={H / 2} textAnchor="middle" transform={`rotate(-90 12 ${H / 2})`}>RS-Momentum 相對動能（在變強或變弱）→</text>
             </g>
             {data.items.map((it) => {

@@ -1,6 +1,6 @@
 import LiveMascot from "@/components/mascot/LiveMascot";
 import { fmtFlowAmount, type RrgConclusion, type RrgPlanItem, type RrgSector, type RrgSummary } from "@/lib/market/rrgSummary";
-import { RRG_QUADRANT_LABEL, RRG_QUADRANT_PLAIN } from "@/lib/market/rrg";
+import { RRG_QUADRANT_LABEL, RRG_QUADRANT_PLAIN, RRG_WINDOW } from "@/lib/market/rrg";
 import { fmtPct, pctTextClass } from "./marketFormat";
 
 /** 類股輪動的文字部分：上方白話結論、下方強弱／資金／布局統整。內容全部來自 API 的 summary（lib/market/rrgSummary.ts）。 */
@@ -108,10 +108,10 @@ export function RrgBreakdown({ summary, onPick }: { summary: RrgSummary; onPick:
     <div className="mt-4 space-y-4">
       <section>
         <h3 className="text-base font-bold">現在誰強誰弱</h3>
-        <p className="mt-0.5 text-xs text-(--text-muted)">相對強度 100＝跟大盤一樣，越高越強；週變化＝跟前一週比。</p>
+        <p className="mt-0.5 text-xs text-(--text-muted)">相對強度 100＝跟大盤比的強弱等於這個類股近 {RRG_WINDOW} 週的平常水準，越高代表最近相對大盤走強（不等於累積漲幅贏大盤）；週變化＝跟前一週比。</p>
         <div className="mt-2 grid gap-2 lg:grid-cols-2">
-          <Ranking title="強勢類股（比大盤強）" rows={summary.strong} empty="目前沒有比大盤強的類股" onPick={onPick} />
-          <Ranking title="弱勢類股（比大盤弱）" rows={summary.weak} empty="目前沒有比大盤弱的類股" onPick={onPick} />
+          <Ranking title="強勢類股（相對大盤走強）" rows={summary.strong} empty="目前沒有相對大盤走強的類股" onPick={onPick} />
+          <Ranking title="弱勢類股（相對大盤走弱）" rows={summary.weak} empty="目前沒有相對大盤走弱的類股" onPick={onPick} />
         </div>
       </section>
       <section>
