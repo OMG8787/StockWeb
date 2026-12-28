@@ -5,7 +5,7 @@
  *
  * 做法：每週最後一個交易日收盤，用正式站同一套函式
  *   buildSectorRrg（sectorIndices.ts，內部 computeRrgSeries／rrgQuadrant）→ 最近 RRG_FETCH_WEEKS 週算 RRG
- *   aggregateSectorFunds＋sumInstiNetShares（rrgSummary.ts／instiRank.ts）→ 近 5 個交易日法人估算金額（股數×週收盤價）
+ *   aggregateSectorFunds＋sumInstiNetShares（rrgSummary.ts／instiRank.ts）→ 該週法人週報估算金額（股數×週收盤價）
  *   buildRrgSummary（rrgSummary.ts）→ 優先布局／觀察等待／避開
  * 量之後 1／4／12 週「類股指數報酬 − 基準指數報酬」（加權指數或櫃買指數，皆為價格指數）。
  * 敏感度（門檻、尾跡定義、名單長度）只是暫時改 RRG_SUMMARY_RULES 或餵給同一個函式的尾跡，不另寫一份規則。
@@ -51,35 +51,30 @@ const weeks: Array<{ date: string; day: SectorIndexDay; stocks?: Record<string, 
   return "day" in raw ? { date, day: raw.day, stocks: raw.stocks } : { date, day: raw };
 });
 const companies: Record<string, string> = EX === "TWSE" && fs.existsSync(path.join(DIR, "companies-twse.json")) ? readJson(path.join(DIR, "companies-twse.json")) : {};
-const t86Cache = new Map<string, InstiDayTable | null>();
-function t86(date: string): InstiDayTable | null {
-  if (!t86Cache.has(date)) {
-    const fn = path.join(DIR, "t86", `${date}.json`);
-    t86Cache.set(date, fs.existsSync(fn) ? { date, rows: readJson(fn) } : null);
-  }
-  return t86Cache.get(date)!;
+/** 法人週報（rrgLayoutFetch.ts instiWeeks，檔名＝該週最後交易日） */
+function instiWeek(date: string): { table: InstiDayTable; days: number } | null {
+  const fn = path.join(DIR, "insti-week", `${date}.json`);
+  if (!fs.existsSync(fn)) return null;
+  const r = readJson<{ days: number; rows: InstiDayTable["rows"] }>(fn);
+  return { table: { date, rows: r.rows }, days: r.days };
 }
 
-/** 第 i 週收盤時的法人資金（跟 sectorFunds.ts getSectorFunds 同一套彙總）；缺資料回 null */
+/**
+ * 第 i 週收盤時的法人資金（跟 sectorFunds.ts getSectorFunds 同一套彙總：aggregateSectorFunds＋sumInstiNetShares）。
+ * 法人＝該週週報合計（正式站是最近 5 個交易日；一般週相同），金額＝股數×週收盤價。缺資料回 null。
+ */
 function fundsAt(i: number): SectorFunds | null {
   const w = weeks[i];
   if (EX !== "TWSE" || !w?.stocks) return null;
-  const days = RRG_SUMMARY_RULES.flowDays;
-  const idx = cal.indexOf(w.date);
-  if (idx < days - 1) return null;
-  const tables: InstiDayTable[] = [];
-  for (let k = 0; k < days; k++) {
-    const t = t86(cal[idx - k]);
-    if (!t) return null;
-    tables.push(t);
-  }
+  const iw = instiWeek(w.date);
+  if (!iw) return null;
   const inputs: SectorFundInput[] = [];
   for (const [symbol, [price, volume]] of Object.entries(w.stocks)) {
     const sector = companies[symbol];
     if (!sector || SKIP_SECTORS.has(sector)) continue;
     inputs.push({ symbol, sector, price, volume });
   }
-  return { days, instiDate: tables[0].date, tradeDate: w.date, sectors: aggregateSectorFunds(inputs, sumInstiNetShares(tables, "total", days)) };
+  return { days: iw.days, instiDate: w.date, tradeDate: w.date, sectors: aggregateSectorFunds(inputs, sumInstiNetShares([iw.table], "total", 1)) };
 }
 
 interface WeekSignal {
@@ -234,7 +229,7 @@ const md: string[] = [];
 const loaded = weeks.filter(Boolean).length;
 const flowWeeks = signals.filter((s) => s.funds).length;
 md.push(`# RRG 布局回測輸出（${EX === "TWSE" ? "上市，基準＝加權指數" : "上櫃，基準＝櫃買指數"}）`, "");
-md.push(`- 週資料 ${loaded}／${weekEnds.length} 週（${weekEnds[0]}～${weekEnds[weekEnds.length - 1]}）；可算訊號 ${signals.length} 週（${signals[0]?.date}～${signals[signals.length - 1]?.date}），其中有完整 5 日法人資料 ${flowWeeks} 週。`);
+md.push(`- 週資料 ${loaded}／${weekEnds.length} 週（${weekEnds[0]}～${weekEnds[weekEnds.length - 1]}）；可算訊號 ${signals.length} 週（${signals[0]?.date}～${signals[signals.length - 1]?.date}），其中有法人週報 ${flowWeeks} 週。`);
 md.push(`- 現行規則：門檻 ${CURRENT.flowMin / 1e8} 億、尾跡＝最近 1 週位移、每組最多 ${CURRENT.top} 名（畫面看到的名單）。t 值＝每週組內平均的時間序列，Newey-West（落後期數＝持有週數）。`, "");
 
 for (const p of PERIODS) {
@@ -242,15 +237,15 @@ for (const p of PERIODS) {
   if (!sigs.length) continue;
   md.push(`## ${p.label}`, "");
   md.push(table("A. 純 RRG 分組（象限＋尾跡 1 週，不看資金）", evaluate(sigs, (s) => rrgOnlyGroups(s, "1w"))), "");
-  if (p.key === "early") continue;
+  if (p.key === "early" || EX === "TPEX") continue;
   md.push(table("B. 現行規則（畫面名單，每組最多 5 名）", evaluate(sigs, planGroups(CURRENT))), "");
   md.push(table("C. 現行規則、名單不截斷", evaluate(sigs, planGroups({ ...CURRENT, top: Infinity }))), "");
 }
 
-// 敏感度：有法人資料全期＋兩段
-md.push("## 敏感度（名單不截斷；只列優先布局與觀察等待的 4 週、12 週）", "");
-md.push("| 期間 | 門檻(億) | 尾跡 | 組別 | 4週平均% | 4週減全部% | 4週差距t | 12週平均% | 12週減全部% | 12週差距t | 樣本(4週) |", "|---|---|---|---|---|---|---|---|---|---|---|");
-for (const p of PERIODS.filter((x) => x.key !== "early")) {
+// 敏感度：有法人資料全期＋兩段（上櫃沒有抓法人資料，不做）
+if (EX === "TWSE") md.push("## 敏感度（名單不截斷；只列優先布局與觀察等待的 4 週、12 週）", "",
+  "| 期間 | 門檻(億) | 尾跡 | 組別 | 4週平均% | 4週減全部% | 4週差距t | 12週平均% | 12週減全部% | 12週差距t | 樣本(4週) |", "|---|---|---|---|---|---|---|---|---|---|---|");
+for (const p of PERIODS.filter((x) => x.key !== "early" && EX === "TWSE")) {
   const sigs = signals.filter((s) => s.date >= p.from && s.date <= p.to);
   for (const heading of ["1w", "2w"] as Heading[]) {
     for (const min of EX === "TWSE" ? [0, 2e8, 5e8, 10e8] : [0, 1e8, 3e8]) {

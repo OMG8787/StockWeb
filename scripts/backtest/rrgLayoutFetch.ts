@@ -1,11 +1,11 @@
 /**
  * 類股輪動「往哪裡布局」回測的歷史資料下載（2026-12-28 建立，docs/backtest/2026-12-rrg-layout.md）。
- *   npx tsx scripts/backtest/rrgLayoutFetch.ts twse   # 交易日曆＋上市每週類股指數與個股收盤＋每日 T86
+ *   npx tsx scripts/backtest/rrgLayoutFetch.ts twse   # 交易日曆＋上市每週類股指數與個股收盤＋法人週報 TWT54U
  *   npx tsx scripts/backtest/rrgLayoutFetch.ts tpex   # 上櫃每週類股指數（櫃買 sectinx，可跟 twse 平行跑：不同主機）
  *
  * - 存到 <WIDE_CACHE_DIR>/rrg-layout/（本機暫存，不進 git、不進任何資料庫）。已存在的檔跳過，可續跑。
- * - 解析一律用正式站的函式：parseSectorIndexDay／parseOtcSectorIndexDay（sectorIndices.ts）、
- *   fetchTwseInstitutionalTradingAll（twse.ts，T86 外資含外資自營商／投信／自營商）。
+ * - 類股指數解析用正式站的 parseSectorIndexDay／parseOtcSectorIndexDay（sectorIndices.ts）。
+ * - 法人原本逐日抓 T86（約 1000 個請求，實測證交所每個 3～8 秒），改抓週報 TWT54U（約 210 個請求）。
  * - 循序、請求間隔 GAP_MS（預設 2 秒）；逾時短暫重試、HTTP 錯誤退避 30／60／120 秒，連續失敗就停（存好的不會丟）。
  * - 為了不碰正式資料庫：偵測到 TURSO／Upstash 環境變數就直接結束（不要用 --env-file=.env.local 跑）。
  */
@@ -23,8 +23,8 @@ for (const k of ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "UPSTASH_REDIS_REST_U
 export const RRG_DATA_DIR = path.join(WIDE_CACHE_DIR, "rrg-layout");
 /** 類股指數從這個月開始抓（前 26 週當暖機，訊號從 2019-01 起） */
 export const INDEX_FROM_MONTH = "2018-06";
-/** 法人資料從這天開始抓（訊號 2023-01 起要用前 5 個交易日） */
-export const T86_FROM = "2022-12-20";
+/** 法人資料從這天所在週開始抓（訊號 2023-01 起） */
+export const INSTI_FROM = "2022-12-19";
 
 const GAP_MS = Number(process.env.GAP_MS ?? 2000);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -135,23 +135,38 @@ async function twseWeeks(weekEnds: string[]) {
   }
 }
 
-async function t86Days(dates: string[]) {
-  const { fetchTwseInstitutionalTradingAll } = await import("@/lib/data/twse");
-  for (const date of dates) {
-    const fn = path.join(RRG_DATA_DIR, "t86", `${date}.json`);
+/**
+ * 法人：證交所「三大法人買賣超週報」TWT54U（一週一個請求，date＝該週第一個交易日；欄位同 T86）。
+ * 外資＝外陸資(不含外資自營商)＋外資自營商、投信、自營商——同 twse.ts fetchTwseInstitutionalTradingAll 的組法。
+ * 跟正式站差異：正式站是「最近 5 個交易日」，週報是「該週所有交易日」（一般週相同；連假週天數較少），報告註明。
+ */
+async function instiWeeks(weekStarts: Array<{ start: string; end: string; days: number }>) {
+  for (const w of weekStarts) {
+    const fn = path.join(RRG_DATA_DIR, "insti-week", `${w.end}.json`);
     if (fs.existsSync(fn)) continue;
-    const rows = await withBackoff(`T86 ${date}`, async () => {
-      const map = await fetchTwseInstitutionalTradingAll(date.replace(/-/g, ""), "ALLBUT0999");
-      if (map.size === 0) throw new Error("empty");
-      const out: Record<string, [number, number, number]> = {};
-      for (const [code, c] of map) {
-        if (c.date && c.date !== date) throw new Error(`date mismatch ${c.date}`);
-        if (/^\d{4}$/.test(code)) out[code] = [c.foreignNetShares ?? 0, c.trustNetShares ?? 0, c.dealerNetShares ?? 0];
+    const compact = w.start.replace(/-/g, "");
+    const rec = await withBackoff(`TWT54U ${w.start}`, async () => {
+      const j = await getJson<{ stat?: string; date?: string; fields?: string[]; data?: string[][] }>(
+        `https://www.twse.com.tw/rwd/zh/fund/TWT54U?date=${compact}&selectType=ALLBUT0999&response=json`
+      );
+      if (j.stat !== "OK" || j.date !== compact || !j.fields || !j.data) throw new Error(`stat=${j.stat} date=${j.date}`);
+      const f = j.fields;
+      const num = (x: string | undefined) => Number(x?.replace(/,/g, "")) || 0;
+      const iC = f.indexOf("證券代號"), iF1 = f.indexOf("外陸資買賣超股數(不含外資自營商)"), iF2 = f.indexOf("外資自營商買賣超股數");
+      const iT = f.indexOf("投信買賣超股數"), iD = f.indexOf("自營商買賣超股數"), iTot = f.indexOf("三大法人買賣超股數");
+      if ([iC, iF1, iF2, iT, iD, iTot].some((x) => x < 0)) throw new Error("欄位變了");
+      const rows: Record<string, [number, number, number]> = {};
+      for (const r of j.data) {
+        const code = r[iC]?.trim();
+        if (!code || !/^\d{4}$/.test(code)) continue;
+        const row: [number, number, number] = [num(r[iF1]) + num(r[iF2]), num(r[iT]), num(r[iD])];
+        if (row[0] + row[1] + row[2] !== num(r[iTot])) throw new Error(`合計對不起來 ${code}`);
+        rows[code] = row;
       }
-      return out;
+      return { start: w.start, end: w.end, days: w.days, rows };
     });
-    writeJson(fn, rows);
-    console.log(`T86 ${date} ${Object.keys(rows).length} 檔`);
+    writeJson(fn, rec);
+    console.log(`法人週報 ${w.start}～${w.end}（${w.days} 天）${Object.keys(rec.rows).length} 檔`);
     await sleep(GAP_MS);
   }
 }
@@ -186,9 +201,18 @@ async function main() {
   console.log(`交易日 ${cal.length}（${cal[0]}～${cal[cal.length - 1]}），週末交易日 ${weekEnds.length}`);
   if (which === "tpex") return tpexWeeks(weekEnds);
   await companies();
-  // 新的先抓：時間不夠時缺的是最舊的
-  await twseWeeks([...weekEnds].reverse());
-  await t86Days(cal.filter((d) => d >= T86_FROM).reverse());
+  // 先抓有法人資料那段（2022-06 起含暖機）的類股指數，再抓法人週報，最後才補更早的類股指數；新的先抓
+  const recentFrom = "2022-06-01";
+  await twseWeeks(weekEnds.filter((d) => d >= recentFrom).reverse());
+  const byWeek = new Map<string, string[]>();
+  for (const d of cal.filter((x) => x >= INSTI_FROM)) {
+    const t = Date.parse(`${d}T00:00:00Z`);
+    const monday = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+    byWeek.set(monday, [...(byWeek.get(monday) ?? []), d]);
+  }
+  const instiList = [...byWeek.values()].map((ds) => ({ start: ds[0], end: ds[ds.length - 1], days: ds.length }));
+  await instiWeeks(instiList.reverse());
+  await twseWeeks(weekEnds.filter((d) => d < recentFrom).reverse());
   console.log("上市完成");
 }
 
