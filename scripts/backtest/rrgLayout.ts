@@ -63,7 +63,7 @@ function instiWeek(date: string): { table: InstiDayTable; days: number } | null 
  * 第 i 週收盤時的法人資金（跟 sectorFunds.ts getSectorFunds 同一套彙總：aggregateSectorFunds＋sumInstiNetShares）。
  * 法人＝該週週報合計（正式站是最近 5 個交易日；一般週相同），金額＝股數×週收盤價。缺資料回 null。
  */
-function fundsAt(i: number): SectorFunds | null {
+function fundsAt(i: number): { funds: SectorFunds; turnoverTotal: number } | null {
   const w = weeks[i];
   if (EX !== "TWSE" || !w?.stocks) return null;
   const iw = instiWeek(w.date);
@@ -74,7 +74,8 @@ function fundsAt(i: number): SectorFunds | null {
     if (!sector || SKIP_SECTORS.has(sector)) continue;
     inputs.push({ symbol, sector, price, volume });
   }
-  return { days: iw.days, instiDate: w.date, tradeDate: w.date, sectors: aggregateSectorFunds(inputs, sumInstiNetShares([iw.table], "total", 1)) };
+  const turnoverTotal = inputs.reduce((a, x) => a + x.price * x.volume, 0);
+  return { funds: { days: iw.days, instiDate: w.date, tradeDate: w.date, sectors: aggregateSectorFunds(inputs, sumInstiNetShares([iw.table], "total", 1)) }, turnoverTotal };
 }
 
 interface WeekSignal {
@@ -82,6 +83,8 @@ interface WeekSignal {
   date: string;
   items: RrgSummaryItem[];
   funds: SectorFunds | null;
+  /** 週末那天全部個股成交值（元），相對門檻用 */
+  turnoverTotal: number;
   /** 類股名 → h 週後超額報酬(%) */
   fwd: Record<number, Map<string, number>>;
 }
@@ -104,11 +107,26 @@ for (let i = RRG_FETCH_WEEKS - 1; i < weeks.length; i++) {
     }
     fwd[h] = m;
   }
-  signals.push({ i, date: now.date, items: rrg.items, funds: fundsAt(i), fwd });
+  const fa = fundsAt(i);
+  signals.push({ i, date: now.date, items: rrg.items, funds: fa?.funds ?? null, turnoverTotal: fa?.turnoverTotal ?? 0, fwd });
 }
 
 type Heading = "1w" | "2w";
-interface Variant { flowMin: number; heading: Heading; top: number }
+/** relative＝true 時 flowMin 是「法人淨額 ÷ 該類股當週成交值」的比例（例 0.02＝2%），否則是元 */
+interface Variant { flowMin: number; heading: Heading; top: number; relative?: boolean }
+
+/** 相對門檻：把每類股法人金額換成「占當週成交值比例×1e10」，門檻同樣×1e10，仍交給同一個 buildRrgSummary 判斷流入／流出 */
+const REL_SCALE = 1e10;
+function relativeFunds(sig: WeekSignal): SectorFunds | null {
+  if (!sig.funds) return null;
+  const sectors: SectorFunds["sectors"] = {};
+  for (const [k, f] of Object.entries(sig.funds.sectors)) {
+    // 週成交值≈週末那天成交值×當週交易天數（只有週末一天的個股成交量）
+    const weekTurnover = (f.turnoverShare / 100) * sig.turnoverTotal * sig.funds.days;
+    sectors[k] = { netAmount: weekTurnover > 0 ? (f.netAmount / weekTurnover) * REL_SCALE : 0, turnoverShare: f.turnoverShare };
+  }
+  return { ...sig.funds, sectors };
+}
 const CURRENT: Variant = { flowMin: RRG_SUMMARY_RULES.flowMinAmount[EX], heading: "1w", top: RRG_SUMMARY_RULES.planTop };
 
 /** 尾跡方向改用 2 週位移：把倒數第 2 點拿掉，toSector 的「前一點」就變成 2 週前 */
@@ -122,7 +140,7 @@ function classify(sig: WeekSignal, v: Variant, funds: SectorFunds | null) {
   const rules = RRG_SUMMARY_RULES as unknown as { planTop: number; flowMinAmount: Record<string, number> };
   const keep = { top: rules.planTop, min: rules.flowMinAmount[EX] };
   rules.planTop = v.top;
-  rules.flowMinAmount[EX] = v.flowMin;
+  rules.flowMinAmount[EX] = v.relative ? v.flowMin * REL_SCALE : v.flowMin;
   try {
     const s = buildRrgSummary(withHeading(sig.items, v.heading), funds, EX);
     return { priority: s.plan.priority, watch: s.plan.watch, avoid: s.plan.avoid };
@@ -217,12 +235,36 @@ function table(title: string, res: ReturnType<typeof evaluate>): string {
 function planGroups(v: Variant) {
   return (sig: WeekSignal) => {
     if (!sig.funds) return null;
-    const c = classify(sig, v, sig.funds);
+    const c = classify(sig, v, v.relative ? relativeFunds(sig) : sig.funds);
     const pr = c.priority.map((s) => s.name), wa = c.watch.map((s) => s.name), av = c.avoid.map((s) => s.name);
     const used = new Set([...pr, ...wa, ...av]);
-    return { 優先布局: pr, 觀察等待: wa, 避開: av, 其他: sig.items.map((i) => i.name).filter((n) => !used.has(n)) };
+    // 對照組：當週成交比重最大的 5 個類股（檢查分組是不是只是在挑大類股）
+    const big = [...sig.items].sort((a, b) => (sig.funds!.sectors[sectorKey(b.name)]?.turnoverShare ?? 0) - (sig.funds!.sectors[sectorKey(a.name)]?.turnoverShare ?? 0)).slice(0, 5).map((i) => i.name);
+    return { 優先布局: pr, 觀察等待: wa, 避開: av, 其他: sig.items.map((i) => i.name).filter((n) => !used.has(n)), "成交比重前5（對照）": big };
   };
 }
+
+/** 兩組的每週平均差（a − b），只取兩組當週都有類股的週 */
+function spreadTable(title: string, sigs: WeekSignal[], groupsOf: (s: WeekSignal) => Record<string, string[]> | null, pairs: Array<[string, string]>): string {
+  const lines = [`#### ${title}`, "", "| 比較 | 期間 | 週數 | 平均差% | t值 | 差>0 週比例% |", "|---|---|---|---|---|---|"];
+  const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+  for (const [a, b] of pairs) {
+    for (const h of HORIZONS) {
+      const d: number[] = [];
+      for (const sig of sigs) {
+        const g = groupsOf(sig);
+        if (!g) continue;
+        const va = (g[a] ?? []).map((n) => sig.fwd[h].get(n)).filter((v): v is number => v != null);
+        const vb = (g[b] ?? []).map((n) => sig.fwd[h].get(n)).filter((v): v is number => v != null);
+        if (va.length && vb.length) d.push(mean(va) - mean(vb));
+      }
+      lines.push(`| ${a} − ${b} | ${h}週 | ${d.length} | ${d.length ? f2(mean(d)) : "—"} | ${f2(nwT(d, h))} | ${d.length ? ((d.filter((x) => x > 0).length / d.length) * 100).toFixed(1) : "—"} |`);
+    }
+  }
+  return lines.join("\n");
+}
+const PAIRS: Array<[string, string]> = [["優先布局", "避開"], ["優先布局", "觀察等待"], ["優先布局", "成交比重前5（對照）"], ["觀察等待", "其他"]];
+const RRG_PAIRS: Array<[string, string]> = [["領先＋尾跡右上", "落後"], ["領先＋尾跡右上", "轉弱"], ["改善", "落後"]];
 
 // ---------- 輸出 ----------
 const md: string[] = [];
@@ -237,9 +279,16 @@ for (const p of PERIODS) {
   if (!sigs.length) continue;
   md.push(`## ${p.label}`, "");
   md.push(table("A. 純 RRG 分組（象限＋尾跡 1 週，不看資金）", evaluate(sigs, (s) => rrgOnlyGroups(s, "1w"))), "");
+  md.push(spreadTable("A'. 純 RRG 組間差", sigs, (s) => rrgOnlyGroups(s, "1w"), RRG_PAIRS), "");
   if (p.key === "early" || EX === "TPEX") continue;
   md.push(table("B. 現行規則（畫面名單，每組最多 5 名）", evaluate(sigs, planGroups(CURRENT))), "");
   md.push(table("C. 現行規則、名單不截斷", evaluate(sigs, planGroups({ ...CURRENT, top: Infinity }))), "");
+  md.push(spreadTable("B'. 現行規則（畫面名單）組間差", sigs, planGroups(CURRENT), PAIRS), "");
+  md.push(spreadTable("C'. 現行規則（不截斷）組間差", sigs, planGroups({ ...CURRENT, top: Infinity }), PAIRS), "");
+  for (const rel of [0.01, 0.03]) {
+    md.push(table(`D. 改用相對門檻：法人淨額占當週成交值 ≥ ${rel * 100}%（名單不截斷）`, evaluate(sigs, planGroups({ ...CURRENT, top: Infinity, relative: true, flowMin: rel }))), "");
+    md.push(spreadTable(`D'. 相對門檻 ${rel * 100}% 組間差`, sigs, planGroups({ ...CURRENT, top: Infinity, relative: true, flowMin: rel }), PAIRS), "");
+  }
 }
 
 // 敏感度：有法人資料全期＋兩段（上櫃沒有抓法人資料，不做）
