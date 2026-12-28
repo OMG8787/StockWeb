@@ -1051,6 +1051,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/action-brief` — 今日建議／明日操作（本站推薦名單與理由）
 
 - 權限：今日建議
+- 回傳：actionBrief{title、mode、picks、listPicks、text、usedAi、generatedAt（AI 解說撰寫時間，沒有 AI 時同 listAt）、listAt（名單計算時間）、listDate（名單是哪一天算的，台北日期）、listAgeSec（名單距今秒數）、marketPause（大盤跌破 60 日線暫停新推薦的說明，沒有是 null）、listCapNote、notChaseSymbol}
+- 💡 名單過期時先回上一版（最多等 15 秒背景重算，看 listAt／listDate 判斷新舊），25 秒內一定回應；完全沒有名單、要從頭算時回 503 { error（中文原因）、reason:"computing"、retryAfterSec }，約 1 分鐘後再試。
 
 #### `GET /api/action-brief/limit` — 我的 AI 建議名單檔數
 
@@ -1158,7 +1160,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`5d169a49a2ca`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`d28259e57ffe`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-28
+
+- GET /api/action-brief：名單過期時先回上一版（最多等 15 秒背景重算），25 秒內一定回應；完全沒有名單要從頭算時回 503 { error（中文原因）、reason:"computing"、retryAfterSec }。回應新增 listDate（名單是哪一天算的）、listAgeSec、marketPause。每檔現價最多等 5 秒，抓不到就不附。
 
 ### 2026-12-28
 

@@ -414,7 +414,14 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[4], method: "GET", path: "/api/news-feed", title: "網站新聞牆（系統自動抓的新聞）", query: "offset、limit（最多 50）" },
 
   // ───────── 推薦、建議與成績 ─────────
-  { group: G[5], method: "GET", path: "/api/action-brief", title: "今日建議／明日操作（本站推薦名單與理由）" },
+  {
+    group: G[5],
+    method: "GET",
+    path: "/api/action-brief",
+    title: "今日建議／明日操作（本站推薦名單與理由）",
+    returns: "actionBrief{title、mode、picks、listPicks、text、usedAi、generatedAt（AI 解說撰寫時間，沒有 AI 時同 listAt）、listAt（名單計算時間）、listDate（名單是哪一天算的，台北日期）、listAgeSec（名單距今秒數）、marketPause（大盤跌破 60 日線暫停新推薦的說明，沒有是 null）、listCapNote、notChaseSymbol}",
+    note: "名單過期時先回上一版（最多等 15 秒背景重算，看 listAt／listDate 判斷新舊），25 秒內一定回應；完全沒有名單、要從頭算時回 503 { error（中文原因）、reason:\"computing\"、retryAfterSec }，約 1 分鐘後再試。",
+  },
   { group: G[5], method: "GET", path: "/api/action-brief/limit", title: "我的 AI 建議名單檔數" },
   { group: G[5], method: "POST", path: "/api/action-brief/limit", title: "設定 AI 建議名單檔數", body: "{ limit: 5|10|15|20 }" },
   { group: G[5], method: "GET", path: "/api/action-list-log", title: "AI 建議名單進出紀錄" },
@@ -481,6 +488,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-28",
+    catalogVersion: "d28259e57ffe",
+    items: [
+      "GET /api/action-brief：名單過期時先回上一版（最多等 15 秒背景重算），25 秒內一定回應；完全沒有名單要從頭算時回 503 { error（中文原因）、reason:\"computing\"、retryAfterSec }。回應新增 listDate（名單是哪一天算的）、listAgeSec、marketPause。每檔現價最多等 5 秒，抓不到就不附。",
+    ],
+  },
   {
     date: "2026-12-28",
     catalogVersion: "5d169a49a2ca",

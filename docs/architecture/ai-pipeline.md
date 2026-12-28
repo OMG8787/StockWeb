@@ -170,7 +170,7 @@ flowchart TD
 | 技術篩選（成交金額前 120 檔台股＋60 檔美股的指標狀態） | `tech-screen:{TW｜US}:v6` | 盤中 10 分、收盤後 3 小時（SWR 1 小時） | v6：盤中用即時價補今天這根日K；v5：RSI 改 Wilder；v4：MACD 即將交叉門檻回測重校＋IndicatorState.macdReading；v3：KD 券商遞迴版 |
 | 動能多訊號 | `momentum:{市場}:{minSignals}:v4` | 同上 | v4：盤中補今天這根日K；v3：RSI Wilder |
 | 三大法人全市場表 | `chips:TW:institutional:v3:{台北日期}:{a｜p｜z}` | 一般 1 小時；15:00～17:30 公布窗口（p）10 分鐘 | 公布前（a）、窗口（p）、之後（z）各自一份，跨過 15:00 不沿用公布前的表（chipsPublishWindow.ts）；回答裡法人資料日期由 `ensureChipsDateMentioned` 保證 |
-| 今日建議程式名單層 | `action-list:v9:{台北日期}:{today｜next-open}` | 10 分 | 名單、結論、價位、操作計畫、每檔程式風險原句 riskNote（v4：卡片「風險」優先用評等的具體短線風險，不用 AI 的泛用句；v5：KD 改券商遞迴算法；v9：2026-12-22 近端停損＋名單品質規則）；跟評等各自 10 分鐘，最壞相差一個 TTL（見第 6 節 P-2） |
+| 今日建議程式名單層 | `action-list:v11:{台北日期}:{today｜next-open}` | 10 分（2026-12-28 起過期後同 key 內寬限 12 小時：先回舊名單、背景重算，最多等 15 秒；`/api/action-brief` 25 秒內回應，完全沒有名單才回 503） | 名單、結論、價位、操作計畫、每檔程式風險原句 riskNote（v4：卡片「風險」優先用評等的具體短線風險，不用 AI 的泛用句；v5：KD 改券商遞迴算法；v9：2026-12-22 近端停損＋名單品質規則）；跟評等各自 10 分鐘，最壞相差一個 TTL（見第 6 節 P-2） |
 | 今日建議上一份名單存檔 | `action-list-last:v1:{資料已定時段代號}` | 62 小時 | 平日 22:00～隔天 08:30、週末同一代號（上一個交易日）；只存輸入完整那次的名單評等；重算時上一份名單的股票只有被重新評等為不建議買進才換掉（`actionStability.ts`）。輸入不完整（`degradedReasons`）的名單只快取 1 分鐘、不存檔 |
 | 今日建議 AI 解說層 | `action-brief-ai:v3:{台北日期}:{模式}:{時點}`＋`…:latest` | 時點值 36 小時、latest 7 天 | 名單或評等字樣變動的股票不沿用舊解說；不跨日 |
 | 今日快報 | `daily-brief:v10:{時點}`＋latest | 同上 | 存檔 `brief-archive:v1:{日期}` 400 天 |

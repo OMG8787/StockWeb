@@ -61,6 +61,12 @@ export interface ActionBrief {
   notChaseSymbol?: string;
   /** 名單與價位（程式即時層）的計算時間；generatedAt 是 AI 解說撰寫時間（沒有 AI 時同 listAt） */
   listAt?: string;
+  /** listAt 的台北日期（YYYY-MM-DD）：名單是哪一天算的（開盤尖峰重算中時可能是較早的一版） */
+  listDate?: string;
+  /** 名單距今秒數（回應當下算） */
+  listAgeSec?: number;
+  /** 大盤閘門說明（跌破 60 日線暫停新推薦時，同 listCapNote；沒有是 null） */
+  marketPause?: string | null;
 }
 
 // 2026-09-20：拉長回 30 分鐘——這是一段給人「一天看幾次」的摘要性建議文字，
@@ -161,6 +167,16 @@ export function actionAiLayerPrefix(day: string, mode: BriefMode): string {
 export const ACTION_LIST_TTL_MS = 10 * 60_000;
 /** 上游整份抓不到（degradedReasons 非空）時只快取這麼久，讓它盡快自我修復（不要把缺資料的名單放 10 分鐘）。 */
 export const ACTION_LIST_DEGRADED_TTL_MS = 60_000;
+/**
+ * 名單過期後（同一天、同時段的 key 內）仍可先回舊名單的寬限期，背景重算（cache.ts SWR，跨 instance 有重算鎖）。
+ * 2026-12-28 Muse 回報（FBd3a9d6…）：09:21、09:23 GET /api/action-brief 連續逾時——名單原本只有 10 分鐘 TTL、
+ * 沒有寬限期，預熱 slow 層 30 分鐘才跑一次，中間過期後第一位訪客要現場替整批候選股重算評等（開盤 MIS 又慢）。
+ */
+export const ACTION_LIST_SWR_MS = 12 * 60 * 60_000;
+/** 有舊名單時最多等背景重算這麼久，來不及就先回舊名單（回應附 listAt／listDate）。 */
+export const ACTION_LIST_REVALIDATE_WAIT_MS = 15_000;
+/** 每檔即時現價（只是裝飾）的等待上限：開盤 MIS 慢時不讓它拖垮整個回應，逾時就不附現價。 */
+export const ACTION_BRIEF_QUOTE_WAIT_MS = 5_000;
 
 interface ActionListLayer {
   grounding: string;
@@ -279,7 +295,20 @@ async function getActionList(stance: TradingStance, forceRefresh: boolean): Prom
     await writeCached(key, fresh, isDegraded(fresh) ? ACTION_LIST_DEGRADED_TTL_MS : ACTION_LIST_TTL_MS);
     return fresh;
   }
-  return cachedWithDegradedPredicate(key, ACTION_LIST_TTL_MS, ACTION_LIST_DEGRADED_TTL_MS, isDegraded, () => computeActionList(stance));
+  return cachedWithDegradedPredicate(key, ACTION_LIST_TTL_MS, ACTION_LIST_DEGRADED_TTL_MS, isDegraded, () => computeActionList(stance), {
+    staleWhileRevalidateMs: ACTION_LIST_SWR_MS,
+    revalidateWaitMs: ACTION_LIST_REVALIDATE_WAIT_MS,
+  });
+}
+
+/** 等 p 最多 ms 毫秒，逾時回 null（p 照樣跑完，結果進各自的快取）。 */
+async function withinMs<T>(p: Promise<T | null>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([p, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -350,8 +379,8 @@ ${list.grounding}` }], {
   // （跟 AI 問答同一個報價來源與格式 livePrice.ts）；前端盤中再每 30 秒輪詢更新。
   const priceOf = new Map(list.ratings.map((r) => [r.symbol.toUpperCase(), r.price]));
   const [pickQuotes, ncQuote] = await Promise.all([
-    Promise.all(list.picks.map((p) => getQuote(p.symbol, "TW").catch(() => null))),
-    list.notChase ? getQuote(list.notChase.symbol, "TW").catch(() => null) : Promise.resolve(null),
+    Promise.all(list.picks.map((p) => withinMs(getQuote(p.symbol, "TW").catch(() => null), ACTION_BRIEF_QUOTE_WAIT_MS))),
+    list.notChase ? withinMs(getQuote(list.notChase.symbol, "TW").catch(() => null), ACTION_BRIEF_QUOTE_WAIT_MS) : Promise.resolve(null),
   ]);
   const livePicks = list.picks.map((p, i) => ({
     ...p,
@@ -385,6 +414,9 @@ ${list.grounding}` }], {
     text: guarded.text,
     usedAi,
     listAt: list.listAt,
+    listDate: taipeiDayKey(new Date(list.listAt)),
+    listAgeSec: Math.max(0, Math.round((Date.now() - Date.parse(list.listAt)) / 1000)),
+    marketPause: list.listCapNote ?? null,
     generatedAt: usedAi && layer ? layer.generatedAt : list.listAt,
     ...(usedAi && layer?.model ? { model: layer.model, fellBackToLite: layer.fellBackToLite } : {}),
   };

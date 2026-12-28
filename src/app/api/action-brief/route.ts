@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getActionBrief } from "@/lib/ai/actionBrief";
+import { getActionBrief, type ActionBrief } from "@/lib/ai/actionBrief";
+import { ACTION_BRIEF_BUSY_MESSAGE, ACTION_BRIEF_RESPONSE_BUDGET_MS, raceBudget } from "@/lib/ai/actionBriefBudget";
 
 // Mirrors api/daily-brief: generation fans out several already-cached data
 // fetches plus one AI call comfortably past Vercel's ~10s default budget.
@@ -14,7 +15,12 @@ export const maxDuration = 300;
 export async function GET(req: NextRequest) {
   const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
   try {
-    const actionBrief = await getActionBrief(forceRefresh);
+    const actionBrief: ActionBrief | "timeout" = forceRefresh
+      ? await getActionBrief(true) // 手動強制重算：照舊等到算完（maxDuration 300 秒）
+      : await raceBudget(getActionBrief(false), ACTION_BRIEF_RESPONSE_BUDGET_MS);
+    if (actionBrief === "timeout") {
+      return NextResponse.json({ error: ACTION_BRIEF_BUSY_MESSAGE, reason: "computing", retryAfterSec: 60 }, { status: 503, headers: { "Retry-After": "60" } });
+    }
     return NextResponse.json({ actionBrief });
   } catch (err) {
     console.error("[api/action-brief] failed:", err);
