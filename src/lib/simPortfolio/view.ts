@@ -19,7 +19,7 @@ import {
 } from "./rules";
 import { buildBasis, buyReason, readBasisRecords, type SimHoldingBasis } from "./basis";
 import { readSimStateCached, simStoreEnabled } from "./store";
-import { isConsProfile, SIM_PROFILES, type ConsParams, type SimProfileId } from "./profiles";
+import { consSummary, isConsProfile, SIM_PROFILES, type ConsParams, type SimProfileId } from "./profiles";
 import { adoptCheck, consParamsOf, paramDiff, shadowStarted, type AdoptCheck } from "./proposal";
 import type { SimAdoption, SimBase, SimNavPoint, SimPendingOrder, SimProposal, SimProposalRecord, SimReview, SimState, SimTrade } from "./types";
 import { TW_BUY_COMMISSION_RATE, TW_SELL_COMMISSION_RATE, TW_SELL_TAX_RATE } from "@/lib/tradingCosts";
@@ -56,6 +56,8 @@ export interface SimPortfolioView {
   ruleNotes?: string[];
   /** 保守派才有：最近一次盤中時點的逐檔決策（積極派的決策紀錄在封存，見 basis.ts） */
   lastDecision?: SimState["lastDecision"];
+  /** 保守派引擎（保守派、Muse 提案）才有：候選＝AI 建議清單前幾檔（跟著參數） */
+  candidateCount?: number;
   /** Muse 提案才有：目前的提案、跟現行保守派的參數差異、採用條件、之前的提案 */
   proposal?: SimProposal;
   proposalDiff?: Array<{ key: string; label: string; from: number; to: number }>;
@@ -170,8 +172,8 @@ export async function getSimPortfolioView(opts: { tradeLimit?: number; profile?:
   const head = {
     profile,
     profileLabel: label,
-    profileSummary: SIM_PROFILES[profile].summary,
-    ...(params ? { ruleNotes: consNotes(params, label) } : {}),
+    profileSummary: profile === "conservative" && params ? consSummary(params) : SIM_PROFILES[profile].summary,
+    ...(params ? { ruleNotes: consNotes(params, label), candidateCount: params.candidateCount } : {}),
     ...(profile === "conservative" && state?.adoptions?.length ? { adoptions: state.adoptions } : {}),
     ...(profile === "muse" ? await museExtras(state) : {}),
   };

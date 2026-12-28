@@ -93,8 +93,10 @@ export async function submitProposal(actor: SimProposalActor, body: { params?: u
   return withSimLock("muse", async () => {
     const old = await readSimState("muse");
     const today = taipeiDayKey(now);
-    if (old?.proposal && taipeiDayKey(new Date(old.proposal.at)) === today)
-      throw new ConsParamError(`今天（${today}）已經送過提案 ${old.proposal.id}，一天只能送一份；明天再送，或先用 GET 看現在這份的結果`);
+    // 一天一份：目前的提案、或今天已結束（被採用）的上一份，都算今天送過
+    const last = old?.proposal ?? old?.proposalHistory?.[0];
+    if (last && taipeiDayKey(new Date(last.at)) === today)
+      throw new ConsParamError(`今天（${today}）已經送過提案 ${last.id}，一天只能送一份；明天再送，或先用 GET 看現在這份的結果`);
     const at = now.toISOString();
     const proposal: SimProposal = { id: "SP" + randomUUID().replace(/-/g, "").slice(0, 12), at, by: actor, params, reason, baseParams };
     const rec = old ? toRecord(old, cons, "replaced", at) : null;

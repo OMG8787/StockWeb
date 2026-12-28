@@ -107,6 +107,9 @@ describe("送出提案、Muse 路線執行、採用", () => {
     const settle = SIM_SLOTS.find((s) => s.kind !== "continuous")!;
     const r0 = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T06:40:00Z`), slot: settle });
     expect(r0.status).toBe("skipped");
+    const { consSummary, SIM_PROFILES, CONSERVATIVE } = await import("@/lib/simPortfolio/profiles");
+    expect(SIM_PROFILES.conservative.summary).toBe(consSummary(CONSERVATIVE as never));
+    expect(SIM_PROFILES.conservative.summary).toContain("買價−2倍ATR停損、20 日期限");
     writes.length = 0;
     const res = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T04:35:00Z`), slot: SIM_SLOTS[2] });
     const st = store.get("muse") as SimState;
@@ -163,6 +166,8 @@ describe("送出提案、Muse 路線執行、採用", () => {
     const muse = store.get("muse") as SimState;
     expect(muse.proposal).toBeUndefined();
     expect(muse.proposalHistory?.[0]).toMatchObject({ id: p.id, endReason: "adopted" });
+    // 同一天採用後也不能再送（一天一份）
+    await expect(submitProposal(actor, { params: { atrMultiple: 3 }, reason: "同日" }, new Date("2026-12-28T03:00:00Z"))).rejects.toThrow(/一天只能送一份/);
     // 下一份提案相對「採用後」的保守派：只改 atrMultiple，cooldownDays 沿用 10
     const q = await submitProposal(actor, { params: { atrMultiple: 3 }, reason: "下一份" }, new Date("2026-12-29T01:00:00Z"));
     expect(q.baseParams).toEqual({ cooldownDays: 10 });

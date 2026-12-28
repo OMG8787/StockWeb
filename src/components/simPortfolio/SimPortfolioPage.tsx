@@ -140,7 +140,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
                     )}
                   </div>
                   <div>
-                    <h3 className="font-medium text-(--text-primary)">候選（AI 建議清單前 20 檔，接近一年高點優先）</h3>
+                    <h3 className="font-medium text-(--text-primary)">候選（AI 建議清單前 {data.candidateCount ?? 20} 檔，接近一年高點優先）</h3>
                     {data.lastDecision.candidates.length === 0 ? (
                       <p className="text-(--text-muted)">這個時點沒有候選</p>
                     ) : (

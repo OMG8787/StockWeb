@@ -14,7 +14,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">🤖 AI 模擬投資組合</h1>
-        <p className="mt-1 text-sm text-(--text-secondary)">100 萬虛擬資金，分積極派與保守派兩條路線，每天盤中依本站評等與各自的規則自動調整持股，誠實記錄每一筆交易與成效。</p>
+        <p className="mt-1 text-sm text-(--text-secondary)">100 萬虛擬資金，分積極派、保守派與 Muse 提案（保守派規則換成 Muse 提出的參數）三條路線，每天盤中依本站評等與各自的規則自動調整持股，誠實記錄每一筆交易與成效。</p>
       </div>
       <SimPortfolioPage initialProfile={parseSimProfile(profile)} />
     </div>

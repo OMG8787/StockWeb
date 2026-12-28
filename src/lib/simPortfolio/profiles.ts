@@ -37,7 +37,10 @@ export const SIM_PROFILES: Record<SimProfileId, SimProfileInfo> = {
   conservative: {
     id: "conservative",
     label: "保守派",
-    summary: "AI 建議清單前 20 檔、最多 10 檔×10%、買價−2倍ATR停損、20 日期限、獲利保護線、停損後冷卻；大盤急跌買反向 ETF、急漲買槓桿 ETF。",
+    // 數字跟著參數（採用 Muse 提案後會變）：唯一來源 consSummary()；這裡是預設參數的版本
+    get summary() {
+      return consSummary(CONSERVATIVE as ConsParams);
+    },
   },
   muse: {
     id: "muse",
@@ -91,6 +94,11 @@ export const CONSERVATIVE = {
   leverEtf: "00631L",
   leverEtfName: "元大台灣50正2",
 } as const;
+
+/** 保守派一句話說明（數字跟著實際參數；view.ts 對採用後的保守派也呼叫這個）。 */
+export function consSummary(p: ConsParams): string {
+  return `AI 建議清單前 ${p.candidateCount} 檔、最多 ${p.maxPositions} 檔×${Math.round(p.newPositionPct * 100)}%、買價−${p.atrMultiple}倍ATR停損、${p.expiryDays} 日期限、獲利保護線、停損後冷卻；大盤急跌買反向 ETF、急漲買槓桿 ETF。`;
+}
 
 /** 保守派引擎的參數（數字放寬成 number，Muse 提案與採用後的保守派用同一個型別）。 */
 export type ConsParams = { -readonly [K in keyof typeof CONSERVATIVE]: (typeof CONSERVATIVE)[K] extends number ? number : string };

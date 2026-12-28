@@ -15,7 +15,7 @@ const CARD_TRADES = 3;
 /**
  * 首頁「AI 模擬投資組合」卡：淨值、今日／累計報酬、對照 0050、持股前幾檔、最近交易；點進 /portfolio 看完整。
  * 2026-10-06 使用者：「一樣要顯示在首頁讓人能直接看到AI的成效表現。」
- * 2026-12-28：積極派／保守派兩條路線，卡片上方切換（並列太擠，手機放不下兩份持股）。
+ * 2026-12-28：積極派／保守派／Muse 提案三條路線，卡片上方切換（並列太擠，手機放不下多份持股）。
  */
 export default function SimPortfolioCard() {
   const [profile, setProfile] = useState<SimProfileId>("aggressive");
@@ -37,7 +37,7 @@ export default function SimPortfolioCard() {
       ) : !data.started || !perf ? (
         <p className="mt-2 text-sm text-(--text-secondary)">
           {data.profileSummary ? <span className="mb-1 block text-[12px] text-(--text-muted)">{data.profileLabel}：{data.profileSummary}</span> : null}
-          {data.enabled ? "下一個交易時點（09:30／11:00／12:30）開始自動建倉。" : "這個環境沒有設定資料庫，模擬投資組合未啟用。"}
+          {!data.enabled ? "這個環境沒有設定資料庫，模擬投資組合未啟用。" : data.profile === "muse" && !data.proposal ? "目前沒有提案，影子組合暫停。" : "下一個交易時點（09:30／11:00／12:30）開始自動建倉。"}
         </p>
       ) : (
         <>
