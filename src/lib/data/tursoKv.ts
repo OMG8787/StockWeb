@@ -340,15 +340,22 @@ export const plans = {
 };
 
 export class TursoKv {
-  private ready: Promise<unknown> | null = null;
+  private ready: Promise<Client> | null = null;
   private writes = 0;
 
-  constructor(private client: Client) {}
+  /**
+   * client 可以直接給，或給一個「第一次用到才建立」的函式（kv.ts 用：沒設 Turso 的部署完全不載入 @libsql/client）。
+   */
+  constructor(private client: Client | (() => Promise<Client>)) {}
 
-  /** 建表（每台伺服器第一次用到時跑一次） */
-  private ensureSchema(): Promise<unknown> {
+  /** 取得連線並建表（每台伺服器第一次用到時跑一次；失敗下次重試） */
+  private db(): Promise<Client> {
     if (!this.ready) {
-      this.ready = this.client.batch(KV_SCHEMA, "write").catch((e) => {
+      this.ready = (async () => {
+        const c = typeof this.client === "function" ? await this.client() : this.client;
+        await c.batch(KV_SCHEMA, "write");
+        return c;
+      })().catch((e) => {
         this.ready = null;
         throw e;
       });
@@ -366,18 +373,18 @@ export class TursoKv {
 
   /** 執行一組 plan（單一指令或 pipeline），只有一次往返 */
   private async run(list: Plan[]): Promise<unknown[]> {
-    await this.ensureSchema();
+    const client = await this.db();
     const stmts = list.flatMap((p) => p.stmts);
     let results: ResultSet[] = [];
     if (stmts.length === 0) {
       results = [];
     } else if (list.some((p) => p.write)) {
       const extra = this.cleanupStmt(Date.now());
-      results = await this.client.batch(extra ? [...stmts, extra] : stmts, "write");
+      results = await client.batch(extra ? [...stmts, extra] : stmts, "write");
     } else if (stmts.length === 1) {
-      results = [await this.client.execute(stmts[0])];
+      results = [await client.execute(stmts[0])];
     } else {
-      results = await this.client.batch(stmts, "read");
+      results = await client.batch(stmts, "read");
     }
     const out: unknown[] = [];
     let i = 0;
@@ -453,15 +460,21 @@ export class TursoKv {
     return (await this.one(plans.smembers(key, Date.now()))) as V;
   }
 
-  /** 搬移工具用：原樣寫入多個鍵（值已是 Redis 原始字串／JSON 文字），冪等，一次往返 */
-  async putRaw(items: Array<{ key: string; t: KvType; v: string; expiresAt: number | null }>): Promise<void> {
+  /**
+   * 搬移工具／過渡期回讀用：原樣寫入多個鍵（值已是 Redis 原始字串／JSON 文字），冪等，一次往返。
+   * onlyIfAbsent：Turso 已有（且未到期）的鍵不覆蓋，避免蓋掉切換後在 Turso 寫入的新資料。
+   */
+  async putRaw(items: Array<{ key: string; t: KvType; v: string; expiresAt: number | null }>, onlyIfAbsent = false): Promise<void> {
     if (items.length === 0) return;
-    await this.ensureSchema();
-    await this.client.batch(
-      items.map((it) => ({
-        sql: `INSERT INTO kv(k,t,v,x) VALUES(:k,:t,:v,:x) ON CONFLICT(k) DO UPDATE SET t=excluded.t, v=excluded.v, x=excluded.x`,
-        args: { k: it.key, t: it.t, v: it.v, x: it.expiresAt == null ? null : big(it.expiresAt) },
-      })),
+    const client = await this.db();
+    const now = big(Date.now());
+    const cond = onlyIfAbsent ? ` WHERE ${EXP}` : "";
+    await client.batch(
+      items.map((it): InStatement => {
+        const args: Record<string, InValue> = { k: it.key, t: it.t, v: it.v, x: it.expiresAt == null ? null : big(it.expiresAt) };
+        if (onlyIfAbsent) args.now = now;
+        return { sql: `INSERT INTO kv(k,t,v,x) VALUES(:k,:t,:v,:x) ON CONFLICT(k) DO UPDATE SET t=excluded.t, v=excluded.v, x=excluded.x${cond}`, args };
+      }),
       "write",
     );
   }
@@ -470,10 +483,10 @@ export class TursoKv {
   async getRaw(keys: string[]): Promise<Map<string, { t: KvType; v: string; x: number | null }>> {
     const out = new Map<string, { t: KvType; v: string; x: number | null }>();
     if (keys.length === 0) return out;
-    await this.ensureSchema();
+    const client = await this.db();
     const args: Record<string, InValue> = { now: big(Date.now()) };
     keys.forEach((k, i) => (args[`k${i}`] = k));
-    const r = await this.client.execute({ sql: `SELECT k, t, v, x FROM kv WHERE k IN (${keys.map((_, i) => `:k${i}`).join(",")}) AND ${LIVE}`, args });
+    const r = await client.execute({ sql: `SELECT k, t, v, x FROM kv WHERE k IN (${keys.map((_, i) => `:k${i}`).join(",")}) AND ${LIVE}`, args });
     for (const row of r.rows) out.set(String(row.k), { t: row.t as KvType, v: String(row.v), x: row.x == null ? null : Number(row.x) });
     return out;
   }

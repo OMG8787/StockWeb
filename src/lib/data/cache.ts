@@ -1,6 +1,10 @@
 import { after } from "next/server";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { kvEnabled, redis } from "./kv";
+import { kvEnabled, redis as kvClient } from "./kv";
+import { cacheTierOf } from "./kvRouting";
+
+/** 通用快取一律走快取層：有 Turso 時是 Vercel Runtime Cache、不寫 Turso；沒設 Turso 時就是原本的 redis（kvRouting.ts） */
+const redis = cacheTierOf(kvClient);
 
 interface CacheEntry {
   value: unknown;

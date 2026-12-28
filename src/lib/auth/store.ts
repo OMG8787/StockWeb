@@ -1,7 +1,7 @@
 import { Redis } from "@upstash/redis";
 import { RedisTableStore, type HashClient } from "./redisStore";
 import { promises as fs } from "node:fs";
-import { redis } from "@/lib/data/kv";
+import { kvBackend, redis } from "@/lib/data/kv";
 import path from "node:path";
 
 /**
@@ -497,6 +497,10 @@ export function getStore(): TableStore {
   // 明確指定才用 Redis（AUTH_STORE=redis）：Redis 連線設定跟快取共用（KV_REST_API_URL／UPSTASH_REDIS_REST_URL）。
   // 沒指定時維持原本行為，換回試算表只要拿掉這個環境變數。
   if (process.env.AUTH_STORE === "redis") {
+    // 有 Turso（2026-12-28 起）：資料表的 hash（tbl:v1:*）改存 Turso，格式與指令完全相同
+    if (kvBackend === "turso" && redis) {
+      return (cached = new RedisTableStore(redis as unknown as HashClient, TABLE_KEYS, (m) => new StoreUnavailableError(m, true)));
+    }
     const rUrl = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
     const rToken = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
     if (!rUrl || !rToken) throw new StoreUnavailableError("AUTH_STORE=redis，但沒有設定 Redis（KV_REST_API_URL／KV_REST_API_TOKEN 或 UPSTASH_REDIS_REST_URL／UPSTASH_REDIS_REST_TOKEN）");
