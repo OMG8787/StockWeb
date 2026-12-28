@@ -460,6 +460,9 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - Opus agent（14:00 派出，限時 120 分鐘）：TursoKv（實作 KvClient 全部指令）、kv.ts 有 TURSO_DATABASE_URL＋TURSO_AUTH_TOKEN 才切換（沒設行為不變）、scripts/migrate-redis-to-turso.ts（可續跑、退避重試、逐鍵比對）、docs/turso-setup.md。用本機 file: 資料庫測試，不碰正式資料。
 - ✅ Turso 程式完成（agent `c5ca352` `2289154` `6da9fa9` `7044388`；全套 1365 過、build 過）：TursoKv 單表 kv、分流唯一來源 kvRouting.ts（通用快取走 Runtime Cache）、帳號資料庫在 turso 後端改用 Turso、搬移工具與 docs/turso-setup.md。使用者已建 Turso（stockweb-austindb，aws-us-east-1），憑證在 .env.local（**本機別開 dev／別跑會 import kv.ts 的 tsx，會寫進正式 Turso**）。
 - ✅ **12/28 14:55 正式站已切到 Turso**（使用者在 Vercel 加 TURSO_DATABASE_URL、TURSO_AUTH_TOKEN、改 ADMIN_SETUP_CODE 後 Redeploy）：/api/auth/setup 回 needsSetup:true，模擬組合、布告欄、預測帳本 200（空的）。剛部署時有一次 503，疑似舊主機尚未換掉，隨後正常。下一步：使用者建第一個管理員 → Muse 重新申請帳號與 API 金鑰 → 重貼布告欄公告（保守派 BP0f40、個股預測 BPa00b、規則差異回測 BP8a0a 的內容在 git 與本檔可查）→ 派驗證 agent。
+- 使用者 12/28 決定：歷史資料（類股指數、日K、成交量）**不存進 Turso，維持暫存做法**（原話：「歷史資料應該不用存進 Turso，維持之前作法即可」）。
+- Opus agent（15:20 派出，限時 120 分鐘）：回測「往哪裡布局」分組規則（使用者問「有依據嗎」→ RRG 方法有出處，但分組與 5 億／1 億門檻自訂未回測；使用者：「好，可以回測」）。scripts/backtest/rrgLayout.ts → docs/backtest/2026-12-rrg-layout.md，不改正式規則、不碰 Turso。
+- 待使用者：查 Upstash 額度重置日（重置後立刻搬移合併；免費庫約 30 天無請求會被刪）。建第一個管理員時用臨時帳號名（例如 admin-temp），避免合併撞名。
 - 🔴 搬移 dry-run 第一個 SCAN 就被 Upstash 擋（額度用完連讀都不行）。使用者 12/28 選「現在就切到空的 Turso」（不等重置）：正在 Vercel 加 TURSO_DATABASE_URL、TURSO_AUTH_TOKEN、ADMIN_SETUP_CODE，加完 main 推 commit 觸發部署 → 使用者在 /login 建第一個管理員 → 派驗證 agent。切換後帳號、模擬組合、回饋、布告欄、預測帳本從空開始；**Upstash 重置後要把舊資料合併回 Turso**（不能用「已有就略過」，帳號表等 hash 要逐欄合併，衝突列給使用者決定；注意 sim 狀態新舊衝突）。/admin Redis 用量頁仍查 Upstash（待改）。
 - Redis 恢復後要補標：FB4849（`98d6f81`）、FBd99759（`762c99c` `0ada403`）、FBd3a9d6（`308a208`）已完成。12/29 盤中驗：報價連查不倒退、09:00～09:30 action-brief 30 秒內回應、模擬倉覆蓋率閘門。
 - 影子組合（Muse 提案）排在 Turso 之後做。
