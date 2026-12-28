@@ -20,16 +20,21 @@ vi.mock("@/lib/data/universe", () => ({ ensureTwUniverseWarm: async () => undefi
 const PAGE = `<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs" /><input type="hidden" id="__VIEWSTATEGENERATOR" value="g" /><input type="hidden" id="__EVENTVALIDATION" value="ev" />
 <select name="ctl00$ContentPlaceHolder1$ddlQ_YM" id="ctl00_ContentPlaceHolder1_ddlQ_YM"><option value="202610">x</option><option selected="selected" value="202611">y</option></select>`;
 const td = (v: string | number) => `<td class='DTeven' align='left'>${v}</td>`;
+// 2026-12-27 起抓法要 3 家以上投信才寫快取（防表單狀態錯誤），假資料放三家；統一、富邦持有 2317，不影響 2330 的期望值
+const fundRow = (fund: string, code: string, name: string, amount: string) =>
+  `<tr><td class='DTeven' align='left' rowspan='1'>${fund}</td>${[1, "國內上市", code, name, amount, "", "", 0, "50.1"].map(td).join("")}</tr>`;
 const result = (amount: string) =>
-  `<table><tr><td class='DTeven' align='left' rowspan='1'>元大台灣卓越50基金</td>${[1, "國內上市", "2330", "台積電", amount, "", "", 0, "50.1"].map(td).join("")}</tr></table>`;
+  `<table>${fundRow("元大台灣卓越50基金", "2330", "台積電", amount)}${fundRow("統一奔騰基金", "2317", "鴻海", "500,000")}${fundRow("富邦台灣科技基金", "2317", "鴻海", "400,000")}</table>`;
 const posts: string[] = [];
 vi.stubGlobal(
   "fetch",
   vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method !== "POST") return new Response(PAGE);
     const body = new URLSearchParams(String(init.body));
-    posts.push(`${body.get("ctl00$ContentPlaceHolder1$ddlQ_YM")}:${body.get("ctl00$ContentPlaceHolder1$ddlQ_Class")}`);
     expect(body.get("__VIEWSTATE")).toBe("vs");
+    // 先切「依類型」、再切月份的 postback 回表單頁（帶新的隱藏欄位），按「查詢」才回結果
+    if (!body.get("ctl00$ContentPlaceHolder1$BtnQuery")) return new Response(PAGE);
+    posts.push(`${body.get("ctl00$ContentPlaceHolder1$ddlQ_YM")}:${body.get("ctl00$ContentPlaceHolder1$ddlQ_Class")}`);
     return new Response(result(body.get("ctl00$ContentPlaceHolder1$ddlQ_YM") === "202611" ? "2,000,000" : "1,000,000"));
   })
 );
@@ -62,6 +67,10 @@ describe("GET /api/market/trust-holdings", () => {
   beforeEach(() => void (posts.length = 0));
   it("反查、投信比較、概況；同月份第二次走快取", async () => {
     const { GET } = await import("@/app/api/market/trust-holdings/route");
+    // API 只讀快取（缺的回應後背景補抓），先用手動模式把兩個月份補齊
+    const { getTrustHoldingFunds } = await import("@/lib/data/trustHoldings");
+    await getTrustHoldingFunds("202611", "now");
+    await getTrustHoldingFunds("202610", "now");
     const s = await (await GET(req("/api/market/trust-holdings?symbol=2330"))).json();
     expect(s).toMatchObject({ month: "202611", prevMonth: "202610", complete: true });
     expect(s.holders[0]).toMatchObject({ companyName: "元大投信", amount: 6_000_000, change: "加碼" }); // 3 類型各一檔同名基金
@@ -69,7 +78,7 @@ describe("GET /api/market/trust-holdings", () => {
     const c = await (await GET(req("/api/market/trust-holdings?company=A0005"))).json();
     expect(c.holdings[0]).toMatchObject({ code: "2330", change: "加碼", fundCount: 3 });
     const o = await (await GET(req("/api/market/trust-holdings"))).json();
-    expect(o.companies.map((x: { id: string }) => x.id)).toEqual(["A0005"]);
+    expect(o.companies.map((x: { id: string }) => x.id).sort()).toEqual(["A0005", "A0009", "A0010"]);
     expect(posts).toHaveLength(6); // 之後都讀快取
   });
   it("參數檢查", async () => {

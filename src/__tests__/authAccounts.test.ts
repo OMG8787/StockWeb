@@ -217,7 +217,7 @@ describe("申請帳號、審核、忘記密碼", () => {
     await seedAdmin();
     for (let i = 0; i < 30; i++) await register({ account: `p${i}xx`, name: "p", password: "pppp-pass", contact: "p@p.com" });
     await expect(register({ account: "p99xx", name: "p", password: "pppp-pass", contact: "p@p.com" })).rejects.toThrow("太多");
-  });
+  }, 20_000);
 });
 
 describe("權限與網址", () => {

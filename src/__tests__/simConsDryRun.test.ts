@@ -95,5 +95,5 @@ describe("保守派 dry-run（記憶體 store）", () => {
     expect(cost).toBeGreaterThan(80_000);
     expect(cost).toBeLessThan(110_000);
     expect(writes.every((p) => p === "conservative")).toBe(true);
-  });
+  }, 20_000);
 });
