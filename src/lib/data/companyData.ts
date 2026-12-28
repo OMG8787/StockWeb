@@ -1,4 +1,4 @@
-import { cached, cachedMap } from "./cache";
+import { cached } from "./cache";
 import { DAILY_DATA_SWR_MS, HEAVY_SWR_MS } from "./swrPolicy";
 import { institutionalCacheSpec } from "./chipsPublishWindow";
 import type { Chips, Earnings, Fundamentals, Market, MaterialAnnouncement } from "./types";
@@ -21,7 +21,7 @@ import {
 import { fetchEmergingMonthlyRevenueAll, fetchEmergingQuarterlyEpsAll } from "./emerging";
 import { fetchUsEarnings, fetchUsFundamentals } from "./us";
 import { fetchFinnhubEarnings, fetchFinnhubFundamentals, isFinnhubConfigured } from "./finnhub";
-import { mergeTwMaps } from "./twMergedMaps";
+import { cachedTwMergedMap } from "./twMergedMaps";
 import { getTwCompanyProfile } from "./twCompanyProfile";
 import { nextTwReportDeadline } from "./twReportDeadline";
 import { detectMarket, normalizeSymbol } from "./symbols";
@@ -65,7 +65,7 @@ async function withFinnhubFallback<T>(primary: () => Promise<T | null>, fallback
  * 每日才更新一次，過期先回舊表、背景重抓（swrPolicy.ts）。
  */
 export function getTwFundamentalsMap(): Promise<Map<string, Fundamentals>> {
-  return cachedMap("fundamentals:TW:all", FUNDAMENTALS_TTL_MS, () => mergeTwMaps(fetchTwseFundamentalsAll, fetchTpexFundamentalsAll), {
+  return cachedTwMergedMap("fundamentals:TW:all", FUNDAMENTALS_TTL_MS, { twse: fetchTwseFundamentalsAll, tpex: fetchTpexFundamentalsAll }, {
     staleWhileRevalidateMs: DAILY_DATA_SWR_MS,
   });
 }
@@ -119,16 +119,16 @@ export async function getEarnings(symbolInput: string, marketHint?: Market): Pro
   try {
     if (market === "TW") {
       const [revenueMap, epsMap, profile] = await Promise.all([
-        cachedMap(
+        cachedTwMergedMap(
           "earnings:TW:revenue:v3", // v3：加月增率（monthlyRevenueMomPercent），舊快取沒有這欄要失效
           EARNINGS_TTL_MS,
-          () => mergeTwMaps(fetchTwseMonthlyRevenueAll, fetchTpexMonthlyRevenueAll, fetchEmergingMonthlyRevenueAll),
+          { twse: fetchTwseMonthlyRevenueAll, tpex: fetchTpexMonthlyRevenueAll, emerging: fetchEmergingMonthlyRevenueAll },
           { staleWhileRevalidateMs: DAILY_DATA_SWR_MS }
         ),
-        cachedMap(
+        cachedTwMergedMap(
           "earnings:TW:eps:v3", // v3：標籤改「Q1～Qn累計」（data/earningsLabel.ts），要讓舊標籤的快取失效
           EARNINGS_TTL_MS,
-          () => mergeTwMaps(fetchTwseQuarterlyEpsAll, fetchTpexQuarterlyEpsAll, fetchEmergingQuarterlyEpsAll),
+          { twse: fetchTwseQuarterlyEpsAll, tpex: fetchTpexQuarterlyEpsAll, emerging: fetchEmergingQuarterlyEpsAll },
           { staleWhileRevalidateMs: DAILY_DATA_SWR_MS }
         ),
         getTwCompanyProfile(symbol),
@@ -166,7 +166,7 @@ export const CHIPS_TTL_MS = 60 * 60_000;
  * v3（2026-10-04）：每檔多了 shortQuota（融券使用率用），同理換 key。
  */
 export function getTwMarginMap(): Promise<Map<string, Chips>> {
-  return cachedMap("chips:TW:margin:v3", CHIPS_TTL_MS, () => mergeTwMaps(fetchTwseMarginTradingAll, fetchTpexMarginTradingAll), {
+  return cachedTwMergedMap("chips:TW:margin:v3", CHIPS_TTL_MS, { twse: fetchTwseMarginTradingAll, tpex: fetchTpexMarginTradingAll }, {
     staleWhileRevalidateMs: DAILY_DATA_SWR_MS,
   });
 }
@@ -179,13 +179,14 @@ export function getTwMarginMap(): Promise<Map<string, Chips>> {
 export function getTwInstitutionalMap(): Promise<Map<string, Chips>> {
   // key 帶台北日期＋時段、公布窗口（15:00～17:30）TTL 10 分鐘：法人當天資料公布後最久 10 分鐘就換（chipsPublishWindow.ts）。
   const spec = institutionalCacheSpec("chips:TW:institutional:v3", CHIPS_TTL_MS); // v3：key 分時段；v2：改抓不含權證版本，同時作廢可能缺上市半邊的舊快取
-  return cachedMap(
+  return cachedTwMergedMap(
     spec.key,
     spec.ttlMs,
     // 2026-10-05：原本用 selectType=ALL（含權證，約 2.4MB），實測下載要 ~7 秒、常撞 8 秒逾時，
     // 上市那半邊就變成空表（mergeTwMaps 單邊失敗吞掉）被快取 1 小時——台積電等上市股的個股法人整段消失，
     // AI 只好拿新聞標題的全市場合計頂替。改用 ALLBUT0999（不含權證，約 190KB、~1.7 秒），股票／ETF 都在。
-    () => mergeTwMaps(() => fetchTwseInstitutionalTradingAll(undefined, "ALLBUT0999"), fetchTpexInstitutionalTradingAll),
+    // 2026-12-28 起改用 cachedTwMergedMap：上市或上櫃一邊抓失敗時只快取 5 分鐘（原本缺半邊的表會存 1 小時，2330 籌碼面「查無」）。
+    { twse: () => fetchTwseInstitutionalTradingAll(undefined, "ALLBUT0999"), tpex: fetchTpexInstitutionalTradingAll },
     // revalidateWaitMs：公布窗口剛過期時先等新表（最多 4 秒），不要先回前一交易日的舊表。
     { staleWhileRevalidateMs: DAILY_DATA_SWR_MS, revalidateWaitMs: 4000 }
   );
@@ -225,11 +226,12 @@ export async function getMaterialAnnouncements(symbolInput: string, marketHint?:
   if (market !== "TW") return [];
   try {
     // 公告盤中可能新增：寬限 60 分鐘（過期先回舊表、背景重抓）。
-    const map = await cachedMap(
+    // requireBoth=false：某一邊當天可能真的沒有公告，只有抓失敗才算降級
+    const map = await cachedTwMergedMap(
       "announcements:TW:all",
       ANNOUNCEMENTS_TTL_MS,
-      () => mergeTwMaps(fetchTwseMaterialAnnouncementsAll, fetchTpexMaterialAnnouncementsAll),
-      { staleWhileRevalidateMs: HEAVY_SWR_MS }
+      { twse: fetchTwseMaterialAnnouncementsAll, tpex: fetchTpexMaterialAnnouncementsAll },
+      { staleWhileRevalidateMs: HEAVY_SWR_MS, requireBoth: false }
     );
     return map.get(symbol) ?? [];
   } catch {
