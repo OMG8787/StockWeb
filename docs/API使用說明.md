@@ -586,7 +586,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：模擬倉
 - 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因
-- 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。
+- 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。
 
 #### `GET /api/strategy/strategies` — 我的策略列表（附自動跑的 3 年歷年回測）
 
@@ -760,6 +760,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/quote/2330
   ```
+- 回傳：price、change、changePercent、prevClose、tradeDate、tradeTime（上游最後成交時間）、updatedAt（伺服器抓取時間）；台股另有 stale（true＝延遲或過時）、staleReason、dataAgeSec（現在−tradeTime 秒數）、tradeDateIsToday；delayedSource＝"yahoo" 代表證交所抓不到、改用 Yahoo 延遲價（約晚 20 分鐘）
+- 💡 同一檔報價時間不倒退：證交所暫時抓不到時，若手上已有比 Yahoo 延遲價更新的即時價就繼續回它（盤中超過 150 秒沒更新成功會標 stale）。模擬組合與模擬倉成交只用 stale＝false 且非延遲的報價，跟這支同一個來源。
 
 #### `GET /api/explain/{symbol}` — 為什麼這樣判斷：一檔股票目前結論的完整依據
 
@@ -1156,7 +1158,15 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`ac21f921b2e9`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`5d169a49a2ca`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-28
+
+- GET /api/quote/{symbol}：同一檔報價時間不再倒退——證交所暫時抓不到、退到 Yahoo 延遲價時，若手上已有更新的即時價就繼續回即時價。台股報價新增 stale（延遲或盤中超過 150 秒沒更新成功＝true）、staleReason、dataAgeSec（現在−tradeTime 秒數）、tradeDateIsToday。模擬組合／模擬倉成交只用 stale＝false 且非延遲的報價。
+
+### 2026-12-28
+
+- 模擬倉（盤中檢查與收盤執行）：名單掃描覆蓋率不到 50% 時先重抓缺日K的股票，仍不到就暫停新買進（賣出與停損停利照常）；checkLog.note 寫跳過的檔數、代號與缺資料原因，持股缺資料另外警示。
 
 ### 2026-12-28
 
