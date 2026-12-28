@@ -50,8 +50,11 @@ const CHIPS_DAYS = 20;
 const FETCH_BUDGET_MS = 200_000;
 /** 盤中批次預抓報價最多等多久；超過就照舊逐檔抓（預抓仍在背景完成、寫進同一個 DataCache） */
 const QUOTE_PRIME_BUDGET_MS = 15_000;
-/** 名單裡實際判斷到的比例低於這個值，執行說明就註明結果不可靠（Muse 12/24 建議） */
-const LOW_COVERAGE_RATIO = 0.5;
+/**
+ * 名單裡實際判斷到（有當天日K）的比例低於這個值：先重抓一次缺的；仍不到就暫停新買進（賣出與停損停利照常），
+ * 執行說明寫明跳過的檔數與代號（Muse 12/24 註明不可靠、12/28 要求不可照樣買進）。
+ */
+export const MIN_BUY_COVERAGE_RATIO = 0.5;
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -101,6 +104,28 @@ export class DataCache {
       const q = res[i];
       if (q) this.quotes.set(`${t.market}:${t.symbol}`, q); // 抓不到的不記，留給 getChartLive 單檔再試
     });
+  }
+
+  private retried = new Set<string>();
+
+  /** 丟掉這幾檔的快取（含批次報價），下次 get() 重抓；每檔在一次執行內最多重抓一次。回傳這次可以重抓的。 */
+  forgetForRetry(targets: Target[]): Target[] {
+    const todo = targets.filter((t) => !this.retried.has(`${t.market}:${t.symbol}`));
+    for (const t of todo) {
+      const id = `${t.market}:${t.symbol}`;
+      this.retried.add(id);
+      this.quotes.delete(id);
+      for (const k of this.ctx.keys()) if (k.startsWith(`${id}:`)) this.ctx.delete(k);
+    }
+    return todo;
+  }
+
+  /** 診斷用：這檔沒有當天日K是哪一段失敗 */
+  missingReason(t: Target, ctx: EvalContext | null): string {
+    if (!ctx) return "日K抓取失敗";
+    const q = this.quotes.get(`${t.market}:${t.symbol}`);
+    if (!q) return "即時報價抓不到";
+    return (q as { delayedSource?: string }).delayedSource ? "只有延遲報價" : "即時報價沒有今天成交";
   }
 
   get(t: Target): Promise<EvalContext | null> {
@@ -325,6 +350,21 @@ export async function runSim(
   }
   if (mode !== "intraday" && sim.lastRunDay >= day) return { simId: sim.id, ran: false, note: `最新交易日 ${day} 已經執行過，等下一個交易日收盤後再執行`, trades: 0 };
 
+  // 覆蓋率不足：暫停買進之前，缺當天日K的先重抓一次
+  const hasDay = (ctx: EvalContext | null) => ctx?.candles[ctx.candles.length - 1]?.time === day;
+  const universeKeys = new Set(universe.map((t) => `${t.market}:${t.symbol}`));
+  const covered = () => contexts.filter((c) => universeKeys.has(`${c.t.market}:${c.t.symbol}`) && hasDay(c.ctx)).length;
+  const lowCoverage = () => universeKeys.size > 0 && covered() / universeKeys.size < MIN_BUY_COVERAGE_RATIO;
+  if (mode !== "settle" && lowCoverage() && Date.now() < deadline) {
+    const retry = cache.forgetForRetry(contexts.filter((c) => !hasDay(c.ctx)).map((c) => c.t));
+    if (mode === "intraday") await Promise.race([cache.primeQuotes(retry), new Promise((r) => setTimeout(r, QUOTE_PRIME_BUDGET_MS))]);
+    const again = new Set(retry);
+    await mapLimit(contexts.filter((c) => again.has(c.t)), CONCURRENCY, async (c) => {
+      if (Date.now() <= deadline) c.ctx = (await cache.get(c.t)) ?? c.ctx;
+    });
+  }
+  const blockBuys = mode !== "settle" && lowCoverage();
+
   const decisions = new Map<string, Candidate>();
   for (const { t, ctx } of contexts) {
     if (!ctx) continue;
@@ -339,19 +379,40 @@ export async function runSim(
 
   const state: SimState = { initialCash: sim.initialCash, cash: sim.cash, positions: sim.positions };
   // settle：盤中型模擬倉的收盤結算，只重算淨值、不交易（交易已在盤中檢查時點做過）
-  const result = mode === "settle" ? { state, trades: [] as ReturnType<typeof runSimDay>["trades"] } : runSimDay(state, cfg, day, held, candidates);
+  const result = mode === "settle" ? { state, trades: [] as ReturnType<typeof runSimDay>["trades"] } : runSimDay(state, cfg, day, held, blockBuys ? [] : candidates);
   const prices = new Map([...decisions].map(([k, c]) => [k, c.price]));
   const equity = simEquity(result.state, prices);
   const buys = result.trades.filter((t) => t.side === "buy").length;
   const sells = result.trades.length - buys;
   const missingList = universe.filter((t) => !decisions.has(`${t.market}:${t.symbol}`));
   const missing = missingList.length;
+  // 暫停買進時列出：判斷到且符合買進條件、但這次沒買的
+  const holding = new Set(sim.positions.map((p) => `${p.market}:${p.symbol}`));
+  const blockedSignals = blockBuys ? candidates.filter((c) => c.decision.buy && !holding.has(`${c.market}:${c.symbol}`)) : [];
+  const heldMissing = heldTargets.filter((t) => !decisions.has(`${t.market}:${t.symbol}`));
   const label = mode === "intraday" ? `盤中檢查${opts.slot && opts.slot !== "manual" ? ` ${opts.slot.slice(0, 2)}:${opts.slot.slice(2)}` : "（手動）"}` : mode === "settle" ? "收盤結算（不交易）" : "收盤";
+  const lowCoverageNote = () => {
+    const reasons = new Map<string, number>();
+    for (const { t, ctx } of contexts) {
+      if (!universeKeys.has(`${t.market}:${t.symbol}`) || hasDay(ctx)) continue;
+      const why = cache.missingReason(t, ctx);
+      reasons.set(why, (reasons.get(why) ?? 0) + 1);
+    }
+    const detail = [...reasons].map(([why, n]) => `${why} ${n} 檔`).join("、");
+    const head = `；掃描覆蓋率 ${Math.round((candidates.length / universe.length) * 100)}%，不到一半`;
+    if (!blockBuys) return `${head}，這次結果不可靠`;
+    return (
+      `${head}，暫停新買進（賣出與停損停利照常檢查）；跳過買進：沒有資料 ${missing} 檔（${missingList.map((t) => t.symbol).join("、")}）` +
+      (blockedSignals.length ? `、符合條件但未買 ${blockedSignals.length} 檔（${blockedSignals.map((c) => c.symbol).join("、")}）` : "") +
+      (detail ? `；缺資料原因：${detail}` : "")
+    );
+  };
   const note =
     `${day} ${label}：掃描 ${candidates.length} 檔，${result.trades.length ? `買進 ${buys} 筆、賣出 ${sells} 筆` : mode === "settle" ? "只結算淨值" : "沒有符合條件的交易"}` +
     (missing > 0 ? `（${missing} 檔沒有 ${day} 的日K${skipped ? "，其中有時間不夠先略過的" : ""}：${codeList(missingList)}）` : "") +
-    (universe.length > 0 && candidates.length / universe.length < LOW_COVERAGE_RATIO
-      ? `；掃描覆蓋率 ${Math.round((candidates.length / universe.length) * 100)}%，不到一半，這次結果不可靠`
+    (universe.length > 0 && candidates.length / universe.length < MIN_BUY_COVERAGE_RATIO ? lowCoverageNote() : "") +
+    (heldMissing.length
+      ? `；注意：持股 ${heldMissing.map((t) => t.symbol).join("、")} 沒有 ${day} 的日K，這次沒有檢查停損停利與賣出條件`
       : "") +
     (sourceErrors.length ? `；名單來源失敗：${sourceErrors.join("；")}` : "") +
     (emptyNotes.length ? `；${emptyNotes.join("；")}` : "");
