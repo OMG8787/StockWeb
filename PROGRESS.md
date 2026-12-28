@@ -458,7 +458,8 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **12/28 14:00 Turso 搬遷（使用者：「好，照建議做修改，然後告訴我要申請哪些東西」）**
 - 13:50 起正式站回饋、模擬組合 API 回 503（Upstash 超量）。方向：永久資料改 Turso（免費、每月讀 5 億列／寫 1,000 萬列），快取放記憶體／Runtime Cache。正式站函式區域 iad1 → Turso 建 AWS us-east-1。
 - Opus agent（14:00 派出，限時 120 分鐘）：TursoKv（實作 KvClient 全部指令）、kv.ts 有 TURSO_DATABASE_URL＋TURSO_AUTH_TOKEN 才切換（沒設行為不變）、scripts/migrate-redis-to-turso.ts（可續跑、退避重試、逐鍵比對）、docs/turso-setup.md。用本機 file: 資料庫測試，不碰正式資料。
-- 等使用者：註冊 Turso、建資料庫（us-east-1）、給資料庫網址與 token、在 Vercel 設環境變數。之後 main 跑搬移、切換、派驗證 agent。
+- ✅ Turso 程式完成（agent `c5ca352` `2289154` `6da9fa9` `7044388`；全套 1365 過、build 過）：TursoKv 單表 kv、分流唯一來源 kvRouting.ts（通用快取走 Runtime Cache）、帳號資料庫在 turso 後端改用 Turso、搬移工具與 docs/turso-setup.md。使用者已建 Turso（stockweb-austindb，aws-us-east-1），憑證在 .env.local（**本機別開 dev／別跑會 import kv.ts 的 tsx，會寫進正式 Turso**）。
+- 🔴 搬移 dry-run 第一個 SCAN 就被 Upstash 擋（額度用完連讀都不行）。使用者 12/28 選「現在就切到空的 Turso」（不等重置）：正在 Vercel 加 TURSO_DATABASE_URL、TURSO_AUTH_TOKEN、ADMIN_SETUP_CODE，加完 main 推 commit 觸發部署 → 使用者在 /login 建第一個管理員 → 派驗證 agent。切換後帳號、模擬組合、回饋、布告欄、預測帳本從空開始；**Upstash 重置後要把舊資料合併回 Turso**（不能用「已有就略過」，帳號表等 hash 要逐欄合併，衝突列給使用者決定；注意 sim 狀態新舊衝突）。/admin Redis 用量頁仍查 Upstash（待改）。
 - Redis 恢復後要補標：FB4849（`98d6f81`）、FBd99759（`762c99c` `0ada403`）、FBd3a9d6（`308a208`）已完成。12/29 盤中驗：報價連查不倒退、09:00～09:30 action-brief 30 秒內回應、模擬倉覆蓋率閘門。
 - 影子組合（Muse 提案）排在 Turso 之後做。
 
