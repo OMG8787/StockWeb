@@ -517,13 +517,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/agent/predictions` — 寫入自己的預測（每班快照同步寫；一次最多 40 筆，寫入後不能修改）
 
 - 權限：登入即可
-- body：{ predictions: [{ kind?: linkage（預設）|rrg-rotation|stock, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name；stock＝台股代號，如 2330、00631L）, expect（linkage、stock：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage、stock：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }。stock 寫入時系統自動附上當下的本站綜合評等快照（systemRating），代號查不到評等會整批回 400
+- body：{ predictions: [{ kind?: linkage（預設）|rrg-rotation|stock, target（linkage＝全球市場資產 key，如 taiex、sox、btc、us10y；rrg-rotation＝上市類股名稱，同 /api/market/sector-rrg 的 items[].name；stock＝台股代號，如 2330、00631L）, expect（linkage、stock：up|down；rrg-rotation：leading|weakening|lagging|improving）, horizon（linkage、stock：1～20 個交易日；rrg-rotation 固定 1 週）, expectedMove?（% 或殖利率百分點，正負號要跟 expect 一致）, leader?（誰先動的資產 key）, basis（依據，600 字內，必填）, confidence?（0～1）, id?（不給＝kind-target-expect-h天數） }] }。stock 寫入時系統自動附上當下的本站綜合評等快照（systemRating），評等涵蓋所有上市櫃股票（不限今日建議名單）；查不到評等時只退回那一筆（rejected 附原因，約 1 分鐘後可單獨重送），同批其他預測照常寫入
 - 範例：
 
   ```json
   {"predictions":[{"target":"taiex","expect":"down","horizon":1,"expectedMove":-0.8,"leader":"vix","basis":"VIX 單日大漲 25%，系統回測 2019 年起 VIX 大漲後台股隔天下跌 83%；另查到…","confidence":0.6}]}
   ```
-- 回傳：ok、date（帳本日期＝台北今天）、saved[id]、rejected[{id、reason}]（今天已寫過同一個 id）
+- 回傳：ok、date（帳本日期＝台北今天）、saved[id]、rejected[{id、reason}]（今天已寫過同一個 id，或個股查不到本站評等）
 
 #### `GET /api/agent/predictions` — 查雙方預測與計分、準確度比較（同 /api/global/predictions）
 
@@ -1156,7 +1156,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`dd015bd9b1b2`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`ac21f921b2e9`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-28
+
+- POST /api/agent/predictions：個股預測查不到本站評等時改成只退回那一筆（rejected 附原因），同批其他預測照常寫入，不再整批 400；本站評等涵蓋所有上市櫃股票，不限今日建議名單。
 
 ### 2026-12-28
 

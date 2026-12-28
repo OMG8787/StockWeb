@@ -13,7 +13,7 @@ import { PredictionError, type Prediction } from "./ledger";
 export async function attachStockContext(p: Prediction, at: string): Promise<Prediction> {
   if (p.kind !== "stock") return p;
   const r = await getStockRating(p.target, "TW", "other").catch(() => null);
-  if (!r || r.market !== "TW") throw new PredictionError(`${at}：查不到台股 ${p.target} 的本站評等（代號錯誤或資料暫時讀不到），請確認代號後再送`);
+  if (!r || r.market !== "TW") throw new PredictionError(`${at}：查不到台股 ${p.target} 的本站評等。本站評等涵蓋所有上市櫃股票（不限今日建議名單），查不到通常是代號錯誤或資料暫時讀不到：確認代號後約 1 分鐘再單獨重送這一筆（同批其他預測已照常寫入）`);
   return {
     ...p,
     targetName: r.name,

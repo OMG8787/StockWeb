@@ -23,16 +23,24 @@ async function handlePOST(req: NextRequest) {
   try {
     const now = Date.now();
     const parsed = raw.map((x, i) => parseMusePrediction(x, i, now, s.name || s.acc));
-    // 個股預測：附名稱與寫入當下的本站評等快照（之後跟小奧比準）；查不到評等就整批拒絕，避免存進比不了的預測
+    // 個股預測：附名稱與寫入當下的本站評等快照（之後跟小奧比準）。查不到評等只退回那一筆（rejected 附原因），
+    // 同批其他預測照常寫入（2026-12-28 FBad9c7b：原本整批 400，同批連動預測一起失敗）。
     const items: typeof parsed = [];
-    for (const [i, p] of parsed.entries()) items.push(await attachStockContext(p, `第 ${i + 1} 筆`));
     const saved: string[] = [];
     const rejected: Array<{ id: string; reason: string }> = [];
+    for (const [i, p] of parsed.entries()) {
+      try {
+        items.push(await attachStockContext(p, `第 ${i + 1} 筆`));
+      } catch (err) {
+        if (!(err instanceof PredictionError)) throw err;
+        rejected.push({ id: p.id, reason: err.message });
+      }
+    }
     for (const p of items) {
       if (await savePrediction(p)) saved.push(p.id);
       else rejected.push({ id: p.id, reason: `今天（${p.date}）已經有同一個 id 的預測，預測寫入後不能修改` });
     }
-    return NextResponse.json({ ok: true, date: items[0].date, saved, rejected });
+    return NextResponse.json({ ok: true, date: parsed[0].date, saved, rejected });
   } catch (err) {
     if (err instanceof PredictionError) return NextResponse.json({ error: err.message }, { status: err.status });
     return authErrorResponse(err);
