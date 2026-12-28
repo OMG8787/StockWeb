@@ -244,6 +244,25 @@ function planGroups(v: Variant) {
   };
 }
 
+/**
+ * 候選改法（只回測、不上線）：從正式 buildRrgSummary 不截斷的分組結果讀回每類股的象限與資金方向再篩，不另寫判斷。
+ * 強且流入＝RS-Ratio ≥ 100（領先或轉弱）且法人流入；強勢＝RS-Ratio ≥ 100（不看資金與尾跡）。
+ */
+function candidateGroups(sig: WeekSignal): Record<string, string[]> | null {
+  if (!sig.funds) return null;
+  const c = classify(sig, { ...CURRENT, top: Infinity }, sig.funds);
+  const listed = [...c.priority, ...c.watch];
+  const strongInflow = listed.filter((x) => (x.quadrant === "leading" || x.quadrant === "weakening") && x.flow === "inflow").map((x) => x.name);
+  const rrg = rrgOnlyGroups(sig, "1w");
+  const base = planGroups({ ...CURRENT, top: Infinity })(sig)!;
+  return {
+    "現行優先布局": base["優先布局"],
+    "候選①強且法人流入": strongInflow,
+    "候選②強勢（RS-Ratio≥100）": [...rrg["領先＋尾跡右上"], ...rrg["領先、尾跡非右上"], ...rrg["轉弱"]],
+    "成交比重前5（對照）": base["成交比重前5（對照）"],
+  };
+}
+
 /** 兩組的每週平均差（a − b），只取兩組當週都有類股的週 */
 function spreadTable(title: string, sigs: WeekSignal[], groupsOf: (s: WeekSignal) => Record<string, string[]> | null, pairs: Array<[string, string]>): string {
   const lines = [`#### ${title}`, "", "| 比較 | 期間 | 週數 | 平均差% | t值 | 差>0 週比例% |", "|---|---|---|---|---|---|"];
@@ -285,6 +304,8 @@ for (const p of PERIODS) {
   md.push(table("C. 現行規則、名單不截斷", evaluate(sigs, planGroups({ ...CURRENT, top: Infinity }))), "");
   md.push(spreadTable("B'. 現行規則（畫面名單）組間差", sigs, planGroups(CURRENT), PAIRS), "");
   md.push(spreadTable("C'. 現行規則（不截斷）組間差", sigs, planGroups({ ...CURRENT, top: Infinity }), PAIRS), "");
+  md.push(table("E. 候選改法（只回測）", evaluate(sigs, candidateGroups)), "");
+  md.push(spreadTable("E'. 候選改法組間差", sigs, candidateGroups, [["候選①強且法人流入", "現行優先布局"], ["候選②強勢（RS-Ratio≥100）", "現行優先布局"], ["候選①強且法人流入", "成交比重前5（對照）"]]), "");
   for (const rel of [0.01, 0.03]) {
     md.push(table(`D. 改用相對門檻：法人淨額占當週成交值 ≥ ${rel * 100}%（名單不截斷）`, evaluate(sigs, planGroups({ ...CURRENT, top: Infinity, relative: true, flowMin: rel }))), "");
     md.push(spreadTable(`D'. 相對門檻 ${rel * 100}% 組間差`, sigs, planGroups({ ...CURRENT, top: Infinity, relative: true, flowMin: rel }), PAIRS), "");
