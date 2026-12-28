@@ -1111,12 +1111,12 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - body：{ rating: up|down|report, question, answer, reason?, symbol?, model? }；「🛠 回報網站」（跟 AI 面板上方同一個）用 { rating: "site", reason: "回報內容", page?: "/stock/2330" }
 - 💡 AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。
 
-#### `GET /api/sim-portfolio` — AI 模擬組合（虛擬 100 萬照本站評等自動買賣）
+#### `GET /api/sim-portfolio` — AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派兩條路線）
 
 - 權限：AI 模擬組合
-- 網址參數：trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
-- 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews
-- 💡 basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。
+- 網址參數：profile=aggressive|conservative（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
+- 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews；profile、profileLabel、profileSummary；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次盤中判斷每檔買或不買的原因）
+- 💡 basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。
 
 #### `GET /api/sim-portfolio/archive` — AI 模擬組合完整紀錄
 
@@ -1156,7 +1156,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`3803fcd3ffe9`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`dd015bd9b1b2`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-28
+
+- AI 模擬組合分兩派：GET /api/sim-portfolio 預設＝積極派（原本的組合，規則與歷史不變）；?profile=conservative＝保守派（新帳戶 100 萬，12/28 起跑）：10 檔×淨值10%、候選＝AI 建議清單前 20（不套大盤跌破 60 日線暫停）、買價掛前一日低點、停損＝買價−2×ATR、評等轉弱不賣、20 交易日期限＋每週延長、獲利保護線、停損後冷卻 20 日、加權<20 日線不買、急跌買 00632R／急漲買 00631L。保守派回應多 ruleNotes（規則說明）與 lastDecision（最近一次每檔買或不買的原因）。規則來源與回測：docs/backtest/2026-12-sim-rules-diff.md。
 
 ### 2026-12-28
 

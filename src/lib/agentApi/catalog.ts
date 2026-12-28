@@ -474,6 +474,13 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-28",
+    catalogVersion: "dd015bd9b1b2",
+    items: [
+      "AI 模擬組合分兩派：GET /api/sim-portfolio 預設＝積極派（原本的組合，規則與歷史不變）；?profile=conservative＝保守派（新帳戶 100 萬，12/28 起跑）：10 檔×淨值10%、候選＝AI 建議清單前 20（不套大盤跌破 60 日線暫停）、買價掛前一日低點、停損＝買價−2×ATR、評等轉弱不賣、20 交易日期限＋每週延長、獲利保護線、停損後冷卻 20 日、加權<20 日線不買、急跌買 00632R／急漲買 00631L。保守派回應多 ruleNotes（規則說明）與 lastDecision（最近一次每檔買或不買的原因）。規則來源與回測：docs/backtest/2026-12-sim-rules-diff.md。",
+    ],
+  },
+  {
+    date: "2026-12-28",
     catalogVersion: "3803fcd3ffe9",
     items: [
       "預測計分修正（小奧 FB7f120a42d9274286）：期貨的夜盤（交易所當地 18:00 後）歸下一個交易日，計分不再把交易中的價格當成週末收盤；score 新增 basePrice、baseCloseDate、endPrice 可直接複算 actual。12/26 布蘭特那筆已刪除舊計分、明天 08:00 以 12/28 收盤重算。",
