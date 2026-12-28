@@ -210,7 +210,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[3], method: "POST", path: "/api/strategy/alerts", title: "儲存即時提醒設定（也含智能清單設定）", body: "GET 回傳的 config，改要改的欄位後整份送回" },
   { group: G[3], method: "POST", path: "/api/strategy/alerts/check", title: "依目前設定檢查一次所有提醒名單",
     returns: "marketPause（大盤跌破 60 日線、本站暫停新的建議買進時的說明，沒有是 null）、items[{symbol、name、price、allBuy、verdict（各策略訊號不一致時的一句綜合判斷，一致時是 null）、marketPause、error（抓不到資料的原因）、lines[{id、name、current（buy|sell|null＝觀察）、summary、unavailable（這次抓不到評等，不是觀察）、paused（買進但本站暫停中，網站不通知）、track{level（strong 歷史表現較好|weak 較差|unknown 沒有成績）、text}}]}]、lists、marketOpen（台股或美股現在是否在正式交易時段；台股認得證交所公告的休市日，假日是 false）、twMarket{status（open|pre-market|closed）、tradingDay（今天台股有沒有交易）、closedReason（休市原因，例如「台股休市（行憲紀念日）」，交易日沒有）、basedOn（休市時訊號用哪一天的收盤，交易日沒有）、nextTradingDay（下一個交易日 YYYY-MM-DD）}、emptyReason{code（no-symbols 名單為空|no-strategies 沒選策略|no-data 抓不到資料）、text}（只在 items 為空時出現；休市不會讓 items 變空，照最近一個交易日收盤計算）、at",
-    note: "綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。" },
+    note: "綜合判斷以本站評等（id＝ai）為準；沒選它時只採計回測兩段都贏買進持有的策略。要有 items：先用 POST /api/strategy/alerts 設定 config.symbols（手動代號，例如 [\"2330\",\"5388\"]）或開 trackWatchlist／trackSmartList，並在 config.strategyIds 選至少一個策略（含 ai）；只開 trackAiPicks 時，大盤跌破 60 日線期間 AI 建議名單是空的，會回 emptyReason=no-symbols。track 是各策略在這檔的歷史成績（strong／weak／unknown＋text），verdict 只在策略訊號不一致時出現。" },
   {
     group: G[3], method: "GET", path: "/api/strategy/alerts/notices", title: "通知紀錄：網站跳過的每一則通知（哪個帳號、來源、規則、時間、內容）",
     query: "from、to（YYYY-MM-DD，台北日期）、source=策略訊號|名單異動|伺服器警示|鬧鐘|測試、limit（預設 100、最多 500）",
@@ -488,6 +488,15 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-28",
+    catalogVersion: "e3a28f239586",
+    items: [
+      "POST /api/strategy/alerts/check：說明補上要有 items 的設定方式（config.symbols 手動代號或 trackWatchlist／trackSmartList，且 strategyIds 至少選一個）；大盤跌破 60 日線期間只追 AI 建議名單會回 no-symbols。",
+      "伺服器警示建立規則（POST /api/strategy/alerts/server）：股票清單一時沒載完時改用報價查名稱，上市櫃股票不會再誤報「股票清單裡找不到」。",
+      "2026-12-28 起本站資料庫改用 Turso；帳號 AustinMuse 的舊資料暫時讀不到，Upstash 額度重置後由開發端合併。",
+    ],
+  },
   {
     date: "2026-12-28",
     catalogVersion: "d28259e57ffe",
