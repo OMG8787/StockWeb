@@ -46,9 +46,12 @@ export const FUTURES_SESSION_START_HOUR = 18;
  * 2026-12-28 小奧回報（FB7f120a42d9274286）：週一盤在美東週日 18:00 開盤，Yahoo 盤中那根的時間戳是週日晚上，
  * 舊算法把它當成「12/27（週日）收盤」，預測計分拿到交易中的價格（布蘭特 −3.55%）；美東週一晚上那根也會蓋掉週一的正式收盤。
  */
+/** 不是「=F」結尾、但同樣美東 18:00 開下一個交易日的商品（美元指數在 ICE 交易；12/28 dataDates 出現 dxy＝週日） */
+const NIGHT_SESSION_SYMBOLS = new Set(["DX-Y.NYB"]);
+
 export function tradingDateKey(symbol: string, unixSeconds: number, gmtoffset?: number): string {
   const day = exchangeDateKey(unixSeconds, gmtoffset);
-  if (!isFuture(symbol)) return day;
+  if (!isFuture(symbol) && !NIGHT_SESSION_SYMBOLS.has(symbol)) return day;
   const localHour = new Date((unixSeconds + (gmtoffset ?? 0)) * 1000).getUTCHours();
   if (localHour < FUTURES_SESSION_START_HOUR) return day;
   const d = new Date(`${day}T00:00:00Z`);

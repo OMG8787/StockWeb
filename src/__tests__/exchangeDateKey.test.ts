@@ -29,5 +29,6 @@ describe("tradingDateKey：期貨夜盤屬於下一個交易日（2026-12-28 FB7
   });
   it("不是期貨照舊用當地日期", () => {
     expect(tradingDateKey("^GSPC", at("2026-12-28T00:28:17Z"), ET)).toBe("2026-12-27");
+    expect(tradingDateKey("DX-Y.NYB", at("2026-12-28T00:28:17Z"), ET)).toBe("2026-12-28");
   });
 });
