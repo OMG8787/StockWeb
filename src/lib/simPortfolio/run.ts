@@ -57,7 +57,7 @@ const doneMemo = new Set<string>();
 
 const TAIEX_SYMBOL = "TAIEX";
 
-async function dailyCandles(symbol: string): Promise<Candle[]> {
+export async function dailyCandles(symbol: string): Promise<Candle[]> {
   const chart = await getChart(symbol, "3m", "TW").catch(() => null);
   return chart?.candles ?? [];
 }
@@ -101,7 +101,7 @@ async function refreshStops(
 }
 
 /** 盤口只用今天的（MIS 資料日期不是今天＝重置／測試狀態，視同讀不到）。 */
-function todayDepth(depth: Map<string, SimDepth>, day: string) {
+export function todayDepth(depth: Map<string, SimDepth>, day: string) {
   return (sym: string): SimDepth | null => {
     const d = depth.get(sym);
     return d && d.tradeDate === day ? d : null;

@@ -28,6 +28,7 @@ import { getActionBrief } from "@/lib/ai/actionBrief";
 import { getNewsFeed } from "@/lib/ai/newsfeed";
 import { runLearningUpdate } from "@/lib/ai/learning/learningStore";
 import { runSimPortfolio } from "@/lib/simPortfolio/run";
+import { runConservativePortfolio } from "@/lib/simPortfolio/runConservative";
 import { getMarketStatus } from "@/lib/marketStatus";
 import { redis } from "@/lib/data/kv";
 import { runLinkageForecastDaily } from "@/lib/global/linkageForecastJob";
@@ -187,6 +188,8 @@ export async function GET(req: NextRequest) {
       // （連動＋類股輪動）；其他時間立刻略過、不碰 Redis。
       { label: "linkage forecast daily", run: () => runLinkageForecastDaily() },
       { label: "sim portfolio", run: () => runSimPortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
+      // 保守派 AI 模擬組合（2026-12-28；runConservative.ts）：同樣時點、獨立狀態與鎖，不在時點時只讀一次 doneMemo 就略過
+      { label: "sim portfolio conservative", run: () => runConservativePortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
     ];
     const due = entries.filter((e) => (!e.slow || slowDue) && (e.market !== "TW" || twActive) && (e.market !== "US" || usActive));
     for (const e of entries) if (!due.includes(e)) outcomes[e.label] = "本次略過（非此時段或未到更新時間）";
