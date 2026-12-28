@@ -482,7 +482,7 @@ async function resolveTradePrice(
 ): Promise<{ symbol: string; market: "TW" | "US"; name: string; price: number; note: string }> {
   const quote = liveQuoteOnly(await getQuote(symbolRaw, marketHint).catch(() => null));
   if (quote && quote.price > 0) {
-    return { symbol: quote.symbol, market: quote.market === "US" ? "US" : "TW", name: quote.name, price: quote.price, note: "最新報價" };
+    return { symbol: quote.symbol, market: quote.market === "US" ? "US" : "TW", name: quote.name, price: quote.price, note: quote.tradeTime ? `最新報價（資料時間 ${quote.tradeTime}）` : "最新報價" };
   }
   const symbol = normalizeSymbol(symbolRaw);
   const market = marketHint ?? (detectMarket(symbol) === "US" ? "US" : "TW");
