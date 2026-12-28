@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { getPollDecision } from "@/lib/pollingSchedule";
 import { useLivePolling } from "@/lib/useLivePolling";
 import type { SimPortfolioView } from "@/lib/simPortfolio/view";
+import type { SimProfileId } from "@/lib/simPortfolio/profiles";
 
 /** 伺服器沒回應時不要無限等（畫面會一直停在載入中） */
 const FETCH_TIMEOUT_MS = 30_000;
@@ -13,10 +14,11 @@ const FETCH_TIMEOUT_MS = 30_000;
  * 全站自動刷新（lib/autoRefresh.ts）把資料分三類：這裡淨值隨報價變，屬「報價類」，用 useLivePolling＋pollingSchedule（盤中 30 秒、
  * 背景分頁暫停、14:40 補抓一次）正是共用機制；/portfolio 沒有伺服器渲染的即時數字，不需要在 serverRefreshMs 補路徑。
  */
-export function useSimPortfolio(trades?: number): { data: SimPortfolioView | null; failed: boolean; retry: () => void } {
+export function useSimPortfolio(trades?: number, profile: SimProfileId = "aggressive"): { data: SimPortfolioView | null; failed: boolean; retry: () => void } {
   const [data, setData] = useState<SimPortfolioView | null>(null);
   const [failed, setFailed] = useState(false);
-  const url = `/api/sim-portfolio${trades ? `?trades=${trades}` : ""}`;
+  const qs = [trades ? `trades=${trades}` : "", profile === "conservative" ? "profile=conservative" : ""].filter(Boolean).join("&");
+  const url = `/api/sim-portfolio${qs ? `?${qs}` : ""}`;
   const onFetch = useCallback(async () => {
     try {
       const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -32,7 +34,9 @@ export function useSimPortfolio(trades?: number): { data: SimPortfolioView | nul
     setFailed(false);
     void onFetch();
   }, [onFetch]);
-  return { data, failed: failed && !data, retry };
+  // 切換路線後、新資料回來前不顯示另一條路線的舊資料
+  const shown = data && (data.profile ?? "aggressive") === profile ? data : null;
+  return { data: shown, failed: failed && !shown, retry };
 }
 
 export const ntd = (v: number) => `${v < 0 ? "-" : ""}${Math.abs(Math.round(v)).toLocaleString("en-US")}`;
@@ -42,4 +46,4 @@ export const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
 export const SIM_DISCLAIMER =
-  "模擬交易、非投資建議：虛擬資金 100 萬元，買賣全部由本站程式依「本站綜合評等」自動決定（AI 只寫每日檢討）。盤中買用最佳賣價、賣用最佳買價，盤後定價 14:30 以收盤價成交，漲跌停鎖死視為買不到／賣不掉，單筆不超過當日成交量 5%；已計手續費與證交稅、未計最低手續費。";
+  "模擬交易、非投資建議：虛擬資金 100 萬元，買賣全部由本站程式依「本站綜合評等」與各路線的固定規則自動決定（AI 只寫每日檢討）。盤中買用最佳賣價、賣用最佳買價，盤後定價 14:30 以收盤價成交，漲跌停鎖死視為買不到／賣不掉，單筆不超過當日成交量 5%；已計手續費與證交稅、未計最低手續費。";

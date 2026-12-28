@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import type { SimProfileId } from "@/lib/simPortfolio/profiles";
+import SimProfileTabs from "./SimProfileTabs";
 import AllocationBar from "./AllocationBar";
 import SimLoadState from "./SimLoadState";
 import { fmtTime, ntd, pct, SIM_DISCLAIMER, tone, useSimPortfolio } from "./useSimPortfolio";
@@ -12,15 +15,20 @@ const CARD_TRADES = 3;
 /**
  * 首頁「AI 模擬投資組合」卡：淨值、今日／累計報酬、對照 0050、持股前幾檔、最近交易；點進 /portfolio 看完整。
  * 2026-10-06 使用者：「一樣要顯示在首頁讓人能直接看到AI的成效表現。」
+ * 2026-12-28：積極派／保守派兩條路線，卡片上方切換（並列太擠，手機放不下兩份持股）。
  */
 export default function SimPortfolioCard() {
-  const { data, failed, retry } = useSimPortfolio(CARD_TRADES);
+  const [profile, setProfile] = useState<SimProfileId>("aggressive");
+  const { data, failed, retry } = useSimPortfolio(CARD_TRADES, profile);
   const perf = data?.perf;
   return (
     <section className="rounded-lg border border-(--gridline) bg-(--surface-1) p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">🤖 AI 模擬投資組合</h2>
-        <Link href="/portfolio" className="text-sm text-(--accent) hover:underline">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-semibold">🤖 AI 模擬投資組合</h2>
+          <SimProfileTabs value={profile} onChange={setProfile} />
+        </div>
+        <Link href={profile === "conservative" ? "/portfolio?profile=conservative" : "/portfolio"} className="text-sm text-(--accent) hover:underline">
           查看完整持股與交易 →
         </Link>
       </div>
@@ -28,10 +36,12 @@ export default function SimPortfolioCard() {
         <SimLoadState failed={failed} onRetry={retry} />
       ) : !data.started || !perf ? (
         <p className="mt-2 text-sm text-(--text-secondary)">
+          {data.profileSummary ? <span className="mb-1 block text-[12px] text-(--text-muted)">{data.profileLabel}：{data.profileSummary}</span> : null}
           {data.enabled ? "下一個交易時點（09:30／11:00／12:30）開始自動建倉。" : "這個環境沒有設定資料庫，模擬投資組合未啟用。"}
         </p>
       ) : (
         <>
+          {data.profileSummary && <p className="mt-2 text-[12px] text-(--text-muted)">{data.profileLabel}：{data.profileSummary}</p>}
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Stat label="目前淨值" value={`${ntd(perf.nav)} 元`} />
             <Stat label="今日" value={pct(perf.dayReturnPct)} cls={tone(perf.dayReturnPct)} />

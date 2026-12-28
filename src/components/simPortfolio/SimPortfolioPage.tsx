@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import type { SimProfileId } from "@/lib/simPortfolio/profiles";
+import SimProfileTabs from "./SimProfileTabs";
 import MarkdownLite from "../MarkdownLite";
 import NavChart from "./NavChart";
 import SimArchiveSection from "./SimArchiveSection";
@@ -12,10 +15,26 @@ import { fmtTime, ntd, pct, SIM_DISCLAIMER, tone, useSimPortfolio } from "./useS
 
 const card = "rounded-lg border border-(--gridline) bg-(--surface-1) p-4 sm:p-5";
 
-/** /portfolio 完整頁：成效、淨值走勢、持股表、AI 每日檢討、交易紀錄、規則與成交假設。 */
-export default function SimPortfolioPage() {
-  const { data, failed, retry } = useSimPortfolio();
-  if (!data) return <SimLoadState failed={failed} onRetry={retry} />;
+/**
+ * /portfolio 完整頁：成效、淨值走勢、持股表、AI 每日檢討、交易紀錄、規則與成交假設。
+ * 2026-12-28：積極派／保守派切換（網址 ?profile=conservative 直接開保守派）。
+ */
+export default function SimPortfolioPage({ initialProfile = "aggressive" }: { initialProfile?: SimProfileId }) {
+  const [profile, setProfile] = useState<SimProfileId>(initialProfile);
+  const { data, failed, retry } = useSimPortfolio(undefined, profile);
+  const change = (p: SimProfileId) => {
+    setProfile(p);
+    window.history.replaceState(null, "", p === "conservative" ? "/portfolio?profile=conservative" : "/portfolio");
+  };
+  const tabs = <SimProfileTabs value={profile} onChange={change} />;
+  if (!data)
+    return (
+      <div className="space-y-5">
+        {tabs}
+        <SimLoadState failed={failed} onRetry={retry} />
+      </div>
+    );
+  const cons = data.profile === "conservative";
   const perf = data.perf;
   const r = data.rules;
   // 00631L 是 2026-10-07 才加的對照：舊資料沒有基準價，從第一次記到的那天起算；建倉當天就有的與其他對照同一天。
@@ -23,6 +42,10 @@ export default function SimPortfolioPage() {
   const signedPts = (v: number | null) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        {tabs}
+        <p className="text-[13px] text-(--text-secondary)">{data.profileSummary}</p>
+      </div>
       <p className="rounded-md border border-(--gridline) bg-(--page-plane) px-3 py-2 text-[13px] leading-relaxed text-(--text-secondary)">
         ⚠️ {SIM_DISCLAIMER}
       </p>
@@ -75,10 +98,58 @@ export default function SimPortfolioPage() {
             <div className="mt-4">
               <SimPortfolioHoldingsTable holdings={data.holdings ?? []} />
             </div>
-            <HoldingBasisList holdings={data.holdings ?? []} />
+            {!cons && <HoldingBasisList holdings={data.holdings ?? []} />}
             <p className="mt-2 text-[12px] text-(--text-muted)">未實現損益已扣假設現在賣出的手續費與證交稅（跟關注清單同一套算法）。</p>
           </section>
 
+          {cons && (
+            <section className={card}>
+              <h2 className="font-semibold">最近一次決策{data.lastDecision ? `（${fmtTime(data.lastDecision.at)}）` : ""}</h2>
+              {!data.lastDecision ? (
+                <p className="mt-2 text-sm text-(--text-muted)">盤中 09:30、11:00、12:30 判斷後會列出每一檔買或不買的原因。</p>
+              ) : (
+                <div className="mt-2 space-y-3 text-[13px] leading-relaxed text-(--text-secondary)">
+                  {data.lastDecision.notes.length > 0 && (
+                    <ul className="list-disc pl-5">
+                      {data.lastDecision.notes.map((n) => (
+                        <li key={n}>{n}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div>
+                    <h3 className="font-medium text-(--text-primary)">持股</h3>
+                    {data.lastDecision.holdings.length === 0 ? (
+                      <p className="text-(--text-muted)">空手</p>
+                    ) : (
+                      <ul className="mt-1 space-y-0.5">
+                        {data.lastDecision.holdings.map((h) => (
+                          <li key={h.symbol}>
+                            {h.name} <span className="text-(--text-muted)">{h.symbol}</span>：{h.why}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-medium text-(--text-primary)">候選（AI 建議清單前 20 檔，接近一年高點優先）</h3>
+                    {data.lastDecision.candidates.length === 0 ? (
+                      <p className="text-(--text-muted)">這個時點沒有候選</p>
+                    ) : (
+                      <ul className="mt-1 space-y-0.5">
+                        {data.lastDecision.candidates.map((c) => (
+                          <li key={c.symbol}>
+                            {c.name} <span className="text-(--text-muted)">{c.symbol}</span>：{c.why}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {!cons && (
           <section className={card}>
             <h2 className="font-semibold">AI 每日檢討</h2>
             {(data.reviews ?? []).length === 0 ? (
@@ -98,6 +169,7 @@ export default function SimPortfolioPage() {
               </div>
             )}
           </section>
+          )}
 
           {(data.pending ?? []).length > 0 && (
             <section className={card}>
@@ -167,7 +239,7 @@ export default function SimPortfolioPage() {
         </>
       )}
 
-      {data.started && data.startDay && <SimArchiveSection startDay={data.startDay} />}
+      {!cons && data.started && data.startDay && <SimArchiveSection startDay={data.startDay} />}
 
       <section className={card}>
         <h2 className="font-semibold">規則（程式決定，AI 不參與買賣）</h2>
@@ -175,26 +247,28 @@ export default function SimPortfolioPage() {
           <li>
             執行時點（台北時間平日）：{r.slots.map((s) => `${s.label}（${s.fill}）`).join("、")}；同一時點一天只執行一次，非交易日不交易。
           </li>
-          <li>
+          {cons && (data.ruleNotes ?? []).map((n) => <li key={n}>{n}</li>)}
+          {cons && <li>新買進每檔約淨值 {r.newPositionPct}%，最多 {r.maxPositions} 檔、單檔上限 {r.maxPositionPct}%、可分批加碼時每次最多 {r.addPositionPct}%，單筆低於 {ntd(r.minTradeAmount)} 元不做。</li>}
+          {!cons && <li>
             買進：候選＝當時「今日建議」名單中評等為「建議買進」的台股，依名單順序；每檔約淨值 {r.newPositionPct}%，最多 {r.maxPositions} 檔，單筆低於{" "}
             {ntd(r.minTradeAmount)} 元不做。
-          </li>
+          </li>}
           <li>
             成交：盤中買進用最佳賣價、賣出用最佳買價（讀不到五檔才用最近成交價）；現價＝漲停且賣方無掛單（漲停鎖死）買不到、現價＝跌停且買方無掛單（跌停鎖死）賣不掉；
             舊版 13:35 盤後定價委託的紀錄是 {r.fixedFillTime} 以收盤價成交（已取消這個時點）；單筆最多成交當日成交量的{" "}
             {r.maxVolumeSharePct}%，超過部分成交；讀不到五檔與漲跌停價時退回保守規則（漲跌幅 ≥ {r.limitLockPct}% 視為鎖死）。未成交的單記在交易紀錄並寫明原因，不續掛，下一個時點重新評估。
           </li>
-          <li>
+          {!cons && <li>
             持有中：每個時點重讀本站評等並套上成本（停利）——「建議出場」全賣、「建議減碼」先賣一半（只減一次）、「可分批加碼」每次最多加 {r.addPositionPct}%、單檔上限{" "}
             {r.maxPositionPct}%；現價跌破上一個時點記下的「持有中出場價」就全部賣出。當天買的不因評等當天賣（停損除外）、當天賣的不買回。
-          </li>
+          </li>}
           <li>
             成本：手續費買賣各 {r.buyFeeRate}%、賣出證交稅 {r.sellTaxRate}%，逐項無條件捨去到元；股數以 1 股為單位（整張以外用零股），未計滑價與最低手續費。
           </li>
-          <li>
+          {!cons && <li>
             學習：每筆交易依據的評等記進評等紀錄（來源「AI模擬投資組合」），由每日學習工作算 1／5／20 日獎勵；平倉時另算「扣成本報酬 − 同期加權指數」獎勵；每天收盤後 AI
             依這些數字寫檢討並存進學習紀錄。
-          </li>
+          </li>}
           <li>對照組：{r.benchmark} 與加權指數從第一次建倉當下的價格起算（不是當天開盤或昨收，所以第一天會跟當日漲跌幅不同；0050 只計價格、未含股利）。</li>
           <li>
             {r.leveragedBenchmark}（元大台灣50正2）是 2 倍槓桿 ETF、只計價格（未含股利），2026-10-07 起新增為第三個對照；基準價從第一次記到的那天起算（舊資料沒有更早的基準價，所以

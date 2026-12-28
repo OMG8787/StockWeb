@@ -19,7 +19,8 @@ import {
 } from "./rules";
 import { buildBasis, buyReason, readBasisRecords, type SimHoldingBasis } from "./basis";
 import { readSimStateCached, simStoreEnabled } from "./store";
-import type { SimBase, SimNavPoint, SimPendingOrder, SimReview, SimTrade } from "./types";
+import { CONSERVATIVE, SIM_PROFILES, type SimProfileId } from "./profiles";
+import type { SimBase, SimNavPoint, SimPendingOrder, SimReview, SimState, SimTrade } from "./types";
 import { TW_BUY_COMMISSION_RATE, TW_SELL_COMMISSION_RATE, TW_SELL_TAX_RATE } from "@/lib/tradingCosts";
 
 /** /api/sim-portfolio 的回應（首頁卡片與 /portfolio 頁共用）。 */
@@ -46,6 +47,14 @@ export interface SimHoldingView {
 }
 
 export interface SimPortfolioView {
+  /** 路線（2026-12-28 起：積極派＝原本的組合、保守派＝另一套規則） */
+  profile: SimProfileId;
+  profileLabel: string;
+  profileSummary: string;
+  /** 保守派才有：跟積極派不同的規則逐條說明（畫面「規則」區塊列出） */
+  ruleNotes?: string[];
+  /** 保守派才有：最近一次盤中時點的逐檔決策（積極派的決策紀錄在封存，見 basis.ts） */
+  lastDecision?: SimState["lastDecision"];
   enabled: boolean;
   started: boolean;
   startDay?: string;
@@ -102,12 +111,45 @@ const RULES: SimPortfolioView["rules"] = {
   slots: SIM_SLOTS.map((s) => ({ label: s.label, fill: s.fill })),
 };
 
+const C = CONSERVATIVE;
+const CONSERVATIVE_RULES: SimPortfolioView["rules"] = {
+  ...RULES,
+  maxPositions: C.maxPositions,
+  newPositionPct: C.newPositionPct * 100,
+  maxPositionPct: C.maxPositionPct * 100,
+  addPositionPct: C.addPositionPct * 100,
+  minTradeAmount: C.minTradeAmount,
+  slots: SIM_SLOTS.filter((s) => s.kind !== "fixed-decide").map((s) => ({ label: s.label, fill: s.kind === "continuous" ? s.fill : "只記收盤淨值（保守派沒有盤後委託）" })),
+};
+
+/** 保守派跟積極派不同的規則（唯一來源 profiles.ts CONSERVATIVE；畫面逐條列出）。 */
+const CONSERVATIVE_NOTES: string[] = [
+  `候選：AI 建議清單前 ${C.candidateCount} 檔（不套用「大盤跌破季線暫停」），排序改成接近一年高點優先；排除離一年高點跌超過 ${C.drop52wPct}%、近 ${C.instLookback} 日法人 ${C.instBuyDays} 天以上買超股價卻跌 ${C.instDivergeDropPct}% 以上的；加權 60 日報酬為負時只買把握程度高（連續 3 天建議買進）的。`,
+  `買價：掛前一日低點，碰到才買；開盤比前一日收盤跌 ${C.openDropPct}% 以上直接買；到 12:30 仍沒碰到就用當時價格買。`,
+  `停損：買價 − ${C.atrMultiple} 倍 ATR${C.atrDays}（近 ${C.atrDays} 日平均真實波幅），買進後固定；停損賣出後 ${C.cooldownDays} 個交易日內不買回。`,
+  `評等轉弱不賣；停利紀律：買進後最高賺 ${C.takeProfitPeakPct}% 以上又跌回成本以下，先賣一半（一次）。獲利保護線：最高賺 ${C.protectTriggerPct}% 以上後，跌破「成本＋最高獲利的 ${C.protectKeep * 100}%」全賣。`,
+  `期限：持有 ${C.expiryDays} 個交易日；每週最後一個交易日仍在名單就從那時起再算 ${C.expiryDays} 天（一段最多 ${C.maxSegmentDays} 天）。到期仍在名單續抱；不在名單時，加權在 20 日均線之上最多再抱 ${C.graceDays} 天（期間跌破就賣），否則賣出。`,
+  `大盤：前一日加權收盤低於 20 日均線不買新股、不加碼；60 日報酬低於 ${C.weakRet60Pct}% 且低於 250 日均線時，新部位只買四分之一。`,
+  `急跌避險：加權 20 日跌超過 ${-C.crashRet20Pct}% 時持股壓到 ${C.crashKeepPositions} 檔（先賣報酬最差的），賣出的錢買 ${C.inverseEtf}；3 日反彈 ${C.reboundPct}% 以上或 20 日報酬回到 ${C.crashRet20Pct}% 以上就賣掉。`,
+  `急漲加碼：加權 20 日漲超過 ${C.surgeRet20Pct}%、站上 20 日均線且 20 日線不低於 60 日線時，閒置現金保留一檔新部位，其餘買 ${C.leverEtf}；條件消失或跌破 10 日均線就賣。避險與槓桿 ETF 不占 ${C.maxPositions} 檔名額，證交稅 0.1%。`,
+  "決策只在盤中 09:30、11:00、12:30 進行；14:35 只記收盤淨值，不寫 AI 檢討。",
+];
+
 /** 讀狀態＋即時報價算出現在的淨值與損益（報價走既有快取；Redis 讀取每個執行個體 60 秒快取一次）。 */
-export async function getSimPortfolioView(opts: { tradeLimit?: number } = {}): Promise<SimPortfolioView> {
+export async function getSimPortfolioView(opts: { tradeLimit?: number; profile?: SimProfileId } = {}): Promise<SimPortfolioView> {
   const asOf = new Date().toISOString();
-  if (!simStoreEnabled) return { enabled: false, started: false, initialCapital: SIM_INITIAL_CAPITAL, rules: RULES, asOf };
-  const state = await readSimStateCached();
-  if (!state) return { enabled: true, started: false, initialCapital: SIM_INITIAL_CAPITAL, rules: RULES, asOf };
+  const profile = opts.profile ?? "aggressive";
+  const cons = profile === "conservative";
+  const head = {
+    profile,
+    profileLabel: SIM_PROFILES[profile].label,
+    profileSummary: SIM_PROFILES[profile].summary,
+    ...(cons ? { ruleNotes: CONSERVATIVE_NOTES } : {}),
+  };
+  const rules = cons ? CONSERVATIVE_RULES : RULES;
+  if (!simStoreEnabled) return { ...head, enabled: false, started: false, initialCapital: SIM_INITIAL_CAPITAL, rules, asOf };
+  const state = await readSimStateCached(profile);
+  if (!state) return { ...head, enabled: true, started: false, initialCapital: SIM_INITIAL_CAPITAL, rules, asOf };
   const symbols = [...state.holdings.map((h) => h.symbol), SIM_BENCHMARK_ETF, SIM_LEVERAGED_ETF];
   const [quotes, indices] = await Promise.all([
     getQuotesBatch(symbols.map((symbol) => ({ market: "TW" as const, symbol }))).catch(() => symbols.map(() => null)),
@@ -136,7 +178,7 @@ export async function getSimPortfolioView(opts: { tradeLimit?: number } = {}): P
   const perf = computePerformance(state, { prices: prices, etf, index, lev }, taipeiDayKey());
   // 完整頁才讀封存紀錄；讀不到時只少了依據，不影響其他數字
   const records =
-    opts.tradeLimit === undefined
+    opts.tradeLimit === undefined && !cons
       ? await readBasisRecords(state.holdings, taipeiDayKey(), state.lastRun?.at ?? "").catch(() => null)
       : null;
   const holdings: SimHoldingView[] = state.holdings.map((h) => {
@@ -163,6 +205,8 @@ export async function getSimPortfolioView(opts: { tradeLimit?: number } = {}): P
   });
   holdings.sort((a, b) => b.marketValue - a.marketValue);
   return {
+    ...head,
+    ...(cons && state.lastDecision ? { lastDecision: state.lastDecision } : {}),
     enabled: true,
     started: true,
     startDay: state.startDay,
@@ -176,7 +220,7 @@ export async function getSimPortfolioView(opts: { tradeLimit?: number } = {}): P
     nav: state.nav,
     reviews: state.reviews,
     lastRun: state.lastRun,
-    rules: RULES,
+    rules,
     asOf,
   };
 }

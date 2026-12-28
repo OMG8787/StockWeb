@@ -433,9 +433,9 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     body: "{ rating: up|down|report, question, answer, reason?, symbol?, model? }；「🛠 回報網站」（跟 AI 面板上方同一個）用 { rating: \"site\", reason: \"回報內容\", page?: \"/stock/2330\" }",
     note: "AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。",
   },
-  { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣）", query: "trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）",
-    returns: "perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews",
-    note: "basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。" },
+  { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派兩條路線）", query: "profile=aggressive|conservative（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）",
+    returns: "perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews；profile、profileLabel、profileSummary；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次盤中判斷每檔買或不買的原因）",
+    note: "basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。" },
   { group: G[6], method: "GET", path: "/api/sim-portfolio/archive", title: "AI 模擬組合完整紀錄", query: "kind=trades|decisions|daily、month=YYYY-MM" },
 
   // ───────── 我的關注與庫存 ─────────

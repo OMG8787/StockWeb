@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import SimPortfolioPage from "@/components/simPortfolio/SimPortfolioPage";
+import { parseSimProfile } from "@/lib/simPortfolio/profiles";
 
 export const metadata: Metadata = {
   title: "AI 模擬投資組合",
@@ -7,14 +8,15 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function PortfolioPage() {
+export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ profile?: string }> }) {
+  const { profile } = await searchParams;
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">🤖 AI 模擬投資組合</h1>
-        <p className="mt-1 text-sm text-(--text-secondary)">100 萬虛擬資金，每天盤中與收盤後依本站評等自動調整持股，誠實記錄每一筆交易與成效。</p>
+        <p className="mt-1 text-sm text-(--text-secondary)">100 萬虛擬資金，分積極派與保守派兩條路線，每天盤中依本站評等與各自的規則自動調整持股，誠實記錄每一筆交易與成效。</p>
       </div>
-      <SimPortfolioPage />
+      <SimPortfolioPage initialProfile={parseSimProfile(profile)} />
     </div>
   );
 }
