@@ -14,7 +14,7 @@ describe("glossMarkers", () => {
   });
 
   it("圖示在文字右上角，且不超出畫面寬度", () => {
-    expect(markPosition({ left: 10, top: 100, right: 50 }, 375)).toEqual({ left: 48, top: 100 - MARK_SIZE / 2 });
+    expect(markPosition({ left: 10, top: 100, right: 50 }, 375)).toEqual({ left: 50, top: 100 - Math.round(MARK_SIZE * 0.7) });
     expect(markPosition({ left: 340, top: 20, right: 375 }, 375).left).toBe(375 - MARK_SIZE);
   });
 

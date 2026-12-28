@@ -23,8 +23,8 @@ export interface MarkCandidate {
 const CLICKABLE = "a,button,input,select,textarea,summary,label,[role='button'],[role='tab']";
 
 export const MARK_CSS = `
-.gloss-mark{position:absolute;width:${MARK_SIZE}px;height:${MARK_SIZE}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--text-secondary,#555);background:var(--surface-1,#fff);color:var(--text-secondary,#555);font:700 9px/1 system-ui,sans-serif;cursor:help;user-select:none;-webkit-user-select:none}
-.gloss-mark:hover{background:var(--text-secondary,#555);color:var(--surface-1,#fff)}
+.gloss-mark{position:absolute;width:${MARK_SIZE}px;height:${MARK_SIZE}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:50%;background:transparent;color:var(--accent,#2563eb);font:800 10px/1 system-ui,sans-serif;cursor:help;user-select:none;-webkit-user-select:none}
+.gloss-mark:hover{background:var(--accent,#2563eb);color:var(--surface-1,#fff)}
 @media (pointer:coarse){.gloss-mark::before{content:"";position:absolute;inset:-5px}}
 @media print{[data-gloss-layer]{display:none}}
 `;
