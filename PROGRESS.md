@@ -452,7 +452,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 **12/28 13:50 補充**
 - 🔴 **Upstash 開始回錯誤**：agent 13:39 本機讀 Redis 得到「max requests limit exceeded. Limit: 500000, Usage: 500000」，13:42 重試成功，屬間歇性；12/27 截圖已是 70 萬／50 萬。已查證：免費方案超量的指令回 exception、不收費、每月重置（https://upstash.com/docs/redis/help/faq ）。帳號、模擬組合、回饋都在這個庫，開盤的偶發失敗可能有關。只能繼續減量，不升級。
-- 新回報 6 筆的處理：FB2ec19 新聞背離＝不處理（Muse 註明不需改）；FBad9c7b 個股預測逐筆退回 `4f9edaf`；FBf67aaf 大盤閘門即時指數＋時間 `e894668`；FB4849 覆蓋率不足禁止買進＝Sonnet agent 處理中；FBd99759 報價倒退＋FBd3a9d6 action-brief 開盤逾時＝Opus agent 處理中（限時 90 分鐘，13:30 派出）。兩個 agent 不改 PROGRESS，完成後 main 核對並更新。
+- 新回報 6 筆的處理：FB2ec19 新聞背離＝不處理（Muse 註明不需改）；FBad9c7b 個股預測逐筆退回 `4f9edaf`；FBf67aaf 大盤閘門即時指數＋時間 `e894668`；FB4849 覆蓋率不足禁止買進＝已改 `98d6f81` `293df1e`（<50% 先重抓一次，仍不足暫停新買進、賣出照常、checkLog 寫缺資料代號與原因；根因只部分確定：checkLog 無超時字樣、盤後重抓 17 檔都正常，推論盤中上游暫時抓不到）。**Redis 503 時 resolve-feedback 寫不進去，恢復後要補標 FB4849 已完成**、請小奧 12/29 用 checkLog 驗證；agent 提出：大盤閘門只管 AI 名單，Muse 模擬倉的「5 日成交量前 30」來源不受閘門限制，要不要擴及待決（屬 Muse 自己的策略，傾向由 Muse 決定）；FBd99759 報價倒退＋FBd3a9d6 action-brief 開盤逾時＝Opus agent 處理中（限時 90 分鐘，13:30 派出）。兩個 agent 不改 PROGRESS，完成後 main 核對並更新。
 - **使用者新需求（12/28 13:40）**，原話：「應該說AI評估繼續做，但是要讓MUSE用API進入時可以優化，MUSE同時也會操作他自己的，然後一邊同時優化本系統AI，讓他學習哪個更好」。使用者選了「影子組合＋回測後採用」：Muse 用 API 送規則調整，系統開「Muse 提案」影子組合（同樣 100 萬）並行跑，同時自動回測；看板並列積極派／保守派／Muse 提案／Muse 自己的倉；提案在回測和實盤都贏過現行，由使用者按採用。尚未開工：等 Opus agent 完成（避免同時改 simPortfolio），且設計要把 Redis 指令量壓到最低（併進既有狀態 key、只在決策時點寫入）。
 
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
