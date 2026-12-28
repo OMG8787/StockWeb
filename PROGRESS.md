@@ -76,6 +76,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 
 ## 常見雷區索引（遇到類似症狀，先搜尋這裡，再決定要不要重新除錯）
 
+- 個股籌碼面「查無今日三大法人」、法人／融資／本益比／營收只有上櫃（或只有上市）有資料 → 上市或上櫃一邊抓失敗，舊 mergeTwMaps 把缺半邊的表當正常快取 1 小時；已改 cachedTwMergedMap（一邊失敗或空表只存 5 分鐘），新的全市場上市＋上櫃表一律走它 → 2026-12-29「cachedTwMergedMap」
 - vitest 全部「Cannot read properties of undefined (reading 'config')」、Tests no tests → 工作目錄的磁碟代號是小寫 d:（Bash 用 /d/ 進目錄時會這樣），vitest 載入兩份模組；改從 PowerShell `D:\claude\StockWeb` 或 `cd /D/claude/StockWeb` 再跑 → 2026-12-28「RUN  v4.1.11 d:/claude/StockWeb」
 - 模擬組合開盤時點沒交易、lastRun 停在上個交易日 → 先手動打 /api/cron/sim-portfolio 看 reason；12/28 09:30、09:35 是「抓不到 0050 報價」（MIS 開盤逾時），排程每 5 分鐘會重試，手動觸發即成功 → 2026-12-28「抓不到 0050 報價（下一次預熱再試）」
 - **盤中個股報價是前一天的、或某段時間一直不更新（cacheAgeSec 遠大於 TTL）**：不是 TTL 太長。①SWR 寬限期是寫入時算的（收盤後 3 天），要在讀取當下用目前規則重算；②Vercel 多 instance，抓證交所失敗的那台會一直回自己記憶體的舊值，要改用 Redis 較新的值。量測用 `scripts/measure-latency.py`。→ 工作日誌 2026-12-23，搜尋「adoptNewerShared」。
@@ -250,7 +251,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - ✅ 獨立驗證（Sonnet，本機 file: Turso＋假帳號庫驗寫入、正式站只讀）：A 驗證規則、B 參數表、C 權限與採用、D 畫面 1280／375、E API 目錄、正式站 GET 全過。抓到 3 個小問題已修 `78daa2c`（保守派簡介與候選數改跟著參數 consSummary()、首頁卡沒有提案時寫「影子組合暫停」、採用後同一天不能再送），用新測試＋全套 1377 自驗，正式站已部署。沒驗到：影子組合實際起跑後的成效／持股／決策畫面（要等 Muse 送提案後的盤中）。
 - ✅ 布告欄公告 BP131f6a334cc940d2：請 Muse 送第一份提案。
 - **待做**：Muse 送提案後跑 `npx tsx scripts/backtest/simProposal.ts --post`，下一個盤中時點後看 /portfolio?profile=muse 起跑畫面；FB4849／FBd99759／FBd3a9d6 補標完成仍要等 Upstash 舊資料合併回 Turso（Turso 上沒有這些 ID）。
-- 雷：vitest 偶發「Cannot read properties of undefined (reading 'config')」整檔 0 測試，重跑就好，不是程式問題。
+- vitest「reading 'config'」整檔 0 測試＝小寫 d: 磁碟代號（見常見雷區索引第一條），不是程式問題。
 
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
 1. 每則使用者訊息先跑 `py scripts/check-feedback.py 2026-12-28T01:03:08Z`（之後用本節「AI 回饋檢查紀錄」最新時間）。
@@ -397,6 +398,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **環境注意**：VSCode 擴充版讀不到用量 %，使用者會口頭告知；多個 agent 平行約 1.5～2 小時撞 session 上限。本機 IP 易被 mis.twse／TPEx 擋（併發評測），評測一次只開一個程序；Gemini Lite 本機金鑰 10/7 額度已用完。
 
 ## AI 回饋檢查紀錄（CLAUDE.md「AI 回饋自動檢查」）
+- 2026-12-28T16:00:00Z：新回饋 0、待處理 0、布告欄未讀 0。
 - 2026-12-28T15:20:00Z：新回饋 0、待處理 0、布告欄未讀 0、Muse 提案 0。
 - 2026-12-28T13:05:00Z：新回饋 0、待處理 0、布告欄未讀 0；FB66d7da Austin 20:58 已確認結案。
 - 2026-12-28T09:33:15Z：FB66d7da 被退回（run 法人抓不到）→ 51e487e 修好、已回覆；FBbc7090、FB855eb 已確認。
@@ -417,6 +419,9 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
 
+### 2026-12-29 00:10：全市場上市＋上櫃表降級快取（`a0e4f4d`，cachedTwMergedMap）
+- 12/28 18:24 正式站 2330、5388 籌碼面「查無今日三大法人」但 T86 已公布。根因：mergeTwMaps 把失敗的一邊吞成空表，缺上市半邊的法人表照正常快取 1 小時＋寬限期。改成唯一入口 cachedTwMergedMap（任一邊拋錯或空表＝降級，只存 5 分鐘、無寬限期、背景重抓不覆蓋好表；重大訊息只看拋錯），本益比、營收、EPS、融資、法人、重大訊息 6 表一起改，刪掉 mergeTwMaps。驗證：新測試 5 項（含寬限期）、全套 1382、build；正式站 2330／5388／6488 籌碼面都是 12/28 法人資料。
+
 ### 2026-12-28 23:30：Muse 提案影子組合（`f2f5eb8`）
 - 使用者要讓 Muse 用 API 優化本系統 AI，選「影子組合＋回測後採用」。保守派引擎改成可帶參數（預設行為不變，保守派既有測試全過），新增提案 API、四方比較、採用流程與提案回測腳本；狀態併在 muse 自己的 key，沒有提案時每時點只讀一次。驗證：新測試 6 項＋全套 1377、build、simRules 改前改後輸出逐字相同；獨立驗證 agent 進行中。
 
@@ -425,7 +430,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ### 2026-12-28 18:30：台股清單降級快取修正（`51e487e`，FB66d7da 退回重改）
 - Austin 回報 5388 警示 run 回「法人資料暫時抓不到」。根因：證交所上市清單抓失敗時，清單退回內建 SEED 小清單，降級 TTL 卻只看 TPEx，於是 SEED 被存 24 小時。5388 不在 SEED，`loadContextExtras` 判斷不出交易所就跳過法人資料。改成任一份清單失敗都只存 5 分鐘，快取鍵升 v7；另修大盤閘門收盤後仍標「盤中」。新測試 twUniverseDegradedTtl＋taiexGateLive 共 4 項通過、tsc 通過；正式站 symbol-lookup 已回 5388（TWSE）。已請 Austin 重跑 run。
-- 另發現（未處理，列已知問題）：18:24 正式站 /api/explain/2330、5388 的籌碼面都寫「查無今日三大法人買賣超資料」，但證交所 T86 當天已公布。疑似評等快取在公布前算好，待查。
+- 另發現：18:24 正式站 /api/explain/2330、5388 的籌碼面都寫「查無今日三大法人買賣超資料」，但證交所 T86 當天已公布。→ 已修 `a0e4f4d`（見 12/29 00:10 那筆）。
 
 ### 2026-12-28 17:30：類股輪動「往哪裡布局」回測（`bb3862b` `7fea2e1` `30c0180` `512cf89`，Opus agent，正式規則未改）
 - 結論：「優先布局」與「避開」沒有差別（全期 2023～2026 12 週差 +0.50%，t 0.35），還輸「每週挑成交值最大的 5 個類股」（−2.38%，t −2.30）。超額主要來自名單偏向大類股。純 RRG 只有「相對走強 ≥100」有一點效果，尾跡方向沒有增加資訊。報告：docs/backtest/2026-12-rrg-layout.md；歷史資料只放在本機 cache，不進 Turso。
