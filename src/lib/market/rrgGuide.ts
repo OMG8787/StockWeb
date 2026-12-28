@@ -3,7 +3,7 @@
  * 類股輪動區塊的收合說明、操作手冊、區塊標題說明都從這裡取；週數與門檻一律引用程式常數，改規則時文字跟著變。
  */
 import { RRG_TAIL, RRG_WINDOW } from "./rrg";
-import { RRG_PLAN_RULES, RRG_SUMMARY_RULES } from "./rrgSummary";
+import { RRG_PLAN_BACKTEST_NOTE, RRG_PLAN_RULES, RRG_SUMMARY_RULES } from "./rrgSummary";
 
 export const RRG_GUIDE_SHORT = `RRG（相對輪動圖）：把各類股跟大盤比，橫軸看相對強度、縱軸看這個強度在變強還是變弱，分成領先、轉弱、落後、改善四象限，通常順時針輪動：改善→領先→轉弱→落後。用週收盤計算，不是買賣建議。`;
 
@@ -49,7 +49,8 @@ export const RRG_GUIDE: ReadonlyArray<{ title: string; lines: string[] }> = [
     lines: [
       ...RRG_PLAN_RULES,
       `法人資金＝最近 ${flowDays} 個交易日三大法人買賣超股數×現價的估算；上市類股達 ${yi(flowMinAmount.TWSE)}、上櫃類股達 ${yi(flowMinAmount.TPEX)}才算流入或流出，不到就算持平。`,
-      "分組規則與資金門檻是本站自訂，回測中，不保證獲利。",
+      "分組規則與資金門檻是本站自訂，不保證獲利。",
+      RRG_PLAN_BACKTEST_NOTE,
     ],
   },
 ];

@@ -407,6 +407,9 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
 
+### 2026-12-28 18:40：類股輪動「往哪裡布局」標成參考（使用者決定：只改說明文字）
+- 依 RRG 回測結論（優先布局與避開無差別、超額來自大類股），標題改「往哪裡布局（參考）」，下方加回測結論。說明面板、區塊說明、操作手冊都改成引用同一個常數 `RRG_PLAN_BACKTEST_NOTE`（rrgSummary.ts）。分組規則不動。tsc 與 rrg／sectionHelp／manual／agentApiGuide／glossary 共 44 項測試通過。
+
 ### 2026-12-28 18:30：台股清單降級快取修正（`51e487e`，FB66d7da 退回重改）
 - Austin 回報 5388 警示 run 回「法人資料暫時抓不到」。根因：證交所上市清單抓失敗時，清單退回內建 SEED 小清單，降級 TTL 卻只看 TPEx，於是 SEED 被存 24 小時。5388 不在 SEED，`loadContextExtras` 判斷不出交易所就跳過法人資料。改成任一份清單失敗都只存 5 分鐘，快取鍵升 v7；另修大盤閘門收盤後仍標「盤中」。新測試 twUniverseDegradedTtl＋taiexGateLive 共 4 項通過、tsc 通過；正式站 symbol-lookup 已回 5388（TWSE）。已請 Austin 重跑 run。
 - 另發現（未處理，列已知問題）：18:24 正式站 /api/explain/2330、5388 的籌碼面都寫「查無今日三大法人買賣超資料」，但證交所 T86 當天已公布。疑似評等快取在公布前算好，待查。

@@ -1,5 +1,5 @@
 import LiveMascot from "@/components/mascot/LiveMascot";
-import { fmtFlowAmount, type RrgConclusion, type RrgPlanItem, type RrgSector, type RrgSummary } from "@/lib/market/rrgSummary";
+import { fmtFlowAmount, RRG_PLAN_BACKTEST_NOTE, type RrgConclusion, type RrgPlanItem, type RrgSector, type RrgSummary } from "@/lib/market/rrgSummary";
 import { RRG_QUADRANT_LABEL, RRG_QUADRANT_PLAIN, RRG_WINDOW } from "@/lib/market/rrg";
 import { fmtPct, pctTextClass } from "./marketFormat";
 
@@ -128,7 +128,8 @@ export function RrgBreakdown({ summary, onPick }: { summary: RrgSummary; onPick:
         )}
       </section>
       <section>
-        <h3 className="text-base font-bold">往哪裡布局</h3>
+        <h3 className="text-base font-bold">往哪裡布局（參考）</h3>
+        <p className="mt-1 text-xs text-(--text-muted)">{RRG_PLAN_BACKTEST_NOTE}</p>
         <div className="mt-2 grid gap-2 lg:grid-cols-3">
           <Plan title="🟢 優先布局" rows={plan.priority} empty="目前沒有強度、動能、資金三者同向的類股" onPick={onPick} />
           <Plan title="🟡 觀察等待" rows={plan.watch} empty="目前沒有需要觀察的類股" onPick={onPick} />
