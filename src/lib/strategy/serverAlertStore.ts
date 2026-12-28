@@ -3,6 +3,7 @@ import { getStore, type Row } from "@/lib/auth/store";
 import { taipeiNow } from "@/lib/auth/accounts";
 import { TW_ETF_CODE } from "@/lib/data/twse";
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
+import { getQuote } from "@/lib/data/quote";
 import {
   ALERT_KINDS,
   ALL_HOLDINGS,
@@ -118,7 +119,12 @@ const flag = (v: unknown, fallback: boolean) => (v === undefined ? fallback : v 
 async function resolveName(symbol: string): Promise<string> {
   if (symbol === ALL_HOLDINGS) return "所有持股";
   await Promise.race([ensureTwUniverseWarm().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
-  return findInUniverse(symbol, "TW")?.name ?? "";
+  const hit = findInUniverse(symbol, "TW")?.name;
+  if (hit) return hit;
+  // 完整清單 3 秒內沒載完時只剩內建小清單（2026-12-28 FB66d7da：切換資料庫後快取全空，5388 中磊被誤判找不到），
+  // 退回用報價查名稱——跟 /api/quote 同一個來源，報價查得到就能建立。
+  const q = await Promise.race([getQuote(symbol, "TW").catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
+  return q && q.market === "TW" && q.name ? q.name : "";
 }
 
 export async function saveServerAlertRule(
