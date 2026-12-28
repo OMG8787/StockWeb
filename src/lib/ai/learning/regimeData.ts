@@ -1,5 +1,6 @@
 import { cachedListWithDegradedEmptyTtl } from "@/lib/data/degradedCache";
 import { fetchUsCandles } from "@/lib/data/us";
+import { getIndices } from "@/lib/data/marketIndices";
 import type { Candle } from "@/lib/data/types";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { classifyRegime, closeBelowMa, marketReturnPct, type MarketRegime } from "./regime";
@@ -46,10 +47,33 @@ export async function getMarketRegime(): Promise<MarketRegime | null> {
   return classifyRegime(candles.map((c) => c.close));
 }
 
-/** 加權指數收盤是否跌破 n 日均線（6 個月日K約 120 根，n 最多 100）；抓不到或日K不足回 null（fail open）。 */
-export async function getTaiexBelowMa(n: number): Promise<{ below: boolean; close: number; ma: number } | null> {
-  const closes = (await getTaiexCandles().catch(() => [] as Candle[])).map((c) => c.close).filter((c) => c > 0);
+/** 大盤閘門的指數狀態：close＝最近一筆（盤中＝即時指數），asOf＝盤中即時值的台北時間（HH:MM；日K定案收盤時沒有）。 */
+export interface TaiexMaTrend {
+  below: boolean;
+  close: number;
+  ma: number;
+  asOf?: string;
+}
+
+/**
+ * 加權指數是否跌破 n 日均線（6 個月日K約 120 根，n 最多 100）；抓不到或日K不足回 null（fail open）。
+ * 盤中（最後一根日K是今天）改用 getIndices() 的即時指數當最後一筆，並附 asOf：日K快取 1 小時，
+ * 原本文字寫的是快取當下的指數（2026-12-28 Muse FBf67aaf：閘門寫 37,381、/api/indices 同時是 37,778），
+ * 現在跟 /api/indices 同一來源（60 秒快取）。即時指數抓不到時沿用日K那根。
+ */
+export async function getTaiexBelowMa(n: number): Promise<TaiexMaTrend | null> {
+  const candles = (await getTaiexCandles().catch(() => [] as Candle[])).filter((c) => c.close > 0);
+  const closes = candles.map((c) => c.close);
+  let asOf: string | undefined;
+  const last = candles[candles.length - 1];
+  if (last && last.time.slice(0, 10) === taipeiDayKey()) {
+    const live = (await getIndices().catch(() => [])).find((q) => q.symbol === "TAIEX");
+    if (live && live.price > 0) {
+      closes[closes.length - 1] = live.price;
+      asOf = new Date().toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+  }
   const below = closeBelowMa(closes, n);
   if (below == null) return null;
-  return { below, close: closes[closes.length - 1], ma: closes.slice(-n).reduce((a, b) => a + b, 0) / n };
+  return { below, close: closes[closes.length - 1], ma: closes.slice(-n).reduce((a, b) => a + b, 0) / n, ...(asOf ? { asOf } : {}) };
 }

@@ -477,6 +477,7 @@ export const API_CHANGELOG: ApiChange[] = [
     catalogVersion: "ac21f921b2e9",
     items: [
       "POST /api/agent/predictions：個股預測查不到本站評等時改成只退回那一筆（rejected 附原因），同批其他預測照常寫入，不再整批 400；本站評等涵蓋所有上市櫃股票，不限今日建議名單。",
+      "大盤閘門文字（marketPause、listCapNote、模擬倉 note）：盤中改用跟 GET /api/indices 同一來源的即時加權指數，並標「（盤中 HH:MM）」；收盤定案後用日K收盤、不標時間。今日建議名單本身有快取，名單裡的文字是產生當下的時間。",
     ],
   },
   {
