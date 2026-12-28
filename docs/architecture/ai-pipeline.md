@@ -192,6 +192,14 @@ flowchart TD
 | 最近一次比對結果 | `data:check:last:v1:{代號}` | 15 分 | AI 參考資料只讀它 |
 | 資料差異紀錄 | `data:discrepancy:v1:{台北日期}`（list，JSON）＋去重 `data:discrepancy:seen:v1:…`＋計數 `data:discrepancy:count:v1:{日期}` | 45 天；每天最多 2000 筆 | agent C 歸檔到試算表 |
 
+### 儲存後端與分流（2026-12-28 加 Turso）
+
+- 唯一入口：`src/lib/data/kv.ts` 匯出的 `redis`。後端優先順序：有 `TURSO_DATABASE_URL`＋`TURSO_AUTH_TOKEN` → Turso；否則 Upstash（`KV_REST_API_*`）→ Vercel Runtime Cache（`runtimeKv.ts`／`durableKv.ts`）→ 本機純記憶體。沒設 Turso 時行為與之前完全相同。
+- Turso 版是 `routedKv.ts`（分流）＋`tursoKv.ts`（libSQL 實作 Redis 指令，一鍵一列 `kv(k,t,v,x)`，序列化規則照 `upstashCodec.ts`＝Upstash 原樣）。分流規則唯一來源 `kvRouting.ts`：`cache.ts` 的通用快取（上表的評等、名單、篩選、AI 解說層、快報等用 `cached()`／`readThroughSwr()`／`peekCached()`／`writeCached()` 的 key）與 `CACHE_ONLY_PREFIXES` 走 Runtime Cache、不寫 Turso；其餘（評等紀錄、預測帳本、模擬組合、帳號資料表 `tbl:v1:*`、布告欄、回饋、鎖、計數）寫 Turso。
+- 帳號資料庫 `AUTH_STORE=redis`＋有 Turso 時，`RedisTableStore` 直接用同一個 Turso 版 `redis`（`store.ts` `getStore()`）。
+- 往返數：單一指令 1 次 HTTP；pipeline 整批合併成 1 次 batch；hset／hdel／sadd 是 1 次 write 交易。
+- 搬移：`scripts/migrate-redis-to-turso.ts`（只讀 Upstash；`--dry-run`／`--verify`）；切換步驟見 `docs/turso-setup.md`。新增會寫 Redis 的功能時，先判斷是快取還是永久資料：快取的 key 要嘛走 `cache.ts`，要嘛加進 `CACHE_ONLY_PREFIXES`。
+
 ## 4. 入口 × 使用的來源矩陣
 
 | 入口 | 評等 | 價位 | 持股成本 | 時段立場 | 弱市況 | 相似案例／教訓 | AI 判斷層 | 評等紀錄 source |
