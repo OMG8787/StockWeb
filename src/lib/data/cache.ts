@@ -356,6 +356,12 @@ export interface SwrPolicy<S> {
   revalidateWaitMs?: number;
   /** 同 CachedOptions.staleFloorMs。 */
   staleFloorMs?: number;
+  /**
+   * 背景重算拿到新值後、存入前，跟手上的舊值比較決定要存哪一個（例：報價時間不倒退，見
+   * quote.ts keepNewerQuote）。只在有舊值的背景重算路徑套用；不傳＝原本行為。
+   * 不多任何 Redis 指令（照常寫入一次）。
+   */
+  reconcile?: (fresh: S, previous: S) => S;
 }
 
 /** 同 key 跨 instance 重算鎖的存活上限：最慢的背景重算（AI 快報、全市場技術
@@ -526,7 +532,8 @@ async function runBackgroundRefresh<S>(
     }
   }
   try {
-    const value = await load();
+    const loaded = await load();
+    const value = policy.reconcile ? policy.reconcile(loaded, staleValue) : loaded;
     if (policy.isDegraded?.(value) && !policy.isDegraded(staleValue)) {
       // 降級結果不蓋掉還能用的舊好值；等降級 TTL 過了再試（跟傳統路徑的重試節奏一樣）。
       refreshBackoffUntil.set(key, Date.now() + policy.ttlFor(value));

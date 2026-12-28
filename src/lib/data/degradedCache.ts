@@ -13,6 +13,11 @@ export interface DegradedCacheOptions {
   staleFloorMs?: number;
 }
 
+/** 單值版本才有：背景重算拿到新值時，跟手上的舊值比較後決定要存哪一個（見 cache.ts SwrPolicy.reconcile）。 */
+export interface DegradedNullCacheOptions<T> extends DegradedCacheOptions {
+  reconcile?: (fresh: T | null, previous: T | null) => T | null;
+}
+
 // SWR 路徑的同 key 單飛（傳統路徑各自的 inFlight map 維持原樣不動）。
 const swrInFlight = new Map<string, Promise<unknown>>();
 
@@ -112,7 +117,7 @@ export async function cachedWithDegradedNullTtl<T>(
   ttlMs: number,
   degradedTtlMs: number,
   load: () => Promise<T | null>,
-  opts: DegradedCacheOptions = {}
+  opts: DegradedNullCacheOptions<T> = {}
 ): Promise<T | null> {
   const swrMs = opts.staleWhileRevalidateMs ?? 0;
   if (swrMs > 0) {
@@ -121,6 +126,7 @@ export async function cachedWithDegradedNullTtl<T>(
       isDegraded: (value) => value === null,
       revalidateWaitMs: opts.revalidateWaitMs,
       staleFloorMs: opts.staleFloorMs,
+      reconcile: opts.reconcile,
     });
   }
   const hit = await peekCached<T | null>(key);

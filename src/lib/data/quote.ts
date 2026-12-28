@@ -6,7 +6,8 @@ import { fetchTpexQuote } from "./tpex";
 import { fetchEmergingQuote } from "./emerging";
 import { fetchUsQuote } from "./us";
 import { fetchYahooTwMarketDepth, type MarketDepth } from "./yahooTwMarketDepth";
-import { classifyTwQuoteTradeDate, LIVE_CACHE_TTL_MS } from "@/lib/pollingSchedule";
+import { classifyTwQuoteTradeDate, LIVE_CACHE_TTL_MS, taipeiDayKey } from "@/lib/pollingSchedule";
+import { getMarketStatus } from "@/lib/marketStatus";
 import { reconcileTwListedQuote, type TwListedExchange } from "./twOffHoursQuote";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "./symbols";
 import { ensureTwUniverseWarm, findInUniverse } from "./universe";
@@ -89,10 +90,74 @@ async function twDelayedFallback(symbol: string): Promise<Quote | null> {
   };
 }
 
-/** 自動成交只能用官方即時價：延遲備援報價一律當成抓不到。 */
+/**
+ * 自動成交／手動下單只能用官方即時價：延遲備援報價（delayedSource）與盤中已過時的報價（stale，
+ * 見 annotateQuoteFreshness）一律當成抓不到。所有成交入口都經過這裡，跟 /api/quote 同一份 getQuote 結果。
+ */
 export function liveQuoteOnly<T extends object>(q: T | null | undefined): T | null {
-  if (!q || (q as { delayedSource?: string }).delayedSource) return null;
+  if (!q) return null;
+  const flags = q as { delayedSource?: string; stale?: boolean };
+  if (flags.delayedSource || flags.stale) return null;
   return q;
+}
+
+/** 盤中一筆報價「抓到之後」超過這麼多秒還沒更新成功，就標 stale（TTL 60 秒的 2.5 倍，正常 SWR 輪替不會誤標）。 */
+export const QUOTE_STALE_FETCH_AGE_SEC = 150;
+
+function taipeiHms(iso: string): string {
+  return new Date(iso).toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+}
+
+/**
+ * 台股單檔報價的新鮮度標示（唯一來源；getQuote 回傳前套用，不寫進快取）：
+ * - dataAgeSec＝現在 − tradeTime；tradeDateIsToday＝tradeDate 是否台北今天。
+ * - stale：延遲備援（Yahoo）一律 true；盤中（getMarketStatus＝open）這筆是 QUOTE_STALE_FETCH_AGE_SEC
+ *   秒以前抓到的（證交所一直沒更新成功、沿用舊值）也 true。盤後／休市只看延遲備援，行為不變。
+ * 回傳新物件，不改快取裡共用的那份。
+ */
+export function annotateQuoteFreshness(q: Quote, now: Date = new Date()): Quote {
+  if (q.market !== "TW") return q;
+  const nowMs = now.getTime();
+  const tradeMs = q.tradeTime ? Date.parse(q.tradeTime) : NaN;
+  const dataAgeSec = Number.isFinite(tradeMs) ? Math.max(0, Math.round((nowMs - tradeMs) / 1000)) : null;
+  const tradeDateIsToday = q.tradeDate ? q.tradeDate === taipeiDayKey(now) : undefined;
+  let staleReason: string | undefined;
+  if (q.delayedSource) {
+    staleReason = `延遲報價（${q.delayedSource === "yahoo" ? "Yahoo" : q.delayedSource}，證交所即時報價暫時抓不到）`;
+  } else if (getMarketStatus("TW", now) === "open") {
+    const fetchedMs = Date.parse(q.updatedAt);
+    const fetchAgeSec = Number.isFinite(fetchedMs) ? Math.round((nowMs - fetchedMs) / 1000) : 0;
+    if (fetchAgeSec > QUOTE_STALE_FETCH_AGE_SEC) {
+      staleReason = `證交所即時報價已 ${fetchAgeSec} 秒沒更新成功，這是 ${taipeiHms(q.updatedAt)} 抓到的最後一筆`;
+    }
+  }
+  return {
+    ...q,
+    stale: staleReason !== undefined,
+    ...(staleReason ? { staleReason } : {}),
+    dataAgeSec,
+    ...(tradeDateIsToday !== undefined ? { tradeDateIsToday } : {}),
+  };
+}
+
+/** 比較報價新舊用的時間：有 tradeTime 用它，否則用 tradeDate 當天 00:00（台北）；都沒有＝0。 */
+function quoteTimeMs(q: Quote): number {
+  const t = q.tradeTime ? Date.parse(q.tradeTime) : NaN;
+  if (Number.isFinite(t)) return t;
+  const d = q.tradeDate ? Date.parse(`${q.tradeDate}T00:00:00+08:00`) : NaN;
+  return Number.isFinite(d) ? d : 0;
+}
+
+/**
+ * 同一檔報價時間不倒退（SWR 背景重算時套用，見 cache.ts SwrPolicy.reconcile）：這次抓到的是延遲備援
+ * （Yahoo，約晚 20 分鐘），手上的舊值資料時間卻比它新，就保留舊值（新鮮度由 annotateQuoteFreshness
+ * 依抓取時間標 stale）。官方即時價一律採用新抓的。
+ * 2026-12-28 Muse 回報（FBd9975957…）：5388 09:20 回證交所即時 107.00（09:20:02），09:24 再查卻回
+ * Yahoo 延遲價 110.50（09:02:22）——背景重抓時證交所失敗、Yahoo 備援不是 null，直接蓋掉了較新的即時價。
+ */
+export function keepNewerQuote(fresh: Quote | null, previous: Quote | null): Quote | null {
+  if (!fresh || !previous || !fresh.delayedSource) return fresh;
+  return quoteTimeMs(previous) > quoteTimeMs(fresh) ? previous : fresh;
 }
 
 /** 第一次失敗後，還來得及（總時限 QUOTE_LOAD_BUDGET_MS 內）就重試的最晚時間點。 */
@@ -160,7 +225,7 @@ export async function getQuote(symbolInput: string, marketHint?: Market): Promis
   const ttl = quoteTtlMs(market);
   const degradedTtl = market === "TW" && !resolveTwExchange(symbol) ? ttl : QUOTE_DEGRADED_TTL_MS;
   // 過期先回舊值、背景更新（swrPolicy.ts）：過期時先等背景重算 1.5 秒，來不及才回舊值。
-  return cachedWithDegradedNullTtl(
+  const quote = await cachedWithDegradedNullTtl(
     `quote:${market}:${symbol}`,
     ttl,
     degradedTtl,
@@ -173,8 +238,9 @@ export async function getQuote(symbolInput: string, marketHint?: Market): Promis
       }
       return twDelayedFallback(symbol);
     },
-    liveSwrOptions(market)
+    { ...liveSwrOptions(market), reconcile: keepNewerQuote }
   );
+  return quote ? annotateQuoteFreshness(quote) : null;
 }
 
 /**

@@ -61,6 +61,18 @@ export interface Quote {
    * 見 pollingSchedule.ts 的 classifyTwQuoteTradeDate()。
    */
   tradeDate?: string;
+  /**
+   * 新鮮度標示（台股單檔報價才有，getQuote 回傳前由 annotateQuoteFreshness 依「現在」算，不進快取）。
+   * stale＝true：延遲備援（Yahoo），或盤中這筆是 QUOTE_STALE_FETCH_AGE_SEC 秒以前抓到、這段時間證交所一直沒更新成功。
+   * 2026-12-28 Muse 回報（FBd9975957…）：後查到的報價比先查到的舊 18 分鐘，卻沒有任何標示。
+   */
+  stale?: boolean;
+  /** stale 的中文原因（stale＝false 時不帶）。 */
+  staleReason?: string;
+  /** 資料年齡（秒）＝現在 − tradeTime；沒有 tradeTime 時為 null。 */
+  dataAgeSec?: number | null;
+  /** tradeDate 是不是台北今天（盤前／休市日為 false 屬正常；盤中為 false 代表資料不是今天的）。 */
+  tradeDateIsToday?: boolean;
 }
 
 /**
