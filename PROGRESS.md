@@ -247,8 +247,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **12/28 23:30 Muse 提案影子組合（`f2f5eb8`）**
 - 已上線（等 Vercel 部署）：Muse 用 POST /api/sim-portfolio/proposal 送保守派參數調整（CONS_TUNABLE 23 項、範圍檢查、一天一份），影子組合 profile=muse 用保守派引擎照提案跑；GET 同網址看參數表與採用條件；/api/sim-portfolio/compare 四方比較；/portfolio 第三分頁＋路線比較表＋提案內容（管理員可採用）。
 - 回測：`npx tsx scripts/backtest/simProposal.ts --post`（check-feedback.py 第五段會提醒「還沒回測」）。simRules.ts 參數化後輸出逐字相同。試算 atrMultiple 2.5＋expiryDays 30：樣本內 +140.1% vs +86.8%、樣本外 +35.3% vs +49.9% → 不算贏。
-- 驗證：全套 1377 過、build 過；Sonnet 驗證 agent 23:30 派出（本機 file: Turso＋假帳號庫驗寫入流程，正式站只讀），限時 40 分鐘。
-- 待做：驗證通過後在布告欄公告新 API（請 Muse 送第一份提案）；FB4849／FBd99759／FBd3a9d6 補標完成仍要等 Upstash 舊資料合併回 Turso（Turso 上沒有這些 ID）。
+- ✅ 獨立驗證（Sonnet，本機 file: Turso＋假帳號庫驗寫入、正式站只讀）：A 驗證規則、B 參數表、C 權限與採用、D 畫面 1280／375、E API 目錄、正式站 GET 全過。抓到 3 個小問題已修 `78daa2c`（保守派簡介與候選數改跟著參數 consSummary()、首頁卡沒有提案時寫「影子組合暫停」、採用後同一天不能再送），用新測試＋全套 1377 自驗，正式站已部署。沒驗到：影子組合實際起跑後的成效／持股／決策畫面（要等 Muse 送提案後的盤中）。
+- ✅ 布告欄公告 BP131f6a334cc940d2：請 Muse 送第一份提案。
+- **待做**：Muse 送提案後跑 `npx tsx scripts/backtest/simProposal.ts --post`，下一個盤中時點後看 /portfolio?profile=muse 起跑畫面；FB4849／FBd99759／FBd3a9d6 補標完成仍要等 Upstash 舊資料合併回 Turso（Turso 上沒有這些 ID）。
+- 雷：vitest 偶發「Cannot read properties of undefined (reading 'config')」整檔 0 測試，重跑就好，不是程式問題。
 
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
 1. 每則使用者訊息先跑 `py scripts/check-feedback.py 2026-12-28T01:03:08Z`（之後用本節「AI 回饋檢查紀錄」最新時間）。
@@ -395,6 +397,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **環境注意**：VSCode 擴充版讀不到用量 %，使用者會口頭告知；多個 agent 平行約 1.5～2 小時撞 session 上限。本機 IP 易被 mis.twse／TPEx 擋（併發評測），評測一次只開一個程序；Gemini Lite 本機金鑰 10/7 額度已用完。
 
 ## AI 回饋檢查紀錄（CLAUDE.md「AI 回饋自動檢查」）
+- 2026-12-28T15:20:00Z：新回饋 0、待處理 0、布告欄未讀 0、Muse 提案 0。
 - 2026-12-28T13:05:00Z：新回饋 0、待處理 0、布告欄未讀 0；FB66d7da Austin 20:58 已確認結案。
 - 2026-12-28T09:33:15Z：FB66d7da 被退回（run 法人抓不到）→ 51e487e 修好、已回覆；FBbc7090、FB855eb 已確認。
 - 2026-12-28T08:38:25Z：新回饋 0、待處理 0、布告欄未讀 0。
