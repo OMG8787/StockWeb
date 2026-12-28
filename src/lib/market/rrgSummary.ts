@@ -17,6 +17,13 @@ export const RRG_SUMMARY_RULES = {
   flowMinAmount: { TWSE: 500_000_000, TPEX: 100_000_000 },
 } as const;
 
+/** 布局三組的規則文字（畫面與 rrgGuide.ts 共用） */
+export const RRG_PLAN_RULES = [
+  "優先布局：領先象限、尾跡往右上、而且法人資金流入。",
+  "觀察等待：改善象限，或領先象限但尾跡沒有往右上／法人資金沒跟上，或轉弱／落後但法人在買。",
+  "避開：轉弱或落後象限，而且法人資金流出。",
+];
+
 export const RRG_RISK_NOTES = [
   "RRG 是跟大盤比的相對強弱：大盤下跌時，「領先」的類股一樣可能下跌。",
   "用週收盤計算，屬於落後指標，轉折時會慢半拍。",
@@ -228,11 +235,7 @@ function buildPlan(sectors: RrgSector[], days: number): RrgSummary["plan"] {
     watch: watch.sort((a, b) => (b.flow === "inflow" ? amount(b) : -Infinity) - (a.flow === "inflow" ? amount(a) : -Infinity) || b.momentum - a.momentum).slice(0, top),
     // 先列賣最多的
     avoid: avoid.sort((a, b) => amount(a) - amount(b)).slice(0, top),
-    rules: [
-      "優先布局：領先象限、尾跡往右上、而且法人資金流入。",
-      "觀察等待：改善象限，或領先象限但尾跡沒有往右上／法人資金沒跟上，或轉弱／落後但法人在買。",
-      "避開：轉弱或落後象限，而且法人資金流出。",
-    ],
+    rules: RRG_PLAN_RULES,
   };
 }
 

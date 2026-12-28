@@ -5,6 +5,8 @@
  * 新增頁面標題要在這裡補一筆，否則 sectionHelp.test.ts 會失敗。
  */
 
+import { RRG_GUIDE_SHORT } from "./market/rrgGuide";
+
 export interface SectionHelp {
   match: string;
   aliases?: string[];
@@ -75,7 +77,7 @@ export const SECTION_HELP: SectionHelp[] = [
   // ---- 市場熱度 ----
   { match: "市場熱度", text: "看今天資金往哪個類股跑、哪些類股正在轉強、三大法人在買賣什麼。資料來自證交所與櫃買中心公開資料。" },
   { match: "類股熱力圖", text: "每個方塊是一個類股：面積代表規模、顏色代表漲跌幅（紅漲綠跌）。點進去看類股裡的個股；盤中每 30 秒更新。" },
-  { match: "類股輪動", text: "RRG（相對輪動圖）：看各類股相對大盤是強是弱（橫軸 RS-Ratio）、強弱正在變強還是變弱（縱軸 RS-Momentum），分成領先、轉弱、落後、改善四象限，通常順時針輪動：改善→領先→轉弱→落後。用週資料，不是買賣建議。" },
+  { match: "類股輪動", text: `${RRG_GUIDE_SHORT}區塊裡的「怎麼看這張圖」有完整說明。` },
   { match: "現在誰強誰弱", text: "依相對大盤的強度（RS-Ratio，100＝跟大盤一樣）排出強勢與弱勢類股，附跟前一週比的變化與類股指數週漲跌。" },
   { match: "資金在哪裡", text: "用近 5 個交易日三大法人買賣超的估算金額看資金流入、流出哪些類股，另附各類股的成交值占比。" },
   { match: "往哪裡布局", text: "依固定規則把類股分成優先布局、觀察等待、避開：看 RRG 象限、尾跡方向與法人資金。只是方向參考，不保證獲利。" },

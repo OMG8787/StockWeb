@@ -5,6 +5,7 @@ import type { RrgExchange, SectorRrg, SectorRrgItem } from "@/lib/data/sectorInd
 import type { RrgSummary } from "@/lib/market/rrgSummary";
 import ChartHover from "@/components/charts/ChartHover";
 import { RRG_QUADRANT_LABEL, RRG_QUADRANT_PLAIN, rrgQuadrant, type RrgQuadrant } from "@/lib/market/rrg";
+import { RRG_GUIDE } from "@/lib/market/rrgGuide";
 import { labelWidth, placeLabels, type LabelPlacement } from "@/lib/market/rrgLabels";
 import { fmtPct, pctTextClass } from "./marketFormat";
 import { RrgBreakdown, RrgConclusions } from "./SectorRrgSummary";
@@ -160,6 +161,21 @@ export default function SectorRrgPanel() {
         {meta.label}類股對{meta.bench}的相對強度（橫軸 RS-Ratio）與相對動能（縱軸 RS-Momentum），週資料。尾跡＝這個類股最近走過的路徑，點類股可看 6 週；類股常依「改善 → 領先 → 轉弱 → 落後」順時針輪動。
         {data?.asOf && ` 最新一週：${data.asOf}。`}
       </p>
+      <details className="mt-2 rounded-xl border border-(--gridline) px-3 py-2">
+        <summary className="cursor-pointer text-sm font-semibold">❓ 怎麼看這張圖</summary>
+        <div className="mt-2 space-y-2 text-sm">
+          {RRG_GUIDE.map((s) => (
+            <div key={s.title}>
+              <p className="font-bold">{s.title}</p>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-5 text-(--text-secondary)">
+                {s.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </details>
       {error && <p className="mt-3 text-sm text-(--price-up)">{error}</p>}
       {!data && !error && <div className="mt-3 h-80 animate-pulse rounded-2xl bg-(--gridline)" aria-busy="true" aria-label="類股輪動圖載入中" />}
       {data?.partial && (
