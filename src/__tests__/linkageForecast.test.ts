@@ -183,7 +183,7 @@ describe("個股預測（kind＝stock，2026-12-28 使用者「要做個股預�
     const base = ledger.parseMusePrediction({ kind: "stock", target: "2330", expect: "down", horizon: 3, basis: "a" }, 0, NOW);
     const p = { ...base, baseDate: "2026-12-28", systemRating: snap("buy") };
     const sc = await ledger.scoreOne(p, { series: async () => null, stockSeries: async () => series });
-    expect(sc).toMatchObject({ directionCorrect: false, systemCorrect: true, endDate: "2026-12-31", actual: 3 });
+    expect(sc).toMatchObject({ directionCorrect: false, systemCorrect: true, endDate: "2026-12-31", actual: 3, basePrice: 100, baseCloseDate: "2026-12-28", endPrice: 103 });
     const sc2 = await ledger.scoreOne({ ...p, systemRating: snap("avoid") }, { series: async () => null, stockSeries: async () => series });
     expect(sc2?.systemCorrect).toBe(false);
     // 還沒到期（horizon 超過現有收盤）不計分

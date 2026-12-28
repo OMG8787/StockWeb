@@ -75,6 +75,10 @@ export interface PredictionScore {
   directionCorrect: boolean;
   hit: boolean;
   error: number | null;
+  /** 起點收盤（baseDate 當天或之前最後一個收盤）與終點收盤、起點實際日期（2026-12-28 小奧回報：要能由這兩個價格複算 actual） */
+  basePrice?: number;
+  baseCloseDate?: string;
+  endPrice?: number;
   /** stock：系統評等方向對不對（建議買進且實際上漲、或先不要買且實際沒漲＝對）；沒有快照是 null */
   systemCorrect?: boolean | null;
 }
@@ -201,6 +205,10 @@ export interface ScoreDeps {
   stockSeries?: (symbol: string) => Promise<Series | null>;
 }
 
+function pricesOf(s: Series, r: { baseIdx: number; endIdx: number }) {
+  return { basePrice: s.closes[r.baseIdx], baseCloseDate: s.dates[r.baseIdx], endPrice: s.closes[r.endIdx] };
+}
+
 export async function scoreOne(p: Prediction, deps: ScoreDeps, now = Date.now()): Promise<PredictionScore | null> {
   if (p.kind === "linkage") {
     const s = await deps.series(p.target);
@@ -208,7 +216,7 @@ export async function scoreOne(p: Prediction, deps: ScoreDeps, now = Date.now())
     const r = responseAfter(s, p.baseDate, p.horizon, !!ASSET_BY_KEY.get(p.target)?.isRate, 15);
     if (!r) return null;
     const sc = scoreOutcome(p.expect as "up" | "down", p.expectedMove, r.move);
-    return { id: p.id, scoredAt: new Date(now).toISOString(), endDate: s.dates[r.endIdx], ...sc };
+    return { id: p.id, scoredAt: new Date(now).toISOString(), endDate: s.dates[r.endIdx], ...sc, ...pricesOf(s, r) };
   }
   if (p.kind === "stock" && deps.stockSeries) {
     const s = await deps.stockSeries(p.target);
@@ -217,7 +225,7 @@ export async function scoreOne(p: Prediction, deps: ScoreDeps, now = Date.now())
     if (!r) return null;
     const sc = scoreOutcome(p.expect as "up" | "down", p.expectedMove, r.move);
     const systemCorrect = p.systemRating ? (ratingImpliesUp(p.systemRating.code) ? r.move > 0 : r.move <= 0) : null;
-    return { id: p.id, scoredAt: new Date(now).toISOString(), endDate: s.dates[r.endIdx], ...sc, systemCorrect };
+    return { id: p.id, scoredAt: new Date(now).toISOString(), endDate: s.dates[r.endIdx], ...sc, ...pricesOf(s, r), systemCorrect };
   }
   if (p.kind === "rrg-rotation" && deps.rrgAfter) {
     const a = await deps.rrgAfter(p.target, p.baseDate);

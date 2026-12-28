@@ -38,6 +38,25 @@ interface HistoryEntry extends History {
  * overlayLatest＝false：不把 meta 的即時價接到日 K 最後一天。期貨連續代號用：Yahoo 的 BZ=F 報價可能已換到下一張合約、
  * 日 K 還是近月（2026-12-25 FB36f3c8），接上去會把兩張合約混成一條線；期貨現價改由合約本身提供。
  */
+/** 期貨夜盤從交易所當地這個時間開始，算「下一個交易日」的盤（CME／ICE：美東 18:00 開下一個交易日） */
+export const FUTURES_SESSION_START_HOUR = 18;
+
+/**
+ * K 線／成交時間 → 交易日（台北以外的交易所用當地日期）。期貨的夜盤屬於下一個交易日：
+ * 2026-12-28 小奧回報（FB7f120a42d9274286）：週一盤在美東週日 18:00 開盤，Yahoo 盤中那根的時間戳是週日晚上，
+ * 舊算法把它當成「12/27（週日）收盤」，預測計分拿到交易中的價格（布蘭特 −3.55%）；美東週一晚上那根也會蓋掉週一的正式收盤。
+ */
+export function tradingDateKey(symbol: string, unixSeconds: number, gmtoffset?: number): string {
+  const day = exchangeDateKey(unixSeconds, gmtoffset);
+  if (!isFuture(symbol)) return day;
+  const localHour = new Date((unixSeconds + (gmtoffset ?? 0)) * 1000).getUTCHours();
+  if (localHour < FUTURES_SESSION_START_HOUR) return day;
+  const d = new Date(`${day}T00:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() + 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function fetchHistory(symbol: string, range = "1y", overlayLatest = true): Promise<HistoryEntry> {
   const res = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`, 6000, {
     headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
@@ -51,14 +70,14 @@ export async function fetchHistory(symbol: string, range = "1y", overlayLatest =
   (r.timestamp ?? []).forEach((t, i) => {
     const c = r.indicators.quote[0]?.close[i];
     // 同一天兩根（日 K＋即時那根）時後面的蓋前面的
-    if (c != null && c > 0) byDay.set(exchangeDateKey(t, r.meta.gmtoffset), Math.round(c * 10000) / 10000);
+    if (c != null && c > 0) byDay.set(tradingDateKey(symbol, t, r.meta.gmtoffset), Math.round(c * 10000) / 10000);
   });
   if (byDay.size < 2) throw new Error(`${symbol} 日 K 不足`);
   const dates = [...byDay.keys()].sort();
   const h = { dates, closes: dates.map((d) => byDay.get(d)!) };
   const t = r.meta.regularMarketTime;
   return {
-    ...(t && overlayLatest ? withLatest(h, exchangeDateKey(t, r.meta.gmtoffset), r.meta.regularMarketPrice) : h),
+    ...(t && overlayLatest ? withLatest(h, tradingDateKey(symbol, t, r.meta.gmtoffset), r.meta.regularMarketPrice) : h),
     price: r.meta.regularMarketPrice,
     tradeTime: r.meta.regularMarketTime ? new Date(r.meta.regularMarketTime * 1000).toISOString() : null,
     currency: r.meta.currency ?? "",
@@ -75,7 +94,7 @@ const futuresContracts = () => getFuturesContracts(FUTURES).catch(() => ({}) as 
 
 export function getGlobalHistories(): Promise<Record<string, HistoryEntry>> {
   return cachedWithDegradedPredicate(
-    "global:history:v5",
+    "global:history:v6", // v6：期貨夜盤歸下一個交易日（tradingDateKey）
     HISTORY_TTL_MS,
     HISTORY_DEGRADED_TTL_MS,
     (v) => Object.keys(v).length < ASSETS.length,
@@ -190,7 +209,7 @@ export async function getGlobalMarkets(): Promise<GlobalMarkets> {
     const q = sameContract ? quotes[a.key] : undefined;
     const price = q?.price ?? base.price;
     const tradeTime = q?.tradeTime ?? base.tradeTime;
-    const tradeDay = tradeTime ? exchangeDateKey(Date.parse(tradeTime) / 1000, base.gmtoffset) : null;
+    const tradeDay = tradeTime ? tradingDateKey(a.symbol, Date.parse(tradeTime) / 1000, base.gmtoffset) : null;
     let quoted = q?.prevClose ?? (base.contract ?? base).closes.at(-2)!;
     // 期貨休市日（例如聖誕節）Yahoo 把昨收設成跟現價一樣，漲跌變 0%：改用同一張合約日 K 在成交日前一天的收盤（最近一個交易日的真實漲跌）
     if (base.contract && tradeDay && quoted > 0 && Math.abs(price / quoted - 1) < 1e-9) quoted = indexPrevClose(base.contract, tradeDay, quoted) ?? quoted;
