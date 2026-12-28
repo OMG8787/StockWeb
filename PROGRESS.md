@@ -244,6 +244,12 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - Redis 恢復後要補標：FB4849（`98d6f81`）、FBd99759（`762c99c` `0ada403`）、FBd3a9d6（`308a208`）已完成。12/29 盤中驗：報價連查不倒退、09:00～09:30 action-brief 30 秒內回應、模擬倉覆蓋率閘門。
 - 影子組合（Muse 提案）排在 Turso 之後做。
 
+**12/28 23:30 Muse 提案影子組合（`f2f5eb8`）**
+- 已上線（等 Vercel 部署）：Muse 用 POST /api/sim-portfolio/proposal 送保守派參數調整（CONS_TUNABLE 23 項、範圍檢查、一天一份），影子組合 profile=muse 用保守派引擎照提案跑；GET 同網址看參數表與採用條件；/api/sim-portfolio/compare 四方比較；/portfolio 第三分頁＋路線比較表＋提案內容（管理員可採用）。
+- 回測：`npx tsx scripts/backtest/simProposal.ts --post`（check-feedback.py 第五段會提醒「還沒回測」）。simRules.ts 參數化後輸出逐字相同。試算 atrMultiple 2.5＋expiryDays 30：樣本內 +140.1% vs +86.8%、樣本外 +35.3% vs +49.9% → 不算贏。
+- 驗證：全套 1377 過、build 過；Sonnet 驗證 agent 23:30 派出（本機 file: Turso＋假帳號庫驗寫入流程，正式站只讀），限時 40 分鐘。
+- 待做：驗證通過後在布告欄公告新 API（請 Muse 送第一份提案）；FB4849／FBd99759／FBd3a9d6 補標完成仍要等 Upstash 舊資料合併回 Turso（Turso 上沒有這些 ID）。
+
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
 1. 每則使用者訊息先跑 `py scripts/check-feedback.py 2026-12-28T01:03:08Z`（之後用本節「AI 回饋檢查紀錄」最新時間）。
 2. **12/28（一）排定**：08:30 後 GET /api/global/predictions 看系統連動預測是否寫入（`pred:v1:*`）、當天幾筆→估算滿 30 筆計分的日期回報使用者（使用者 12/27 問「預計幾月幾號之後看到的推測數據會是準的」，已答：要等同類已計分滿 30 筆，12/28 看筆數再給日期）；09:00～09:05 驗收 FB8dd938＋FB0266（首頁 AI 模擬組合與焦點排行）＋FB145b217c 指數；11:30、13:00 Muse 看模擬倉 checkLog；收盤後 Muse 複查 FB34915（NVDA／6669）。
@@ -407,6 +413,9 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-28 23:30：Muse 提案影子組合（`f2f5eb8`）
+- 使用者要讓 Muse 用 API 優化本系統 AI，選「影子組合＋回測後採用」。保守派引擎改成可帶參數（預設行為不變，保守派既有測試全過），新增提案 API、四方比較、採用流程與提案回測腳本；狀態併在 muse 自己的 key，沒有提案時每時點只讀一次。驗證：新測試 6 項＋全套 1377、build、simRules 改前改後輸出逐字相同；獨立驗證 agent 進行中。
 
 ### 2026-12-28 18:40：類股輪動「往哪裡布局」標成參考（使用者決定：只改說明文字）
 - 依 RRG 回測結論（優先布局與避開無差別、超額來自大類股），標題改「往哪裡布局（參考）」，下方加回測結論。說明面板、區塊說明、操作手冊都改成引用同一個常數 `RRG_PLAN_BACKTEST_NOTE`（rrgSummary.ts）。分組規則不動。tsc 與 rrg／sectionHelp／manual／agentApiGuide／glossary 共 44 項測試通過。
