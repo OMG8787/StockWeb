@@ -28,7 +28,7 @@ export default function SimPortfolioCard() {
           <h2 className="font-semibold">🤖 AI 模擬投資組合</h2>
           <SimProfileTabs value={profile} onChange={setProfile} />
         </div>
-        <Link href={profile === "conservative" ? "/portfolio?profile=conservative" : "/portfolio"} className="text-sm text-(--accent) hover:underline">
+        <Link href={profile !== "aggressive" ? `/portfolio?profile=${profile}` : "/portfolio"} className="text-sm text-(--accent) hover:underline">
           查看完整持股與交易 →
         </Link>
       </div>

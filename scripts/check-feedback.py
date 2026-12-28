@@ -6,6 +6,7 @@
 時間另外換算成台北時間，方便對照當時的盤勢（回饋內容常跟盤中／收盤、當天報價有關）。
 - 第三段：上次檢查之後，AI 代理或管理員有新動作（留言、確認、退回）的舊回饋——已完成的也會列，留言才不會漏看。
 - 第四段：布告欄沒讀過的主題與回覆（細節 scripts/board.py；處理完用 board.py read 標已讀）。
+- 第五段：Muse 提案影子組合——有提案還沒回測時提醒跑 scripts/backtest/simProposal.ts --post。
 資料存在 Google 試算表 Feedback 分頁；處理完用 scripts/resolve-feedback.py 標「已完成」，再由管理員確認。
 CLAUDE.md「AI 回饋自動檢查」規則要求每次對話都跑一次。
 """
@@ -68,3 +69,20 @@ for i in moved:
 
 print()
 board.main([])
+
+# Muse 提案（lib/simPortfolio/proposal.ts）：還沒回測的提案要開發端跑回測寫回
+try:
+    req = urllib.request.Request(f"{site_url()}/api/sim-portfolio/proposal", headers=auth_headers("check-feedback"))
+    prop = json.load(urllib.request.urlopen(req, timeout=30))
+    p = prop.get("proposal")
+    print("\n=== Muse 提案 ===")
+    if not p:
+        print("目前沒有提案。")
+    else:
+        diff = "、".join(f"{d['key']} {d['from']}→{d['to']}" for d in prop.get("proposalDiff", []))
+        print(f"{p['id']}（{p['at']}，{p['by'].get('name') or p['by'].get('account')}）：{diff}")
+        if not p.get("backtest"):
+            print("⚠️ 還沒回測：跑 npx tsx scripts/backtest/simProposal.ts --post（約 1 分鐘，只用本機快取）")
+        print(f"採用條件：{prop.get('adopt', {}).get('why', '')}")
+except Exception as e:  # noqa: BLE001
+    print(f"\n=== Muse 提案：讀取失敗 {e} ===")

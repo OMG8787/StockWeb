@@ -16,10 +16,12 @@ const SIM_LOCK_SECONDS = 240;
 const STATE_KEY: Record<SimProfileId, string> = {
   aggressive: SIM_STATE_KEY,
   conservative: "sim-portfolio:conservative:v1:state",
+  muse: "sim-portfolio:muse:v1:state",
 };
 const LOCK_KEY: Record<SimProfileId, string> = {
   aggressive: SIM_LOCK_KEY,
   conservative: "sim-portfolio:conservative:v1:lock",
+  muse: "sim-portfolio:muse:v1:lock",
 };
 
 export const simStoreEnabled = kvEnabled;
@@ -40,6 +42,21 @@ export async function writeSimState(state: SimState, profile: SimProfileId = "ag
 export async function acquireSimLock(profile: SimProfileId = "aggressive"): Promise<boolean> {
   if (!redis) return false;
   return (await redis.set(LOCK_KEY[profile], new Date().toISOString(), { nx: true, ex: SIM_LOCK_SECONDS })) === "OK";
+}
+
+/** 提案、採用這類「改狀態」的操作也拿同一把鎖，避免跟排程執行同時寫入互蓋。拿不到鎖就等一下再試（最多約 6 秒）。 */
+export async function withSimLock<T>(profile: SimProfileId, fn: () => Promise<T>): Promise<T> {
+  for (let i = 0; i < 12; i++) {
+    if (await acquireSimLock(profile)) {
+      try {
+        return await fn();
+      } finally {
+        await releaseSimLock(profile);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error("模擬組合正在執行中，請稍後再試");
 }
 
 export async function releaseSimLock(profile: SimProfileId = "aggressive"): Promise<void> {

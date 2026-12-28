@@ -190,6 +190,8 @@ export async function GET(req: NextRequest) {
       { label: "sim portfolio", run: () => runSimPortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
       // 保守派 AI 模擬組合（2026-12-28；runConservative.ts）：同樣時點、獨立狀態與鎖，不在時點時只讀一次 doneMemo 就略過
       { label: "sim portfolio conservative", run: () => runConservativePortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
+      // Muse 提案影子組合（2026-12-28；proposal.ts）：保守派引擎＋提案參數，沒有提案時只讀一次狀態就略過
+      { label: "sim portfolio muse", run: () => runConservativePortfolio({ profile: "muse" }).then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
     ];
     const due = entries.filter((e) => (!e.slow || slowDue) && (e.market !== "TW" || twActive) && (e.market !== "US" || usActive));
     for (const e of entries) if (!due.includes(e)) outcomes[e.label] = "本次略過（非此時段或未到更新時間）";

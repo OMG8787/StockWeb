@@ -449,10 +449,19 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     body: "{ rating: up|down|report, question, answer, reason?, symbol?, model? }；「🛠 回報網站」（跟 AI 面板上方同一個）用 { rating: \"site\", reason: \"回報內容\", page?: \"/stock/2330\" }",
     note: "AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。",
   },
-  { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派兩條路線）", query: "profile=aggressive|conservative（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）",
+  { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派／Muse 提案三條路線）", query: "profile=aggressive|conservative|muse（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）",
     returns: "perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews；profile、profileLabel、profileSummary；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次盤中判斷每檔買或不買的原因）",
     note: "basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。" },
   { group: G[6], method: "GET", path: "/api/sim-portfolio/archive", title: "AI 模擬組合完整紀錄", query: "kind=trades|decisions|daily、month=YYYY-MM" },
+  { group: G[6], method: "GET", path: "/api/sim-portfolio/proposal", title: "Muse 提案影子組合：可調參數表、目前提案、回測、採用條件",
+    returns: "tunable[{key、label、min、max、int、default、current（現行保守派）、proposal}]、proposal{id、at、by、params、reason、baseParams、backtest{periods[{label、proposalPct、currentPct、proposalMddPct、currentMddPct}]、beatsCurrent、note}}、proposalDiff[{key、label、from、to}]、adopt{backtest、live、proposalReturnPct、consReturnPct、ok、why}、shadow、proposalHistory、adoptions、currentParams、howTo" },
+  { group: G[6], method: "POST", path: "/api/sim-portfolio/proposal", title: "Muse 提案：送出保守派參數調整，開影子組合並行跑",
+    body: "{params:{參數:數字}, reason:\"為什麼要改、依據\"}；params 只寫要改的（相對現行保守派），key 與範圍見 GET 的 tunable",
+    example: "{\"params\":{\"atrMultiple\":2.5,\"expiryDays\":30},\"reason\":\"近一個月停損太早被洗出場…\"}",
+    returns: "ok、proposal、note",
+    note: "需要「API 串接」權限。一天只能送一份；送出後影子組合從 100 萬重新開始（下一個盤中時點起），舊提案移進 proposalHistory。回測由開發端跑、寫進 proposal.backtest；回測與同期實盤都贏過現行保守派時由管理員決定是否採用（API 金鑰不能採用）。" },
+  { group: G[6], method: "GET", path: "/api/sim-portfolio/compare", title: "路線比較：積極派、保守派、Muse 提案、Muse 自己的策略模擬倉",
+    returns: "lanes[{profile、label、started、startDay、nav、totalReturnPct、vsEtfPct、maxDrawdownPct、winRatePct、holdings、sinceShadowPct（影子組合起跑以來同期報酬）}]、shadowStartDay、adopt、museOwn{account、name、sims[{name、strategyName、equity、returnPct、excessVs0050Pct、maxDrawdownPct…}]}" },
 
   // ───────── 我的關注與庫存 ─────────
   { group: G[7], method: "GET", path: "/api/watchlist", title: "我的關注清單與庫存" },
@@ -490,6 +499,13 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-28",
+    catalogVersion: "fe3cb6c6f464",
+    items: [
+      "新增 Muse 提案影子組合：POST /api/sim-portfolio/proposal {params, reason} 送出保守派參數調整（可調的 key 與範圍見 GET /api/sim-portfolio/proposal 的 tunable；一天一份），系統另開 100 萬的影子組合照你的參數並行跑（GET /api/sim-portfolio?profile=muse）。開發端回測後結果寫在 proposal.backtest；回測與同期實盤都贏過現行保守派時，由管理員決定是否採用，採用後保守派改用你的參數。",
+      "新增 GET /api/sim-portfolio/compare：積極派、保守派、Muse 提案、你自己的策略模擬倉並排比較；sinceShadowPct＝影子組合起跑以來同一段期間的報酬。",
+    ],
+  },  {
+    date: "2026-12-28",
     catalogVersion: "f1a40fdccc6e",
     items: ["GET /api/market/sector-rrg 說明用詞更正：ratio＞100 是「相對大盤走強」（跟大盤比的強弱高於這個類股近 10 週的平常水準），不等於累積漲幅贏大盤；summary 文字同步改用「相對大盤走強／走弱」。"],
   },
@@ -523,6 +539,7 @@ export const API_CHANGELOG: ApiChange[] = [
       "模擬倉（盤中檢查與收盤執行）：名單掃描覆蓋率不到 50% 時先重抓缺日K的股票，仍不到就暫停新買進（賣出與停損停利照常）；checkLog.note 寫跳過的檔數、代號與缺資料原因，持股缺資料另外警示。",
     ],
   },
+
   {
     date: "2026-12-28",
     catalogVersion: "ac21f921b2e9",

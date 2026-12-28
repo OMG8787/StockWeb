@@ -8,11 +8,17 @@
  * 評等、名單、成交判斷（最佳買賣價、漲跌停鎖死、5% 量限）、費用、績效計算兩派共用同一套函式。
  */
 
-export const SIM_PROFILE_IDS = ["aggressive", "conservative"] as const;
+export const SIM_PROFILE_IDS = ["aggressive", "conservative", "muse"] as const;
 export type SimProfileId = (typeof SIM_PROFILE_IDS)[number];
+/** 用保守派引擎（rulesConservative.ts＋runConservative.ts）的路線：保守派、Muse 提案（只差在參數）。 */
+export type ConsProfileId = Exclude<SimProfileId, "aggressive">;
 
 export function parseSimProfile(v: string | null | undefined): SimProfileId {
-  return v === "conservative" ? "conservative" : "aggressive";
+  return v === "conservative" || v === "muse" ? v : "aggressive";
+}
+
+export function isConsProfile(p: SimProfileId): p is ConsProfileId {
+  return p !== "aggressive";
 }
 
 export interface SimProfileInfo {
@@ -32,6 +38,11 @@ export const SIM_PROFILES: Record<SimProfileId, SimProfileInfo> = {
     id: "conservative",
     label: "保守派",
     summary: "AI 建議清單前 20 檔、最多 10 檔×10%、買價−2倍ATR停損、20 日期限、獲利保護線、停損後冷卻；大盤急跌買反向 ETF、急漲買槓桿 ETF。",
+  },
+  muse: {
+    id: "muse",
+    label: "Muse 提案",
+    summary: "影子組合：保守派的規則、換成 Muse 用 API 提出的參數，另開 100 萬並行跑；回測與實盤都贏過保守派時，由管理員決定是否採用。",
   },
 };
 
@@ -80,3 +91,74 @@ export const CONSERVATIVE = {
   leverEtf: "00631L",
   leverEtfName: "元大台灣50正2",
 } as const;
+
+/** 保守派引擎的參數（數字放寬成 number，Muse 提案與採用後的保守派用同一個型別）。 */
+export type ConsParams = { -readonly [K in keyof typeof CONSERVATIVE]: (typeof CONSERVATIVE)[K] extends number ? number : string };
+
+/**
+ * Muse 可以透過 API 調整的參數與允許範圍（2026-12-28 使用者：「要讓MUSE用API進入時可以優化…一邊同時優化本系統AI，讓他學習哪個更好」）。
+ * 只開放數字門檻；ETF 代號、ATR 天數這類跟資料來源綁在一起的不開放。範圍刻意收在「合理」之內，避免一次提案把組合調成全押或不交易。
+ */
+export interface ConsTunable {
+  label: string;
+  min: number;
+  max: number;
+  /** 必須是整數 */
+  int?: boolean;
+}
+
+export const CONS_TUNABLE: Partial<Record<keyof ConsParams, ConsTunable>> = {
+  maxPositions: { label: "最多持股檔數", min: 3, max: 15, int: true },
+  newPositionPct: { label: "新部位占淨值比例（0.1＝10%）", min: 0.05, max: 0.2 },
+  maxPositionPct: { label: "單檔上限占淨值比例", min: 0.1, max: 0.3 },
+  addPositionPct: { label: "加碼占淨值比例", min: 0, max: 0.1 },
+  candidateCount: { label: "候選＝AI 建議清單前幾檔", min: 5, max: 20, int: true },
+  atrMultiple: { label: "停損＝買價−幾倍 ATR", min: 1, max: 4 },
+  expiryDays: { label: "持有期限（交易日）", min: 5, max: 60, int: true },
+  maxSegmentDays: { label: "一段期限最長（交易日）", min: 20, max: 120, int: true },
+  graceDays: { label: "到期不在名單、大盤強時最多再抱（交易日）", min: 0, max: 40, int: true },
+  protectTriggerPct: { label: "獲利保護線啟動（最高賺幾 %）", min: 5, max: 50 },
+  protectKeep: { label: "保護線保留最高獲利的比例", min: 0, max: 0.9 },
+  takeProfitPeakPct: { label: "停利紀律啟動（最高賺幾 %）", min: 3, max: 30 },
+  cooldownDays: { label: "停損後幾個交易日不買回", min: 0, max: 60, int: true },
+  openDropPct: { label: "開盤跌幾 % 直接買", min: 0.5, max: 5 },
+  drop52wPct: { label: "排除離一年高點跌超過幾 %", min: 10, max: 60 },
+  instBuyDays: { label: "法人背離：近 10 日幾天以上買超", min: 5, max: 10, int: true },
+  instDivergeDropPct: { label: "法人背離：股價 10 日跌幾 % 以上", min: 2, max: 15 },
+  weakRet60Pct: { label: "大盤 60 日報酬低於幾 %（且在年線下）新部位縮小", min: -10, max: 15 },
+  quarterFactor: { label: "大盤弱時新部位縮成幾倍", min: 0, max: 1 },
+  crashRet20Pct: { label: "急跌：加權 20 日報酬低於幾 %", min: -15, max: -2 },
+  reboundPct: { label: "急跌結束：3 日反彈幾 %", min: 0.5, max: 6 },
+  crashKeepPositions: { label: "急跌時最多留幾檔", min: 0, max: 10, int: true },
+  surgeRet20Pct: { label: "急漲：加權 20 日報酬高於幾 %", min: 2, max: 15 },
+};
+
+/** 參數驗證錯誤（API 回 400）。 */
+export class ConsParamError extends Error {}
+
+/**
+ * 檢查並正規化一份參數調整（只接受 CONS_TUNABLE 列出的 key、範圍內的數字），回傳「跟保守派預設不同」的部分。
+ * 唯一入口：Muse 提案 API、採用、回測腳本都呼叫這個。
+ */
+export function validateConsOverrides(input: unknown): Partial<ConsParams> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new ConsParamError("params 必須是物件，例如 {\"atrMultiple\": 2.5}");
+  const out: Partial<ConsParams> = {};
+  for (const [k, raw] of Object.entries(input as Record<string, unknown>)) {
+    const spec = CONS_TUNABLE[k as keyof ConsParams];
+    if (!spec) throw new ConsParamError(`${k} 不能調整；可以調整的是：${Object.keys(CONS_TUNABLE).join("、")}`);
+    const v = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+    if (typeof v !== "number" || !Number.isFinite(v)) throw new ConsParamError(`${k} 必須是數字`);
+    if (spec.int && !Number.isInteger(v)) throw new ConsParamError(`${k}（${spec.label}）必須是整數`);
+    if (v < spec.min || v > spec.max) throw new ConsParamError(`${k}（${spec.label}）要在 ${spec.min}～${spec.max} 之間，收到 ${v}`);
+    if (v !== (CONSERVATIVE as Record<string, unknown>)[k]) (out as Record<string, number>)[k] = v;
+  }
+  const merged = resolveConsParams(out);
+  if (merged.maxPositionPct < merged.newPositionPct) throw new ConsParamError("maxPositionPct（單檔上限）不能小於 newPositionPct（新部位比例）");
+  if (merged.maxSegmentDays < merged.expiryDays) throw new ConsParamError("maxSegmentDays（一段期限最長）不能小於 expiryDays（持有期限）");
+  return out;
+}
+
+/** 保守派預設＋調整 → 完整參數（沒有調整就是 CONSERVATIVE 本身的值）。 */
+export function resolveConsParams(overrides?: Partial<ConsParams> | null): ConsParams {
+  return { ...CONSERVATIVE, ...(overrides ?? {}) } as ConsParams;
+}

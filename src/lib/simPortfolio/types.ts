@@ -1,3 +1,4 @@
+import type { ConsParams } from "./profiles";
 /**
  * AI 模擬投資組合的資料型別（Redis `sim-portfolio:v1:state` 一個 JSON，見 store.ts）。
  * 規則常數與純邏輯在 rules.ts，I/O 在 run.ts／store.ts／view.ts。
@@ -144,6 +145,62 @@ export interface SimState {
   cons?: ConsState;
   /** 保守派：最近一次的逐檔決策（積極派的決策紀錄在 archive.ts 封存；保守派為省 Redis 只留最近一次） */
   lastDecision?: { at: string; slot: SimSlotId; notes: string[]; candidates: Array<{ symbol: string; name: string; why: string }>; holdings: Array<{ symbol: string; name: string; why: string }> };
+  /** 保守派：管理員採用 Muse 提案後的參數調整（跟 profiles.ts CONSERVATIVE 不同的部分；沒有＝預設） */
+  consParams?: Partial<ConsParams>;
+  /** 保守派：採用紀錄（新到舊，最多 SIM_PROPOSAL_HISTORY_KEEP 筆） */
+  adoptions?: SimAdoption[];
+  /** Muse 提案：目前這份提案（影子組合照它的參數跑） */
+  proposal?: SimProposal;
+  /** Muse 提案：之前的提案與結果（新到舊，最多 SIM_PROPOSAL_HISTORY_KEEP 筆） */
+  proposalHistory?: SimProposalRecord[];
+}
+
+/** 提案人（API 金鑰所屬帳號） */
+export interface SimProposalActor {
+  uid: string;
+  account: string;
+  name: string;
+}
+
+/** 提案回測結果（scripts/backtest/simProposal.ts 跑完寫回；每段都是「提案 vs 現行保守派」） */
+export interface SimProposalBacktest {
+  at: string;
+  /** 例如 "樣本內 2023-01～2026-09"、"樣本外 2022～2024"、"近期 2026-09～" */
+  periods: Array<{ label: string; proposalPct: number; currentPct: number; proposalMddPct: number; currentMddPct: number }>;
+  /** 提案在所有區段報酬都 ≥ 現行、且最大回撤沒有變差超過 2 個百分點 */
+  beatsCurrent: boolean;
+  note?: string;
+}
+
+export interface SimProposal {
+  id: string;
+  at: string;
+  by: SimProposalActor;
+  /** 跟保守派預設不同的參數（validateConsOverrides 正規化過） */
+  params: Partial<ConsParams>;
+  /** 提案理由（Muse 寫） */
+  reason: string;
+  /** 提案當下保守派實際用的參數調整（比較基準；採用過別的提案時不是空的） */
+  baseParams: Partial<ConsParams>;
+  backtest?: SimProposalBacktest;
+}
+
+export interface SimProposalRecord extends SimProposal {
+  endedAt: string;
+  /** 被下一份提案取代、或被採用 */
+  endReason: "replaced" | "adopted";
+  startDay: string;
+  /** 影子組合在這段期間的報酬 %，與同期保守派報酬 %（讀不到為 null） */
+  returnPct: number | null;
+  consReturnPct: number | null;
+}
+
+export interface SimAdoption {
+  at: string;
+  by: string;
+  proposalId: string;
+  params: Partial<ConsParams>;
+  prevParams: Partial<ConsParams>;
 }
 
 /** 盤後定價委託（13:30～14:30 下單、14:30 以收盤價撮合）。 */

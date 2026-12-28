@@ -26,6 +26,7 @@ import { computeHoldingStop } from "@/lib/ai/holdingStop";
 import { OOS, type PeriodConfig } from "./regimeConfig";
 import { loadCandlesFor } from "./regimeData";
 import { IS_EXT, RECENT_FROM, loadDailyChips, loadPeriod, type DayChips, type PeriodData, type Row } from "./recQuality";
+import { CONSERVATIVE, type ConsParams } from "@/lib/simPortfolio/profiles";
 
 const BUY_FEE = 0.001425;
 const SELL_FEE = 0.001425;
@@ -36,7 +37,7 @@ const MIN_TRADE = 20_000;
 const INVERSE = "_00632R";
 const LEVER = "_00631L";
 
-interface Variant {
+export interface Variant {
   key: string;
   note: string;
   maxPos?: number; // 6
@@ -54,6 +55,8 @@ interface Variant {
   weak3day?: boolean;
   nearHighRank?: boolean;
   instDivergence?: boolean;
+  /** 保守派參數（Muse 提案回測 simProposal.ts 用）；沒給＝原本寫死的數字（跟 profiles.ts CONSERVATIVE 相同） */
+  cp?: ConsParams;
 }
 
 const VARIANTS: Variant[] = [
@@ -118,10 +121,11 @@ function atr14(cs: Candle[], i: number): number | null {
 
 const maOf = (cl: number[], k: number, n: number) => (k + 1 >= n ? cl.slice(k + 1 - n, k + 1).reduce((a, b) => a + b, 0) / n : null);
 
-function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
+export function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
   const maxPos = v.maxPos ?? 6;
   const posPct = v.posPct ?? 0.15;
   const candN = v.candN ?? 5;
+  const P: ConsParams = v.cp ?? (CONSERVATIVE as ConsParams);
   const dates = d.cal.filter((x) => x >= from && x <= to);
   const idxOf = new Map<string, Map<string, number>>();
   const ix = (sym: string, date: string) => {
@@ -164,19 +168,19 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
       rows = rows.filter((r) => {
         const cs = d.candles.get(r.sym)!;
         const hi = Math.max(...cs.slice(Math.max(0, r.i - 249), r.i + 1).map((c) => c.high));
-        return cs[r.i].close >= hi * 0.7;
+        return cs[r.i].close >= hi * (1 - P.drop52wPct / 100);
       });
     if (v.weak3day && m?.r60 != null && m.r60 < 0) rows = rows.filter((r) => r.conf === "高");
     if (v.instDivergence)
       rows = rows.filter((r) => {
         const ch = chipsOf(r.sym);
         const cs = d.candles.get(r.sym)!;
-        if (!ch || r.i < 10) return true;
-        const last = ch.filter((x) => x.date <= date).slice(-10);
+        if (!ch || r.i < P.instLookback) return true;
+        const last = ch.filter((x) => x.date <= date).slice(-P.instLookback);
         const buyDays = last.filter((x) => x.inst > 0).length;
         const sum = last.reduce((a, x) => a + x.inst, 0);
-        const ret10 = (cs[r.i].close / cs[r.i - 10].close - 1) * 100;
-        return !(last.length === 10 && buyDays >= 7 && sum > 0 && ret10 <= -5);
+        const ret10 = (cs[r.i].close / cs[r.i - P.instLookback].close - 1) * 100;
+        return !(last.length === P.instLookback && buyDays >= P.instBuyDays && sum > 0 && ret10 <= -P.instDivergeDropPct);
       });
     let ranked = selectPickGroups(rows.map((r) => ({ symbol: r.sym, name: r.sym, rating: r.rating, r })), Number.MAX_SAFE_INTEGER).buy.map((x) => x.r);
     if (v.nearHighRank) {
@@ -251,7 +255,7 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
         let px = cs[i].open;
         if (o.kind === "buy" && v.limitBuy) {
           const limit = o.row ? csOf(o.sym)[o.row.i].low : px;
-          if (cs[i].open <= cs[i - 1].close * 0.98 || cs[i].open <= limit) px = cs[i].open;
+          if (cs[i].open <= cs[i - 1].close * (1 - P.openDropPct / 100) || cs[i].open <= limit) px = cs[i].open;
           else if (cs[i].low <= limit) px = limit;
           else px = cs[i].close;
         }
@@ -272,10 +276,10 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
         let stop: number | null;
         if (v.stop === "atr2") {
           const a = atr14(cs, r.i);
-          stop = a != null ? px - 2 * a : null;
+          stop = a != null ? px - P.atrMultiple * a : null;
         } else if (v.stop === "far") stop = r.farExit;
         else stop = computeHoldingStop({ candles: cs.slice(0, r.i + 1), price: cs[r.i].close, market: "TW" })?.price ?? null;
-        hold.set(o.sym, { sym: o.sym, shares: sh, cost: px, invested: budget * (1 + BUY_FEE), entryK: k, stop, reduced: false, peak: px, segStart: k, expiryK: k + 20, graceUntil: null, lastAddK: -1 });
+        hold.set(o.sym, { sym: o.sym, shares: sh, cost: px, invested: budget * (1 + BUY_FEE), entryK: k, stop, reduced: false, peak: px, segStart: k, expiryK: k + P.expiryDays, graceUntil: null, lastAddK: -1 });
         buys++;
       } else if (o.kind === "etf") {
         const i = ix(o.sym, date);
@@ -304,15 +308,15 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
       const c = csOf(h.sym)[i];
       h.peak = Math.max(h.peak, c.high);
       let line = h.stop;
-      if (v.protect && (h.peak / h.cost - 1) * 100 >= 15) {
-        const pl = h.cost + 0.3 * (h.peak - h.cost);
+      if (v.protect && (h.peak / h.cost - 1) * 100 >= P.protectTriggerPct) {
+        const pl = h.cost + P.protectKeep * (h.peak - h.cost);
         line = line == null ? pl : Math.max(line, pl);
       }
       if (line != null && c.close <= line) {
         const isStop = h.stop != null && c.close <= h.stop;
         sellAt(h, 1, c.close, k);
         soldToday.add(h.sym);
-        if (v.cooldown && isStop) cooldownUntil.set(h.sym, k + 20);
+        if (v.cooldown && isStop) cooldownUntil.set(h.sym, k + P.cooldownDays);
       }
     }
 
@@ -337,19 +341,19 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
       if (i == null) continue;
       const c = csOf(h.sym)[i];
       const code = d.holdBy.get(h.sym)?.get(date);
-      const takeProfit = (h.peak / h.cost - 1) * 100 >= 8 && c.close <= h.cost;
+      const takeProfit = (h.peak / h.cost - 1) * 100 >= P.takeProfitPeakPct && c.close <= h.cost;
       let sell: number | null = null;
       if (!v.noRatingSell && code === "exit") sell = 1;
       else if (!h.reduced && (takeProfit || (!v.noRatingSell && code === "reduce"))) sell = 0.5;
       if (v.expiry && sell !== 1) {
-        if (weekEnd && inList.has(h.sym)) h.expiryK = Math.min(k + 20, h.segStart + 60);
+        if (weekEnd && inList.has(h.sym)) h.expiryK = Math.min(k + P.expiryDays, h.segStart + P.maxSegmentDays);
         if (h.graceUntil != null) {
           if ((m?.ma20 != null && m.close < m.ma20) || k >= h.graceUntil) sell = 1;
         } else if (k >= h.expiryK) {
           if (inList.has(h.sym)) {
             h.segStart = k;
-            h.expiryK = k + 20;
-          } else if (m?.ma20 != null && m.close > m.ma20) h.graceUntil = k + 20;
+            h.expiryK = k + P.expiryDays;
+          } else if (m?.ma20 != null && m.close > m.ma20) h.graceUntil = k + P.graceDays;
           else sell = 1;
         }
       }
@@ -361,12 +365,12 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
     // 急跌避險／急漲槓桿
     let posCap = maxPos;
     if (v.hedge && m?.r20 != null) {
-      if (!crash && m.r20 < -5) crash = true;
-      else if (crash && ((m.r3 != null && m.r3 >= 2) || m.r20 >= -5)) crash = false;
+      if (!crash && m.r20 < P.crashRet20Pct) crash = true;
+      else if (crash && ((m.r3 != null && m.r3 >= P.reboundPct) || m.r20 >= P.crashRet20Pct)) crash = false;
       if (crash) {
-        posCap = 3;
+        posCap = P.crashKeepPositions;
         const keep = [...hold.values()].filter((h) => !willSell.has(h.sym));
-        const extra = keep.sort((a, b) => (lastPx.get(a.sym)! / a.cost) - (lastPx.get(b.sym)! / b.cost)).slice(0, Math.max(0, keep.length - 3));
+        const extra = keep.sort((a, b) => (lastPx.get(a.sym)! / a.cost) - (lastPx.get(b.sym)! / b.cost)).slice(0, Math.max(0, keep.length - P.crashKeepPositions));
         let freed = 0;
         for (const h of extra) {
           pending.push({ kind: "sell", sym: h.sym, frac: 1, why: "急跌" });
@@ -375,12 +379,12 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
         }
         if (freed > 0) pending.push({ kind: "etf", sym: INVERSE, budget: freed * 0.99 });
       } else if (etfHold.has(INVERSE)) pending.push({ kind: "etfSell", sym: INVERSE });
-      const surge = m.r20 > 5 && m.ma20 != null && m.ma60 != null && m.close > m.ma20 && m.ma20 >= m.ma60;
+      const surge = m.r20 > P.surgeRet20Pct && m.ma20 != null && m.ma60 != null && m.close > m.ma20 && m.ma20 >= m.ma60;
       if (etfHold.has(LEVER) && (!surge || (m.ma10 != null && m.close < m.ma10))) pending.push({ kind: "etfSell", sym: LEVER });
     }
     // 新買進
     const weakNoBuy = v.theirMarket && m?.ma20 != null && m.close < m.ma20;
-    const quarter = v.theirMarket && m?.r60 != null && m.r60 < 5 && m.ma250 != null && m.close < m.ma250;
+    const quarter = v.theirMarket && m?.r60 != null && m.r60 < P.weakRet60Pct && m.ma250 != null && m.close < m.ma250;
     let cashLeft = cash;
     for (const o of pending) if (o.kind === "sell") { const h = hold.get(o.sym); if (h) cashLeft += h.shares * o.frac * (lastPx.get(h.sym) ?? h.cost) * (1 - SELL_FEE - TAX_STOCK); }
     let count = [...hold.keys()].filter((s) => !willSell.has(s)).length;
@@ -389,7 +393,7 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
         if (count >= posCap) break;
         if (hold.has(r.sym) || soldToday.has(r.sym) || willSell.has(r.sym)) continue;
         if (v.cooldown && (cooldownUntil.get(r.sym) ?? -1) >= k) continue;
-        const budget = Math.min(posPct * nav * (quarter ? 0.25 : 1), cashLeft / (1 + BUY_FEE));
+        const budget = Math.min(posPct * nav * (quarter ? P.quarterFactor : 1), cashLeft / (1 + BUY_FEE));
         if (budget < MIN_TRADE) continue;
         pending.push({ kind: "buy", sym: r.sym, budget, row: r });
         cashLeft -= budget * (1 + BUY_FEE);
@@ -399,15 +403,15 @@ function simulate(d: PeriodData, v: Variant, from: string, to: string): Result {
       for (const h of hold.values()) {
         if (willSell.has(h.sym) || h.lastAddK === k || h.entryK === k) continue;
         if (d.holdBy.get(h.sym)?.get(date) !== "add") continue;
-        const room = 0.2 * nav - h.shares * (lastPx.get(h.sym) ?? h.cost);
-        const budget = Math.min(room, 0.05 * nav, cashLeft / (1 + BUY_FEE));
+        const room = P.maxPositionPct * nav - h.shares * (lastPx.get(h.sym) ?? h.cost);
+        const budget = Math.min(room, P.addPositionPct * nav, cashLeft / (1 + BUY_FEE));
         if (budget < MIN_TRADE) continue;
         pending.push({ kind: "add", sym: h.sym, budget });
         cashLeft -= budget * (1 + BUY_FEE);
       }
     }
     if (v.hedge && m?.r20 != null && !crash) {
-      const surge = m.r20 > 5 && m.ma20 != null && m.ma60 != null && m.close > m.ma20 && m.ma20 >= m.ma60 && !(m.ma10 != null && m.close < m.ma10);
+      const surge = m.r20 > P.surgeRet20Pct && m.ma20 != null && m.ma60 != null && m.close > m.ma20 && m.ma20 >= m.ma60 && !(m.ma10 != null && m.close < m.ma10);
       const spare = cashLeft - posPct * nav;
       if (surge && spare >= MIN_TRADE) pending.push({ kind: "etf", sym: LEVER, budget: spare });
     }
@@ -455,14 +459,26 @@ function bench(d: PeriodData, from: string, to: string): { total: number; mdd: n
 
 const f1 = (x: number) => (Number.isFinite(x) ? `${x >= 0 ? "+" : ""}${x.toFixed(1)}` : "—");
 
-function run(p: PeriodConfig, splits: Array<[string, string, string]>) {
-  const t0 = Date.now();
+/** 載入一段期間的評等與資料（含避險／槓桿 ETF 日K），給 simulate 用。 */
+export function loadSimPeriod(p: PeriodConfig): PeriodData {
   const d = loadPeriod(p);
   for (const s of [INVERSE, LEVER]) {
     const cs = loadCandlesFor(p, s);
     if (!cs) throw new Error(`缺 ${s}，先跑 simRulesFetch.ts`);
     etf.set(s, cs);
   }
+  return d;
+}
+
+/** 保守派引擎（ALL 整套）＋指定參數的變體：部位、候選寬度、所有門檻都照參數（Muse 提案回測用）。 */
+export function variantFromParams(key: string, cp: ConsParams): Variant {
+  const all = VARIANTS.find((v) => v.key.startsWith("ALL"))!;
+  return { ...all, key, note: "保守派引擎＋參數", maxPos: cp.maxPositions, posPct: cp.newPositionPct, candN: cp.candidateCount, cp };
+}
+
+function run(p: PeriodConfig, splits: Array<[string, string, string]>) {
+  const t0 = Date.now();
+  const d = loadSimPeriod(p);
   console.error(`${p.label} 評等完成 ${((Date.now() - t0) / 1000).toFixed(0)}s，${d.used} 檔`);
   for (const [label, from, to] of splits) {
     const b = bench(d, from, to);
@@ -496,10 +512,12 @@ function run(p: PeriodConfig, splits: Array<[string, string, string]>) {
   }
 }
 
+// 直接執行才跑報告（simProposal.ts 只 import simulate 等函式）
+const isMain = /simRules\.ts$/.test(process.argv[1] ?? "");
 const which = process.argv[2] ?? "both";
-if (which === "is" || which === "both")
+if (isMain && (which === "is" || which === "both"))
   run(IS_EXT, [
     ["樣本內 2024-10～2026-08", "2024-10-01", "2026-08-31"],
     ["近期 2026-09～2026-12-18", RECENT_FROM, "2026-12-18"],
   ]);
-if (which === "oos" || which === "both") run(OOS, [["樣本外 2022-01～2024-09", "2022-01-01", "2024-09-30"]]);
+if (isMain && (which === "oos" || which === "both")) run(OOS, [["樣本外 2022-01～2024-09", "2022-01-01", "2024-09-30"]]);

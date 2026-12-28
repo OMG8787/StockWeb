@@ -17,7 +17,7 @@ const FETCH_TIMEOUT_MS = 30_000;
 export function useSimPortfolio(trades?: number, profile: SimProfileId = "aggressive"): { data: SimPortfolioView | null; failed: boolean; retry: () => void } {
   const [data, setData] = useState<SimPortfolioView | null>(null);
   const [failed, setFailed] = useState(false);
-  const qs = [trades ? `trades=${trades}` : "", profile === "conservative" ? "profile=conservative" : ""].filter(Boolean).join("&");
+  const qs = [trades ? `trades=${trades}` : "", profile !== "aggressive" ? `profile=${profile}` : ""].filter(Boolean).join("&");
   const url = `/api/sim-portfolio${qs ? `?${qs}` : ""}`;
   const onFetch = useCallback(async () => {
     try {
@@ -45,8 +45,8 @@ export const tone = (v: number | null | undefined) => (v == null || v === 0 ? ""
 export const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** 模擬組合免責聲明：積極派 14:35 由 AI 寫每日檢討，保守派不寫；盤後定價時點已取消（舊紀錄才有）。 */
+/** 模擬組合免責聲明：積極派 14:35 由 AI 寫每日檢討，保守派與 Muse 提案不寫；盤後定價時點已取消（舊紀錄才有）。 */
 export function simDisclaimer(profile: SimProfileId): string {
-  const ai = profile === "conservative" ? "AI 不參與買賣、也不寫檢討" : "AI 只寫每日檢討";
+  const ai = profile !== "aggressive" ? "AI 不參與買賣、也不寫檢討" : "AI 只寫每日檢討";
   return `模擬交易、非投資建議：虛擬資金 100 萬元，買賣全部由本站程式依「本站綜合評等」與各路線的固定規則自動決定（${ai}）。盤中買用最佳賣價、賣用最佳買價，漲跌停鎖死視為買不到／賣不掉，單筆不超過當日成交量 5%；已計手續費與證交稅、未計最低手續費。`;
 }

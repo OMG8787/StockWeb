@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { SimProfileId } from "@/lib/simPortfolio/profiles";
+import { isConsProfile, type SimProfileId } from "@/lib/simPortfolio/profiles";
+import MuseProposalPanel from "./MuseProposalPanel";
+import SimCompareTable from "./SimCompareTable";
 import SimProfileTabs from "./SimProfileTabs";
 import MarkdownLite from "../MarkdownLite";
 import NavChart from "./NavChart";
@@ -17,14 +19,14 @@ const card = "rounded-lg border border-(--gridline) bg-(--surface-1) p-4 sm:p-5"
 
 /**
  * /portfolio 完整頁：成效、淨值走勢、持股表、AI 每日檢討、交易紀錄、規則與成交假設。
- * 2026-12-28：積極派／保守派切換（網址 ?profile=conservative 直接開保守派）。
+ * 2026-12-28：積極派／保守派／Muse 提案切換（網址 ?profile=conservative、?profile=muse 直接開）；上方路線比較、Muse 提案頁多「提案內容」。
  */
 export default function SimPortfolioPage({ initialProfile = "aggressive" }: { initialProfile?: SimProfileId }) {
   const [profile, setProfile] = useState<SimProfileId>(initialProfile);
   const { data, failed, retry } = useSimPortfolio(undefined, profile);
   const change = (p: SimProfileId) => {
     setProfile(p);
-    window.history.replaceState(null, "", p === "conservative" ? "/portfolio?profile=conservative" : "/portfolio");
+    window.history.replaceState(null, "", p !== "aggressive" ? `/portfolio?profile=${p}` : "/portfolio");
   };
   const tabs = <SimProfileTabs value={profile} onChange={change} />;
   if (!data)
@@ -34,7 +36,8 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
         <SimLoadState failed={failed} onRetry={retry} />
       </div>
     );
-  const cons = data.profile === "conservative";
+  const cons = isConsProfile(data.profile ?? "aggressive");
+  const muse = data.profile === "muse";
   const perf = data.perf;
   const r = data.rules;
   // 00631L 是 2026-10-07 才加的對照：舊資料沒有基準價，從第一次記到的那天起算；建倉當天就有的與其他對照同一天。
@@ -49,10 +52,16 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
       <p className="rounded-md border border-(--gridline) bg-(--page-plane) px-3 py-2 text-[13px] leading-relaxed text-(--text-secondary)">
         ⚠️ {simDisclaimer(profile)}
       </p>
+      <SimCompareTable />
+      {muse && <MuseProposalPanel data={data} onChanged={retry} />}
       {!data.started || !perf ? (
         <section className={card}>
           <p className="text-sm text-(--text-secondary)">
-            {data.enabled ? "還沒開始，下一個交易時點自動建倉。" : "這個環境沒有設定資料庫，模擬投資組合未啟用。"}
+            {!data.enabled
+              ? "這個環境沒有設定資料庫，模擬投資組合未啟用。"
+              : muse && !data.proposal
+                ? "目前沒有提案，影子組合暫停。"
+                : "還沒開始，下一個盤中時點（09:30、11:00、12:30）自動建倉。"}
           </p>
         </section>
       ) : (
