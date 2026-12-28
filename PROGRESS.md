@@ -462,7 +462,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - ✅ **12/28 14:55 正式站已切到 Turso**（使用者在 Vercel 加 TURSO_DATABASE_URL、TURSO_AUTH_TOKEN、改 ADMIN_SETUP_CODE 後 Redeploy）：/api/auth/setup 回 needsSetup:true，模擬組合、布告欄、預測帳本 200（空的）。剛部署時有一次 503，疑似舊主機尚未換掉，隨後正常。下一步：使用者建第一個管理員 → Muse 重新申請帳號與 API 金鑰 → 重貼布告欄公告（保守派 BP0f40、個股預測 BPa00b、規則差異回測 BP8a0a 的內容在 git 與本檔可查）→ 派驗證 agent。
 - 使用者 12/28 決定：歷史資料（類股指數、日K、成交量）**不存進 Turso，維持暫存做法**（原話：「歷史資料應該不用存進 Turso，維持之前作法即可」）。
 - Opus agent（15:20 派出，限時 120 分鐘）：回測「往哪裡布局」分組規則（使用者問「有依據嗎」→ RRG 方法有出處，但分組與 5 億／1 億門檻自訂未回測；使用者：「好，可以回測」）。scripts/backtest/rrgLayout.ts → docs/backtest/2026-12-rrg-layout.md，不改正式規則、不碰 Turso。
-- 待使用者：查 Upstash 額度重置日（重置後立刻搬移合併；免費庫約 30 天無請求會被刪）。建第一個管理員時用臨時帳號名（例如 admin-temp），避免合併撞名。
+- **待辦：Upstash 重置後搬移合併舊資料**（使用者 12/28：「那就等重置，可以先加入待辦清單」）。Upstash 用量頁只寫「76 萬／500k per month」，沒寫重置日；推測每月 1 號（未查證）→ **2027-01-01 起**先用 `scripts/migrate-redis-to-turso.ts --dry-run` 試，能讀就照 docs/turso-setup.md 搬移、逐鍵比對；合併規則：不覆蓋 Turso 已有的新資料、帳號表等 hash 逐欄合併、AustinMuse 帳號不還原（仍需的紀錄併 Austin，先問使用者）、模擬組合新舊兩份列給使用者選。不要拖：免費庫約 30 天無請求會被刪。Upstash 資料庫＝upstash-kv-green-ridge（Free、us-east-1）。建第一個管理員時用臨時帳號名（例如 admin-temp），避免合併撞名。
 - 12/28 15:58 Muse 改用新帳號 **Austin**（布告欄 BPafa626：董峻宏定案 AustinMuse 已刪除、只留 Austin，策略 8 個、模擬倉 3 個已重建）。**合併舊資料時不還原 AustinMuse 帳號**，仍需要的紀錄併到 Austin，細節先問使用者。已回覆布告欄。
 - Austin 重報 7 筆已全部標完成（6 筆今天已修；FB66d7da 5388 警示 `4a0952f`＝建立規則只等 3 秒清單、切換後快取空，改用報價查名稱；FBbc7090 alerts/check no-symbols＝名單為空，API 說明補設定方式 `e586ab1`）。回饋檢查時間 2026-12-28T08:19:39Z。
 - Sonnet agent（16:20 派出，限時 90 分鐘）：全站名詞與標題加看得到的「?」圖示（覆蓋層定位、不改 React DOM）、類股輪動加「怎麼看這張圖」說明、補 RRG 名詞。使用者原話：「我希望可以將說明都寫上來，或是名詞旁邊都有小問號，移動上去就可以看到說明，不然都會看不懂」。完成後要派驗證 agent（大改）。
