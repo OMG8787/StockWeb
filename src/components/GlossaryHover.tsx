@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { findTerms, hasTerm } from "@/lib/glossary";
 import { findSectionHelp } from "@/lib/sectionHelp";
+import { createFirstSeen } from "@/lib/glossMarkers";
+import { createMarkerLayer, MARK_CSS, type MarkCandidate, type Tip } from "./glossaryMarkers";
 
 /**
  * 全站名詞說明：滑鼠移到專有名詞上停一下就顯示說明（手機點一下）。
@@ -15,8 +17,9 @@ import { findSectionHelp } from "@/lib/sectionHelp";
  * 作法：
  * - 偵測：用瀏覽器的 caretPositionFromPoint 找出游標底下的文字節點與位置，再比對這段文字裡的名詞，
  *   並確認游標真的落在名詞的文字範圍內（不是附近的空白）。
- * - 提示：頁面上有名詞的文字用 CSS Custom Highlight API 畫虛線底線（不改動 DOM、不影響版面與其他元件）；
- *   瀏覽器不支援時沒有底線，但滑過去一樣有說明。
+ * - 提示：頁面上有名詞的文字用 CSS Custom Highlight API 畫點狀底線（不改動 DOM、不影響版面與其他元件）；
+ *   另外每個區塊每個名詞第一次出現、以及有說明的標題，旁邊畫一個小「?」（覆蓋層，見 glossaryMarkers.ts）。
+ *   連結、按鈕裡的名詞與分頁按鈕不加「?」，避免擋到點擊。
  * - 略過：導覽列（避免蓋住下拉選單）、輸入框、表格資料格、程式碼、已經有 title 的元素（避免兩個提示重疊）、標了 data-no-gloss 的區塊。
  */
 
@@ -26,15 +29,9 @@ const SCAN_DEBOUNCE_MS = 600;
 const MAX_RANGES = 1500;
 const HIGHLIGHT_NAME = "gloss-term";
 // ::highlight() 偽元素建置工具的 CSS 解析器還不認得（會報警告），所以執行時才注入樣式
-const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}){text-decoration:underline dotted;text-decoration-color:var(--text-muted,#888);text-underline-offset:3px}`;
+const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}){text-decoration-line:underline;text-decoration-style:dotted;text-decoration-color:var(--text-secondary,#555);text-decoration-thickness:2px;text-underline-offset:3px}`;
 
 const HEADING = "h1,h2,h3,[role='heading'],[role='tab']";
-
-/** 說明框內容（名詞條目或區塊標題說明） */
-interface Tip {
-  term: string;
-  text: string;
-}
 
 interface Hit {
   entry: Tip;
@@ -94,11 +91,17 @@ function hitAt(x: number, y: number): Hit | null {
   return rect ? { entry, rect } : null;
 }
 
-/** 有說明的標題畫同樣的虛線：只畫標題本身的文字（副標小字不畫），不改動版面 */
-function headingRanges(): Range[] {
+/** 畫面上看得到（手機／桌機兩套版面、收合的區塊裡看不到的不算） */
+function isShown(el: Element): boolean {
+  return el.getClientRects().length > 0 && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
+}
+
+/** 有說明的標題畫同樣的虛線與「?」：只算標題本身的文字（副標小字不算），不改動版面 */
+function headingRanges(marks: MarkCandidate[]): Range[] {
   const out: Range[] = [];
   for (const el of document.body.querySelectorAll(HEADING)) {
-    if (!sectionHelpOf(el)) continue;
+    const tip = sectionHelpOf(el);
+    if (!tip) continue;
     const own = [...el.childNodes].filter((n): n is Text => n.nodeType === Node.TEXT_NODE && !!n.textContent?.trim());
     const r = document.createRange();
     if (own.length) {
@@ -106,6 +109,8 @@ function headingRanges(): Range[] {
       r.setEnd(own[own.length - 1], own[own.length - 1].data.length);
     } else r.selectNodeContents(el);
     out.push(r);
+    // 分頁按鈕不加圖示（會擋到點擊）
+    if (el.getAttribute("role") !== "tab" && isShown(el)) marks.push({ el, range: r, tip });
   }
   return out;
 }
@@ -113,27 +118,44 @@ function headingRanges(): Range[] {
 type HighlightApi = { highlights?: Map<string, unknown> };
 type HighlightCtor = new (...ranges: Range[]) => unknown;
 
-/** 掃整頁文字，把有名詞的範圍登記成 CSS highlight（畫底線用） */
-function scanHighlights() {
+/** 不在名詞旁加圖示的地方：可點的元素（圖示會擋到）與圖表 */
+const NO_MARK = "a,button,summary,label,[role='button'],[role='tab'],svg";
+const BLOCK = "section,article,dialog";
+
+/** 掃整頁文字：有名詞的範圍登記成 CSS highlight（畫底線用），回傳要加「?」的位置 */
+function scanPage(): MarkCandidate[] {
+  const marks: MarkCandidate[] = [];
   const api = (typeof CSS !== "undefined" ? (CSS as unknown as HighlightApi) : null)?.highlights;
   const Ctor = (globalThis as unknown as { Highlight?: HighlightCtor }).Highlight;
-  if (!api || !Ctor) return;
-  const ranges: Range[] = headingRanges();
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const ranges: Range[] = headingRanges(marks);
+  const firstSeen = createFirstSeen<Element>();
+  let lastHeading: Element | null = null;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n && ranges.length < MAX_RANGES; n = walker.nextNode()) {
+    if (n instanceof Element) {
+      if (n.matches(HEADING) && n.getAttribute("role") !== "tab") lastHeading = n;
+      continue;
+    }
     const t = n as Text;
-    if (t.data.length < 2 || !hasTerm(t.data)) continue;
-    if (t.parentElement?.closest(EXCLUDE)) continue;
-    const heading = t.parentElement?.closest(HEADING);
+    const parent = t.parentElement;
+    if (!parent || t.data.length < 2 || !hasTerm(t.data)) continue;
+    if (parent.closest(EXCLUDE)) continue;
+    const heading = parent.closest(HEADING);
     if (heading && sectionHelpOf(heading)) continue;
+    // 「區塊」＝最近的標題之後；標題在別的 section／article 裡時以自己所在的 section／article 為準
+    const section = parent.closest(BLOCK);
+    const block = lastHeading && (!section || section.contains(lastHeading)) ? lastHeading : (section ?? document.body);
+    const markable = !parent.closest(NO_MARK) && isShown(parent);
     for (const h of findTerms(t.data)) {
       const r = document.createRange();
       r.setStart(t, h.start);
       r.setEnd(t, h.end);
       ranges.push(r);
+      if (markable && firstSeen(block, h.entry.term)) marks.push({ el: parent, range: r, tip: h.entry });
     }
   }
-  api.set(HIGHLIGHT_NAME, new Ctor(...ranges));
+  if (api && Ctor) api.set(HIGHLIGHT_NAME, new Ctor(...ranges));
+  return marks;
 }
 
 export default function GlossaryHover() {
@@ -142,6 +164,13 @@ export default function GlossaryHover() {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
+    const marks = createMarkerLayer();
+    /** 游標或手指在「?」上就直接回那個圖示的說明 */
+    const hitMark = (x: number, y: number): Hit | null => {
+      const el = document.elementFromPoint(x, y);
+      const entry = marks.tipOf(el);
+      return el && entry ? { entry, rect: el.getBoundingClientRect() } : null;
+    };
     let dwell: ReturnType<typeof setTimeout> | null = null;
     let pending: Hit | null = null;
     let raf = 0;
@@ -163,7 +192,7 @@ export default function GlossaryHover() {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        const hit = hitAt(lastX, lastY);
+        const hit = hitMark(lastX, lastY) ?? hitAt(lastX, lastY);
         if (!hit) return hide();
         if (pending?.entry.text === hit.entry.text && Math.abs(pending.rect.left - hit.rect.left) < 2 && Math.abs(pending.rect.top - hit.rect.top) < 2) return;
         if (dwell) clearTimeout(dwell);
@@ -175,6 +204,12 @@ export default function GlossaryHover() {
 
     // 手機：點一下名詞顯示說明（點在連結或按鈕上時不攔截，照原本的功能走）；再點別處收起
     function onTap(e: PointerEvent) {
+      const mark = hitMark(e.clientX, e.clientY);
+      if (mark) {
+        pending = mark;
+        setTip(mark);
+        return;
+      }
       if (e.pointerType === "mouse") return;
       const target = e.target as Element | null;
       if (target?.closest("a,button,[role='button'],label,summary")) return hide();
@@ -186,39 +221,71 @@ export default function GlossaryHover() {
     }
 
     const style = document.createElement("style");
-    style.textContent = HIGHLIGHT_CSS;
+    style.textContent = HIGHLIGHT_CSS + MARK_CSS;
     document.head.appendChild(style);
 
+    // 節流而不是防抖：報價持續更新時也一定會掃到
     const timers: { scan: ReturnType<typeof setTimeout> | null } = { scan: null };
+    const runScan = () => {
+      timers.scan = null;
+      marks.setCandidates(scanPage());
+    };
     const scheduleScan = () => {
-      if (timers.scan) clearTimeout(timers.scan);
+      if (timers.scan) return;
       timers.scan = setTimeout(() => {
-        const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
-        if (ric) ric(scanHighlights);
-        else scanHighlights();
+        const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+        if (ric) ric(runScan, { timeout: 1000 });
+        else runScan();
       }, SCAN_DEBOUNCE_MS);
     };
-    const observer = new MutationObserver(scheduleScan);
+    // 自己圖示層的變動不算
+    const observer = new MutationObserver((records) => {
+      if (records.every((r) => marks.owns(r.target))) return;
+      marks.schedule();
+      scheduleScan();
+    });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const resizeObserver = new ResizeObserver(marks.schedule);
+    resizeObserver.observe(document.body);
     scheduleScan();
+
+    const onScroll = () => {
+      hide();
+      marks.schedule();
+    };
+    // 版面切換（視窗寬度、收合展開、只換 class 的分頁）不一定有節點變動
+    window.addEventListener("resize", scheduleScan, { passive: true });
+    document.addEventListener("toggle", scheduleScan, true);
+    document.addEventListener("click", scheduleScan, { passive: true });
+    document.addEventListener("transitionend", marks.schedule, { passive: true });
+    document.addEventListener("animationend", marks.schedule, { passive: true });
 
     document.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointerup", onTap, { passive: true });
-    document.addEventListener("pointerdown", (e) => e.pointerType === "mouse" && hide(), { passive: true });
-    document.addEventListener("scroll", hide, { passive: true, capture: true });
+    const onDown = (e: PointerEvent) => e.pointerType === "mouse" && hide();
+    document.addEventListener("pointerdown", onDown, { passive: true });
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
     document.addEventListener("keydown", hide, { passive: true });
     // 觸控點完手指離開會送 pointerleave，不能因此關掉剛顯示的提示：只有滑鼠移出視窗才關
     const onLeave = (e: PointerEvent) => e.pointerType === "mouse" && hide();
     document.documentElement.addEventListener("pointerleave", onLeave);
     return () => {
       observer.disconnect();
+      resizeObserver.disconnect();
+      marks.destroy();
       style.remove();
       if (timers.scan) clearTimeout(timers.scan);
       if (dwell) clearTimeout(dwell);
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onTap);
-      document.removeEventListener("scroll", hide, true);
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", scheduleScan);
+      document.removeEventListener("toggle", scheduleScan, true);
+      document.removeEventListener("click", scheduleScan);
+      document.removeEventListener("transitionend", marks.schedule);
+      document.removeEventListener("animationend", marks.schedule);
       document.removeEventListener("keydown", hide);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       (CSS as unknown as HighlightApi).highlights?.delete(HIGHLIGHT_NAME);
