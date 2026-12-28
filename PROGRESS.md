@@ -302,6 +302,8 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
 
 ## 常見雷區索引（遇到類似症狀，先搜尋這裡，再決定要不要重新除錯）
 
+- vitest 全部「Cannot read properties of undefined (reading 'config')」、Tests no tests → 工作目錄的磁碟代號是小寫 d:（Bash 用 /d/ 進目錄時會這樣），vitest 載入兩份模組；改從 PowerShell `D:\claude\StockWeb` 或 `cd /D/claude/StockWeb` 再跑 → 2026-12-28「RUN  v4.1.11 d:/claude/StockWeb」
+- 模擬組合開盤時點沒交易、lastRun 停在上個交易日 → 先手動打 /api/cron/sim-portfolio 看 reason；12/28 09:30、09:35 是「抓不到 0050 報價」（MIS 開盤逾時），排程每 5 分鐘會重試，手動觸發即成功 → 2026-12-28「抓不到 0050 報價（下一次預熱再試）」
 - **盤中個股報價是前一天的、或某段時間一直不更新（cacheAgeSec 遠大於 TTL）**：不是 TTL 太長。①SWR 寬限期是寫入時算的（收盤後 3 天），要在讀取當下用目前規則重算；②Vercel 多 instance，抓證交所失敗的那台會一直回自己記憶體的舊值，要改用 Redis 較新的值。量測用 `scripts/measure-latency.py`。→ 工作日誌 2026-12-23，搜尋「adoptNewerShared」。
 - **AI 代理（Muse）的瀏覽器小工具打 API 被擋（CORS）**：proxy 只對 /api/* 的預檢與帶 swk_ 金鑰的回應加 CORS，不送 Allow-Credentials；規則唯一來源 lib/auth/apiCors.ts。→ 工作日誌 2026-12-23，搜尋「apiCors」。
 
@@ -440,7 +442,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-28 09:10 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
 **進行中（12/28 09:10）**
-- Sonnet 驗證 agent（09:08 派出，限時 35 分鐘）：正式站驗保守派（API ?profile=conservative 的 ruleNotes／lastDecision、09:30 首次決策、/portfolio 切換 1280／375、首頁卡切換、焦點排行）＋ /global 個股預測面板。中斷就重派、只驗沒驗到的項目。
+- ✅ Sonnet 驗證 agent 09:38 回報：/portfolio 切換、首頁卡、焦點排行、/global 個股預測都通過。保守派 09:30 決策沒出現：兩派都因「抓不到 0050 報價」失敗（09:30、09:35 兩次），09:38 我手動打 /api/cron/sim-portfolio 後兩派都完成。積極派成交 1 筆；保守派看了 9 檔候選、下單 0 筆，因為加權前一日 38,040 低於 20 日線 38,931，暫停買進。60 日報酬 −20.8% 已用指數日K核對正確。驗證 agent 另外抓到保守派沿用了積極派的免責聲明（AI 寫檢討、盤後定價 14:30），已改成依路線產生（`simDisclaimer`）。「最近一次決策」區塊有資料後的畫面還沒用瀏覽器看過。
 - ✅ 保守派 AI 模擬組合完成（分身 agent `5127ff2` `e84f790` `84b8f0b`，API changelog `0b3395a`）：使用者 12/28 原話「我希望有不同路線1積極派2.保守派 然後可以看積極、保守派AI各自買甚麼」。規則＝scripts/backtest/simRules.ts 的 ALL 變體，積極派不動，Redis key 是 sim-portfolio:conservative:v1:state。布告欄第二則公告 BP0f40cd7bc5d84ea8：新 API、請 AI 兩派一起追蹤並回測回報。正式站 09:04 started=false、ruleNotes 9 條，等 09:30 第一次決策。
 - ✅ 個股預測 `e0c2854`（公告 BPa00b1bb513b34d17）；小奧 12/28 已寫 3 筆。
 - ✅ FB7f120a42d9274286 布蘭特計分已修 `66f97cb` `9b7bc00` `f2c1776`，**12/29 08:00 後確認重算結果**（以 12/24 收盤→12/28 收盤）。

@@ -11,7 +11,7 @@ import AllocationBar from "./AllocationBar";
 import SimPortfolioHoldingsTable from "./SimPortfolioHoldingsTable";
 import HoldingBasisList from "./HoldingBasisList";
 import SimLoadState from "./SimLoadState";
-import { fmtTime, ntd, pct, SIM_DISCLAIMER, tone, useSimPortfolio } from "./useSimPortfolio";
+import { fmtTime, ntd, pct, simDisclaimer, tone, useSimPortfolio } from "./useSimPortfolio";
 
 const card = "rounded-lg border border-(--gridline) bg-(--surface-1) p-4 sm:p-5";
 
@@ -47,7 +47,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
         <p className="text-[13px] text-(--text-secondary)">{data.profileSummary}</p>
       </div>
       <p className="rounded-md border border-(--gridline) bg-(--page-plane) px-3 py-2 text-[13px] leading-relaxed text-(--text-secondary)">
-        ⚠️ {SIM_DISCLAIMER}
+        ⚠️ {simDisclaimer(profile)}
       </p>
       {!data.started || !perf ? (
         <section className={card}>
@@ -263,7 +263,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
             {r.maxPositionPct}%；現價跌破上一個時點記下的「持有中出場價」就全部賣出。當天買的不因評等當天賣（停損除外）、當天賣的不買回。
           </li>}
           <li>
-            成本：手續費買賣各 {r.buyFeeRate}%、賣出證交稅 {r.sellTaxRate}%，逐項無條件捨去到元；股數以 1 股為單位（整張以外用零股），未計滑價與最低手續費。
+            成本：手續費買賣各 {r.buyFeeRate}%、賣出證交稅 {r.sellTaxRate}%（ETF 0.1%），逐項無條件捨去到元；股數以 1 股為單位（整張以外用零股），未計滑價與最低手續費。
           </li>
           {!cons && <li>
             學習：每筆交易依據的評等記進評等紀錄（來源「AI模擬投資組合」），由每日學習工作算 1／5／20 日獎勵；平倉時另算「扣成本報酬 − 同期加權指數」獎勵；每天收盤後 AI

@@ -6,7 +6,7 @@ import type { SimProfileId } from "@/lib/simPortfolio/profiles";
 import SimProfileTabs from "./SimProfileTabs";
 import AllocationBar from "./AllocationBar";
 import SimLoadState from "./SimLoadState";
-import { fmtTime, ntd, pct, SIM_DISCLAIMER, tone, useSimPortfolio } from "./useSimPortfolio";
+import { fmtTime, ntd, pct, simDisclaimer, tone, useSimPortfolio } from "./useSimPortfolio";
 
 /** 首頁卡片顯示的持股與交易筆數。 */
 const CARD_HOLDINGS = 4;
@@ -109,7 +109,7 @@ export default function SimPortfolioCard() {
               </ul>
             </div>
           </div>
-          <p className="mt-3 text-[12px] leading-relaxed text-(--text-muted)">{SIM_DISCLAIMER}</p>
+          <p className="mt-3 text-[12px] leading-relaxed text-(--text-muted)">{simDisclaimer(profile)}</p>
         </>
       )}
     </section>
