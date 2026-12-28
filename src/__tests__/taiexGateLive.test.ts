@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 const day = "2026-12-28";
 const closes = Array.from({ length: 70 }, (_, i) => 42000 - i * 50);
 let lastIsToday = true;
+let status = "open";
+vi.mock("@/lib/marketStatus", () => ({ getMarketStatus: () => status }));
 vi.mock("@/lib/pollingSchedule", () => ({ taipeiDayKey: () => day }));
 vi.mock("@/lib/data/degradedCache", () => ({
   cachedListWithDegradedEmptyTtl: (_k: string, _t: number, _d: number, load: () => Promise<unknown[]>) => load(),
@@ -33,6 +35,16 @@ describe("大盤閘門盤中用即時指數", () => {
     lastIsToday = false;
     const t = await getTaiexBelowMa(60);
     expect(t?.close).toBe(closes[closes.length - 1]);
+    expect(t?.asOf).toBeUndefined();
+  });
+
+  it("今天已收盤：用今日收盤值，但不標「盤中」（Austin 16:56 回報）", async () => {
+    const { getTaiexBelowMa } = await import("@/lib/ai/learning/regimeData");
+    lastIsToday = true;
+    status = "closed";
+    const t = await getTaiexBelowMa(60);
+    status = "open";
+    expect(t?.close).toBe(37778);
     expect(t?.asOf).toBeUndefined();
   });
 });

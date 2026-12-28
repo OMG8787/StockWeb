@@ -3,6 +3,7 @@ import { fetchUsCandles } from "@/lib/data/us";
 import { getIndices } from "@/lib/data/marketIndices";
 import type { Candle } from "@/lib/data/types";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
+import { getMarketStatus } from "@/lib/marketStatus";
 import { classifyRegime, closeBelowMa, marketReturnPct, type MarketRegime } from "./regime";
 
 /** 加權指數在 Yahoo 的代號（marketHistory.ts 也用這個）。 */
@@ -70,7 +71,8 @@ export async function getTaiexBelowMa(n: number): Promise<TaiexMaTrend | null> {
     const live = (await getIndices().catch(() => [])).find((q) => q.symbol === "TAIEX");
     if (live && live.price > 0) {
       closes[closes.length - 1] = live.price;
-      asOf = new Date().toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false });
+      // 收盤後即時值就是今日收盤，不標「盤中」（2026-12-28 Austin：16:56 仍寫「盤中 16:56」）
+      if (getMarketStatus("TW") === "open") asOf = new Date().toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false });
     }
   }
   const below = closeBelowMa(closes, n);

@@ -536,7 +536,7 @@ function capUniverse(companies: UniverseEntry[]): UniverseEntry[] {
 // pre-興櫃 list out of Redis for up to the full 24h TTL, making emerging
 // stocks look like they still aren't covered.
 // "-v6"：2026-10-15 加入 ETF（kind: "etf"），內容形狀改變，同上理由升版。
-const TW_UNIVERSE_CACHE_KEY = "tw-universe-full-raw-v6";
+const TW_UNIVERSE_CACHE_KEY = "tw-universe-full-raw-v7"; // v7（2026-12-28）：丟掉證交所失敗時存了 24 小時的 SEED 版
 // How long a DEGRADED (TPEx came back empty — meaning its fetch almost
 // certainly failed, since a real company listing is never actually empty)
 // merge result is trusted before the next request gets a fresh attempt.
@@ -604,7 +604,9 @@ export async function getTwUniverse(): Promise<UniverseEntry[]> {
       // 它跟 TPEx 共用同一個上游主機、失敗原因通常也一樣，所以 TPEx 成功時
       // 沒必要因為興櫃單獨失敗就把整份清單的信任期縮到 5 分鐘、害整個 TW
       // universe 每 5 分鐘重抓一次全市場。
-      const ttl = tpex.length > 0 ? TW_UNIVERSE_TTL_MS : TW_UNIVERSE_DEGRADED_TTL_MS;
+      // 2026-12-28 補：證交所清單失敗（退回內建 SEED）也要用降級 TTL——原本只看 TPEx，
+      // 正式站證交所抓失敗時 SEED 被存 24 小時，5388 中磊等上市股整天查不到（FB66d7da）。
+      const ttl = twse.length > 0 && tpex.length > 0 ? TW_UNIVERSE_TTL_MS : TW_UNIVERSE_DEGRADED_TTL_MS;
       await writeCached(TW_UNIVERSE_CACHE_KEY, merged, ttl);
       return merged;
     })();
