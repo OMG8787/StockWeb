@@ -455,6 +455,13 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - 新回報 6 筆的處理：FB2ec19 新聞背離＝不處理（Muse 註明不需改）；FBad9c7b 個股預測逐筆退回 `4f9edaf`；FBf67aaf 大盤閘門即時指數＋時間 `e894668`；FB4849 覆蓋率不足禁止買進＝已改 `98d6f81` `293df1e`（<50% 先重抓一次，仍不足暫停新買進、賣出照常、checkLog 寫缺資料代號與原因；根因只部分確定：checkLog 無超時字樣、盤後重抓 17 檔都正常，推論盤中上游暫時抓不到）。**Redis 503 時 resolve-feedback 寫不進去，恢復後要補標 FB4849 已完成**、請小奧 12/29 用 checkLog 驗證；agent 提出：大盤閘門只管 AI 名單，Muse 模擬倉的「5 日成交量前 30」來源不受閘門限制，要不要擴及待決（屬 Muse 自己的策略，傾向由 Muse 決定）；FBd99759 報價倒退＋FBd3a9d6 action-brief 開盤逾時＝Opus agent 處理中（限時 90 分鐘，13:30 派出）。兩個 agent 不改 PROGRESS，完成後 main 核對並更新。
 - **使用者新需求（12/28 13:40）**，原話：「應該說AI評估繼續做，但是要讓MUSE用API進入時可以優化，MUSE同時也會操作他自己的，然後一邊同時優化本系統AI，讓他學習哪個更好」。使用者選了「影子組合＋回測後採用」：Muse 用 API 送規則調整，系統開「Muse 提案」影子組合（同樣 100 萬）並行跑，同時自動回測；看板並列積極派／保守派／Muse 提案／Muse 自己的倉；提案在回測和實盤都贏過現行，由使用者按採用。尚未開工：等 Opus agent 完成（避免同時改 simPortfolio），且設計要把 Redis 指令量壓到最低（併進既有狀態 key、只在決策時點寫入）。
 
+**12/28 14:00 Turso 搬遷（使用者：「好，照建議做修改，然後告訴我要申請哪些東西」）**
+- 13:50 起正式站回饋、模擬組合 API 回 503（Upstash 超量）。方向：永久資料改 Turso（免費、每月讀 5 億列／寫 1,000 萬列），快取放記憶體／Runtime Cache。正式站函式區域 iad1 → Turso 建 AWS us-east-1。
+- Opus agent（14:00 派出，限時 120 分鐘）：TursoKv（實作 KvClient 全部指令）、kv.ts 有 TURSO_DATABASE_URL＋TURSO_AUTH_TOKEN 才切換（沒設行為不變）、scripts/migrate-redis-to-turso.ts（可續跑、退避重試、逐鍵比對）、docs/turso-setup.md。用本機 file: 資料庫測試，不碰正式資料。
+- 等使用者：註冊 Turso、建資料庫（us-east-1）、給資料庫網址與 token、在 Vercel 設環境變數。之後 main 跑搬移、切換、派驗證 agent。
+- Redis 恢復後要補標：FB4849（`98d6f81`）、FBd99759（`762c99c` `0ada403`）、FBd3a9d6（`308a208`）已完成。12/29 盤中驗：報價連查不倒退、09:00～09:30 action-brief 30 秒內回應、模擬倉覆蓋率閘門。
+- 影子組合（Muse 提案）排在 Turso 之後做。
+
 **下次開工清單（12/27 09:50 交接；沒有 agent 在跑、工作目錄乾淨、最新 commit 見 git log）**
 1. 每則使用者訊息先跑 `py scripts/check-feedback.py 2026-12-28T01:03:08Z`（之後用本節「AI 回饋檢查紀錄」最新時間）。
 2. **12/28（一）排定**：08:30 後 GET /api/global/predictions 看系統連動預測是否寫入（`pred:v1:*`）、當天幾筆→估算滿 30 筆計分的日期回報使用者（使用者 12/27 問「預計幾月幾號之後看到的推測數據會是準的」，已答：要等同類已計分滿 30 筆，12/28 看筆數再給日期）；09:00～09:05 驗收 FB8dd938＋FB0266（首頁 AI 模擬組合與焦點排行）＋FB145b217c 指數；11:30、13:00 Muse 看模擬倉 checkLog；收盤後 Muse 複查 FB34915（NVDA／6669）。
