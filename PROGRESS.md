@@ -75,6 +75,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
   網路/工具限制，不要照抄這段。
 
 ## 常見雷區索引（遇到類似症狀，先搜尋這裡，再決定要不要重新除錯）
+- **GitHub Actions 定時排程沒觸發或晚好幾小時**（雙榜停在一半、每日歸檔晚 3～8 小時）→ GitHub 整點附近負載高會延遲甚至丟掉排程（官方文件），`*/30` 三小時零次；cron 改非整點分鐘＋多放備援，急用就 `gh workflow run`。12/29「GitHub 排程避開整點」
 - **Vercel 寄「Function Storage limit reached」**：Hobby 部署保存空間 10 GB，超量會刪舊部署、可能擋新部署（不收費）；已用 ignoreCommand 讓只改文件的推送不部署。2026-12-29 工作日誌「Vercel Function Storage 用滿」。
 
 - 個股籌碼面「查無今日三大法人」、法人／融資／本益比／營收只有上櫃（或只有上市）有資料 → 上市或上櫃一邊抓失敗，舊 mergeTwMaps 把缺半邊的表當正常快取 1 小時；已改 cachedTwMergedMap（一邊失敗或空表只存 5 分鐘），新的全市場上市＋上櫃表一律走它 → 2026-12-29「cachedTwMergedMap」
@@ -217,11 +218,12 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 20:05 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
-**▶ 下次接手先做（12/29 20:05 使用者要求開新對話前整理）**
+**▶ 下次接手先做（12/29 20:25 更新）**
+0. 12/29 20:25 完成：FB901fe1ed（獲利警告但大漲提示＋公告時間軸 `8290309` `795b978`）、FBc40228e6（雙榜 60/60 算完）都已標完成、布告欄 BP6d8ea48a 已公告。⚠️ **GitHub 定時排程不可靠**：heavy-jobs `*/30` 三小時零次、每日歸檔晚 3～8 小時 → `89da753` 改非整點並給 market-jobs 早班加 07:37～12:40 多個備援。**12/30 07:40 起先看 market-jobs 有沒有準時起跑，沒有就 `gh workflow run market-jobs.yml` 手動觸發**；長期解法待使用者決定（cron-job.org 改打 GitHub workflow_dispatch，需要 GitHub 權杖）。
 1. 12/29 晚上做完、已上線（皆 push、全套 1445 通過）：①今日建議名單改存 Turso 兩邊共用（`32a474e`，`action-list-shared:v11:*`、lib/data/durable.ts）；②每日布告欄清單加「需要注意＋今日大事件」、改 GitHub 每輪排程後存快照 `daily-board:snapshot:v1`、API 直接回（`ceab483`，catalog 35643c6c46da，布告欄已公告）；③處置／注意股原因去 HTML（`9685272`）。使用者 12/29 原話：「整理每日清單、整理需要注意、整理大事件，然後定時會派AI打API來拿資料，此API進來後就直接吐資料」；決定權限維持「API 串接／服務金鑰」，沒有改成免登入。
-2. 12/29 18:30 後：查 `/api/agent/dual-board` 雙榜是否由 heavy-jobs 每 30 分繼續算完 → 完整後標 FBc40228e6 已完成。
+2. ✅ 雙榜已算完（手動觸發），FBc40228e6 已標完成；權重自動調整仍在長期待辦。
 3. 12/30 07:50 起：看 GitHub market-jobs 紀錄（08:00 連動、08:30 盤前、09:00／09:30 tick、每輪 `daily board snapshot ✓`）；盤中確認 Vercel 不再自己算今日建議名單（Active CPU 目標 stock-web 每天 ≲3 分，撐到約 1/23）；驗證並處理 FB18150143（九倉覆蓋率跳動）、FB2f01b670（成交量來源 0 檔）、FB3721c721。
-4. 待處理回報另有 FB901fe1ed（三一國際獲利警告卻大漲，要「獲利警告但大漲」旗標＋公告時間軸）尚未評估。
+4. ✅ FB901fe1ed 已完成（舊新聞 check 不重算，等小奧用新寫入的新聞驗收；個股網頁畫面沒加時間軸，只有 API）。
 5. cron-job.org 使用者已停用到 1/1；現在 warm-cache 只剩快取預熱，關著不影響模擬倉。1/1 建議先維持關閉或改每 15 分。
 6. 可選：使用者自行把 GEMINI_API_KEY 等加進 GitHub Secrets（目前 GitHub 端 AI 解說會缺）。
 7. 長期待辦不變：雙榜權重自動調整、Upstash→Turso 合併（2027-01-01 後）、CLAUDE.md 瘦身（28KB）、6 個超過 800 行的檔拆分（需使用者同意）、Web Push、卡片出場遠／近端、GitHub 自動修復 workflow、怎麼贏 0050。
@@ -461,6 +463,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-29 20:25：獲利警告但大漲提示＋公告時間軸；GitHub 排程修正
+- FB901fe1ed（`8290309` `795b978`）：newsCheck 加 NEWS_EARNINGS_WARNING_PATTERN，利空的獲利警告類消息股價卻大漲達背離時，flags 加提示、check.symbols 附 pricedIn／timeline；GET /api/agent/news?symbol=&timeline=天數 合併寫入的新聞、台股重大訊息、媒體新聞（港美股依代號或公司名過濾）；每日布告欄的背離也會註明。驗證：新增 9 項單元測試、全套 1450 通過、tsc、eslint；正式站實打 0631.HK、2330 時間軸正常（只剩相關的 2 筆／36 筆）。旗標本身沒在正式站寫測試新聞，避免污染資料。
+- 雙榜停在 37/60：GitHub `*/30` 排程三小時沒觸發（官方文件：整點附近負載高會延遲或丟掉）→ 手動 dispatch 算完 60/60；`89da753` cron 改非整點、market-jobs 早班加備援。
 
 ### 2026-12-29 19:50：每日布告欄清單加「需要注意＋今日大事件」、改快照直接吐
 - 使用者：「整理每日清單、整理需要注意、整理大事件，然後定時會派AI打API來拿資料，此API進來後就直接吐資料」。alerts＝清單上（AI 三派、今日建議、小奧模擬倉）的處置／注意股（getStockRiskFlags）＋今天利空或股價背離的新聞；events＝今天寫入、importance≥4 的新聞（最多 10 則）；text 這兩段排最前。market-loop 每輪排程跑完存快照（Turso `daily-board:snapshot:v1`），API 直接讀（盤中超過 15 分、其他時段超過 12 小時才現算），小奧段落即時讀。catalog 35643c6c46da。
