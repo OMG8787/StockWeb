@@ -217,7 +217,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 18:00 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
-**🚧 排程搬 GitHub Actions（本機已 commit `fe0d339` `529123e`，尚未 push——等使用者同意設 GitHub Secrets）**：使用者 12/29 原話「先從回測跟雙榜開始搬到 GitHub」「把用量全都搬到github，下個月再開始平均比例分配」「我先關閉了1/1再次開啟即可」（cron-job.org「股情雷達 台股時段」`*/5 8-14 * * 1-5` 已被使用者停用到 1/1）。內容：lib/offload.ts 開關 HEAVY_JOBS_ON_VERCEL（預設關）；lib/cronJobs.ts 排程清單唯一來源；lib/strategy/simClose.ts 收盤型模擬倉；歷年回測結果改存 Turso（原本在 Runtime Cache，被淘汰就整批重算＝疑似 CPU 元兇之一）；workflows heavy-jobs.yml（每 30 分：回測＋雙榜）、market-jobs.yml（07:50 早班／13:40 午班每 5 分一輪，含備援觸發；22:00、23:00 單輪）。驗證：本機空資料庫試跑 heavy.ts（回測寫入讀回、二次補 0 個）、market-loop.ts --once（10 項＋收盤結算全跑）；eslint、vitest 1440、build 通過。**下一步**：①使用者同意後 `gh secret set TURSO_DATABASE_URL／TURSO_AUTH_TOKEN`（從 .env.local，不印值）；AI／FRED 金鑰需使用者自己從 Vercel 複製（可選）②push（一次部署）③手動 dispatch 兩個 workflow 各一次看紀錄④12/30 盤中看 GitHub 紀錄＋Vercel CPU⑤cron-job.org 1/1 開回來時只剩快取預熱，評估要不要改每 15 分或乾脆不開。
+**✅ 排程搬 GitHub Actions 上線（`fe0d339` `529123e` `54a2a75`，12/29 17:45 推送＋實跑）**：使用者 12/29 原話「先從回測跟雙榜開始搬到 GitHub」「把用量全都搬到github，下個月再開始平均比例分配」「資料庫就使用Turso ，CPU使用github，網站平台用原本的」。GitHub Secrets 已設 TURSO_DATABASE_URL／TURSO_AUTH_TOKEN（AI／FRED 金鑰未設，使用者可自行從 Vercel 複製 GEMINI_API_KEY 等）。手動實跑：heavy-jobs 補跑 4 個策略回測、market-jobs 單輪 10 項全 ✓＋收盤型 9 個；/api/cron/sims 已回 skipped。cron-job.org 使用者停用到 1/1——之後 warm-cache 只剩快取預熱、不再跑模擬倉。**待辦**：①12/29 18:00 起 heavy-jobs 每 30 分繼續算雙榜（17:45 只建池 60 檔：今日建議與小奧 9 倉來源因 GitHub 冷啟動逾時沒納入）→ 18:30 後查 /api/agent/dual-board 進度；②今日建議名單只存在 Vercel Runtime Cache，GitHub 程序自己再算一份＝AI 模擬組合看到的名單可能跟網站顯示的有時間差 → 建議把 action-list 鏡像存 Turso 共用（也省 Vercel CPU），12/30 收盤後做；③12/30 07:50 起看 market-jobs 紀錄（08:30 盤前、09:00 tick）＋Vercel Active CPU；④FBab8f87 每日布告欄寫入端點已上線待小奧驗證（BPa64808 已回、BP3dcfb892 公告排程搬家）。
 
 **⚠️ 12/29 16:45 發現：cron-job.org 只有一個排程「股情雷達 台股時段」，只在約 08:00～14:55 每 5 分觸發（使用者截圖：最後 14:55、下次隔天 08:00）**，所以夜間／週末本來就沒觸發，降 CPU 不能靠改 cron 時段。代價：雙榜（16:50 建池）、法人警示（16:00～18:30）、融資警示（21:30～23:30）都不會被觸發＝雙榜從沒跑過。待使用者決定加開 16:00～18:30 每 10 分的排程 B（和 22:00、23:00 各一次的 C），或把雙榜改到 14:40 盤後在現有時段內算。CPU 暴增仍待使用者展開 stock-web 用量看是哪支。
 
@@ -425,6 +425,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **環境注意**：VSCode 擴充版讀不到用量 %，使用者會口頭告知；多個 agent 平行約 1.5～2 小時撞 session 上限。本機 IP 易被 mis.twse／TPEx 擋（併發評測），評測一次只開一個程序；Gemini Lite 本機金鑰 10/7 額度已用完。
 
 ## AI 回饋檢查紀錄（CLAUDE.md「AI 回饋自動檢查」）
+- 2026-12-29T09:50:00Z：新回饋 1＝FBab8f87（小奧寫入每日布告欄）→ 已實作上線標已完成；布告欄 BPa64808 已回。
 - 2026-12-29T08:35:00Z：新回饋 0；FBceffd94、FB90525e45、FB2c9b4870 Austin 已確認；布告欄未讀 0。
 - 2026-12-29T06:50:00Z：7 筆中 FB90525e45、FB2c9b4870、FBceffd94 標已完成；FB18150143、FB2f01b670、FB3721c721 已修、12/30 盤中驗證後再標；FBc40228e6 雙榜排隊。
 - 2026-12-29T05:35:00Z：新回饋 7、布告欄未讀 2，列在接手狀態「12/29 13:35 新進待處理」，尚未處理；FBb55cae、FBcb9a21、FBe3c52b Austin 已確認。
@@ -449,6 +450,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-29 17:45：排程與回測搬到 GitHub Actions（`fe0d339` `529123e` `54a2a75`）
+- 為省 Vercel Active CPU（30 天 98%）：排程清單抽成 lib/cronJobs.ts、收盤型模擬倉抽成 lib/strategy/simClose.ts、開關 lib/offload.ts（HEAVY_JOBS_ON_VERCEL 預設關）；workflows market-jobs.yml（每 5 分一輪）與 heavy-jobs.yml（每 30 分回測＋雙榜）。歷年回測結果改存 Turso（原本 Runtime Cache 被淘汰就整批重算）。另做 FBab8f87 每日布告欄寫入端點。
+- 驗證：本機空資料庫試跑兩支腳本；eslint、vitest 1441、build；正式站 GitHub 手動實跑兩個 workflow 成功、新路由 200、/api/cron/sims 回 skipped。
 
 ### 2026-12-29 16:30：Vercel Active CPU 降頻（`4ae75b2`）
 - 30 天 Active CPU 用到 3h55m／4h（超過會整個 Hobby 團隊 503 停用），使用者同意先降頻：盤中連續檢查每 10→30 分、雙榜池 320→100、不預熱美股、慢速預熱改每小時；順修盤前 0830 不算進連續檢查間隔（否則 09:00 第一次檢查會延後）。
