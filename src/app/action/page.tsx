@@ -18,7 +18,8 @@ export default function ActionPage() {
       <p className="rounded-md bg-(--page-plane) px-3 py-1.5 text-xs text-(--text-secondary)">
         🧭 這裡就是本站的推薦名單（AI 建議名單，依本站綜合評等與把握程度排出）；跟技術訊號共振、智能清單、AI 模擬組合一起比較請看{" "}
         <PermLink href="/overview" className="text-(--accent) underline">推薦總覽</PermLink>，過去推薦準不準看{" "}
-        <PermLink href="/review" className="text-(--accent) underline">推薦回顧</PermLink>。
+        <PermLink href="/review" className="text-(--accent) underline">推薦回顧</PermLink>；小奧加權評分與本站評等並列比較看{" "}
+        <PermLink href="/scoreboard/dual" className="text-(--accent) underline">雙榜比較</PermLink>。
       </p>
       <ActionBriefCard />
       <ActionListLog />

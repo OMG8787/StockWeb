@@ -31,6 +31,8 @@ const EXEMPT: Record<string, { reason: string; covers?: string[] }> = {
   "components/ActionBriefHeading.tsx::{stance.briefTitle}": { reason: "依時段而定", covers: ["今日建議", "明日操作建議", "下個交易日操作建議"] },
   'app/indicators/IndicatorsClient.tsx::{draft.id ? "編輯" : "新增"}參考指標：{draftType.label}': { reason: "新增或編輯", covers: ["新增參考指標：RSI", "編輯參考指標：RSI"] },
   'components/strategy/SimForm.tsx::{sim ? "編輯模擬倉" : "建立模擬倉"}': { reason: "新增或編輯", covers: ["編輯模擬倉", "建立模擬倉"] },
+  "app/scoreboard/dual/page.tsx::{title}": { reason: "雙榜表格的 title 屬性", covers: ["小奧評分榜", "本站評等榜"] },
+  "app/scoreboard/dual/page.tsx::{title}（{rows.length}）": { reason: "分歧清單的 title 屬性＋檔數", covers: ["小奧買、本站不買（3）", "本站買、小奧不買（2）"] },
 };
 
 const SRC = path.resolve(__dirname, "..");

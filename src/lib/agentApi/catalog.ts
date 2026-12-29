@@ -435,6 +435,15 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[5], method: "GET", path: "/api/brief-archive", title: "歷史快報", query: "from、to（YYYY-MM-DD）" },
   { group: G[5], method: "GET", path: "/api/rating-log", title: "評等紀錄（每天的本站評等與之後 1／5／20 日報酬）", query: "from、to、symbols" },
   { group: G[5], method: "GET", path: "/api/learning", title: "學習紀錄（推薦失敗檢討）" },
+  {
+    group: G[5], method: "GET", path: "/api/agent/dual-board", title: "小奧加權評分 × 本站評等雙榜：前 30、分歧、進度、權重版本（每日程式計算，省 token）",
+    query: "date（YYYY-MM-DD，預設最近一個交易日）、top（1～30，預設 30）、view（board 預設｜score＝1／5／20 日計分）",
+    example: "/api/agent/dual-board、/api/agent/dual-board?view=score",
+    returns:
+      "view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence}、museError／systemError）、divergence{museOnly（小奧買、本站不買）、systemOnly（本站買、小奧不買）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note",
+    note: "股票池＝全市場成交值前 200 檔∪今日建議∪小奧模擬倉候選（每倉最多 60 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。",
+    extraPerm: [PERM.SCOREBOARD, PERM.API],
+  },
   { group: G[5], method: "GET", path: "/api/watchlist/advice", title: "關注股的操作建議（買／賣／續抱／不買）", query: "items=TW:2330:1,US:AAPL:0（第三段 1＝有持股）" },
 
   // ───────── AI 問答與 AI 模擬組合 ─────────
@@ -502,6 +511,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "0dbb2e30b34e",
+    items: [
+      "新增 GET /api/agent/dual-board（小奧加權評分 × 本站評等雙榜，BP281b278b89db459f 第一、二階段）：每個交易日 16:50 起在同一份股票池（成交值前 200∪今日建議∪小奧模擬倉候選）上，用策略引擎算小奧策略 ST46af0f9d756a4c 的分數、用本站綜合評等算系統分數，一次回傳雙榜前 30、分歧清單（附兩邊理由與逐項命中）、計算進度、權重版本；缺資料的條件列 missing、不計分。?view=score 看雙榜前 30 的 1／5／20 交易日勝率、平均報酬、超額 vs 0050、最大回撤，依權重版本分開、舊版本保留。網頁：/scoreboard/dual（雙榜比較）。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "4360514199ec",

@@ -216,6 +216,7 @@ flowchart TD
 | 今日建議／明日操作建議 | getStockRatings（前 8 檔合格候選）＋不建議追驗證 | buildPlan（評等價位） | ✗ | getTradingStance | 頁首 marketNote | ✗（見 P-5） | 時點批次寫紀錄（不顯示） | `today-brief` |
 | 今日快報 | ✗（不做個股結論） | ✗ | ✗ | ✗（自有時點） | ✗ | ✗ | ✗ | — |
 | /scoreboard | 讀學習彙總 | — | — | — | — | — | 冠軍／挑戰者 | — |
+| 雙榜（/scoreboard/dual、GET /api/agent/dual-board） | getStockRating（不帶 source，不寫評等紀錄）＋小奧策略經 `evaluateStrategy()` | — | ✗ | ✗ | 評等本身 | ✗ | ✗（全程程式計算） | — |
 | 回測 | computeRatingCore（同一核心） | 同一核心 | — | — | 門檻同一常數 | — | — | — |
 
 ## 5. 回答後檢查矩陣
@@ -286,6 +287,8 @@ flowchart TD
 - 手續費／證交稅沿用 `lib/simPortfolio/rules.ts` 的 `buyFee`／`sellFee`（與 AI 模擬組合同一份）。
 - 日K來源與全站相同（`getChart`），已結束月份經 `lib/data/closedMonthCache.ts` 長期快取。
 - **模擬倉執行（2026-12-29）**：盤中時程唯一來源 `lib/strategy/simSlots.ts`（`planSimCheck()`：08:30 盤前觀察不成交、09:00～13:25 每 10 分鐘連續檢查、10:00／11:30／13:00 重點時點、2 分鐘內不重複決策、每日摘要 `mergeContinuousSummary()`）。所有會寫回模擬倉的入口（手動 run `runSimManual`、盤中 `simIntraday.ts`、收盤 `/api/cron/sims`、手動下單）都經 `runner.ts` 的 `withFreshSim()`＝`simLock.ts` 每倉一把鎖（kv `strategy-sim:lock:{id}`）＋鎖內 `getSimFresh()` 重讀。交易紀錄 SimTrades 新欄位 RunId／Slot／Void；`listSimHistories()` 把 Void 有值的放 `voidedTrades`，`trades` 只含有效交易，所有統計自動排除。盤中多倉共用 `sharedIntradayCache()`（2.5 分鐘）。依指標排名來源的備援在 `screen.ts` 的 `rankByMetric()`（上一次成功排名→昨收量能排名）。即時估值 `simLive.ts`（`valueSim`＋`benchBase`，不寫回）。
+
+- **小奧加權評分 × 本站評等雙榜（2026-12-29）**：`lib/dualBoard/`。`core.ts` 純邏輯（股票池合併 `mergePool()`、權重版本 `museVersionOf()`、雙榜 `museBoard()`／`systemBoard()`、分歧 `divergence()`、分批 `processBatch()`、1／5／20 日計分 `scoreBoards()`、時段 `dualBoardPhase()`）；`job.ts` 由 warm-cache 每 5 分鐘呼叫 `runDualBoardDue()`：交易日 16:50 建股票池（成交值前 200∪`getUncappedActionList()`∪小奧模擬倉 `runSources()`）並凍結小奧策略當日快照，之後每次 20 檔——小奧分數＝策略引擎 `evaluateStrategy()`（日K與其他資料用 runner 的 `DataCache`／`loadContextExtras`，跟模擬倉同一套），系統分數＝`getStockRating()`（唯一評等來源，只整理欄位不重算）；盤中不跑、沒算完延續到隔天 08:00。`store.ts`：kv `dualboard:day:v1:{日期}`（完整紀錄，180 天）、`dualboard:sums:v1`（hash，計分摘要永久保留）、`dualboard:latest:v1`、鎖 `dualboard:lock:v1`。`report.ts` 是 API 與頁面共用的組裝。系統評等版本＝`STOCK_RATING_CACHE_VERSION`（stockRating.ts），升版時雙榜計分自動分開統計。
 
 ## AI 代理 API（Muse 等；2026-12-22）
 

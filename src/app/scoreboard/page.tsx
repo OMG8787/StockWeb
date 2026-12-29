@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { readLearningSummary } from "@/lib/ai/learning/learningStore";
 import { describeBasis } from "@/lib/ai/learning/features";
 import { REGIME_LABEL } from "@/lib/ai/learning/regime";
@@ -52,6 +53,7 @@ export default async function ScoreboardPage() {
           本站綜合評等每一筆都會記錄，滿 1／5／20 個交易日後對照加權指數算成績。獎勵＝超額報酬（減加權指數）
           －交易成本 {TRADE_COST_PCT}%－最大回撤×{REWARD_MDD_PENALTY}；「等回檔／先不要買」之後超額 &gt; {MISS_EXCESS_THRESHOLD_PCT}%
           算錯失（負獎勵）、之後落後大盤算判斷正確（正獎勵）。統計需要約 1～3 個月累積才有意義。
+          小奧加權評分與本站評等的並列成績見 <Link href="/scoreboard/dual" className="text-(--accent) underline">雙榜比較</Link>。
         </p>
         <p className="text-[13px] text-(--text-muted)">
           {s

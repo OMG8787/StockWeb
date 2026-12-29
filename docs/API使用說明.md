@@ -391,7 +391,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（107 個） {#endpoints}
+## 8. API 一覽（108 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -1091,6 +1091,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：評等看板
 
+#### `GET /api/agent/dual-board` — 小奧加權評分 × 本站評等雙榜：前 30、分歧、進度、權重版本（每日程式計算，省 token）
+
+- 權限：評等看板＋API 串接
+- 網址參數：date（YYYY-MM-DD，預設最近一個交易日）、top（1～30，預設 30）、view（board 預設｜score＝1／5／20 日計分）
+- 範例：
+
+  ```json
+  /api/agent/dual-board、/api/agent/dual-board?view=score
+  ```
+- 回傳：view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence}、museError／systemError）、divergence{museOnly（小奧買、本站不買）、systemOnly（本站買、小奧不買）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note
+- 💡 股票池＝全市場成交值前 200 檔∪今日建議∪小奧模擬倉候選（每倉最多 60 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。
+
 #### `GET /api/watchlist/advice` — 關注股的操作建議（買／賣／續抱／不買）
 
 - 權限：基本行情
@@ -1121,8 +1133,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：AI 模擬組合
 - 網址參數：profile=aggressive|conservative|muse（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
-- 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews；profile、profileLabel、profileSummary；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次盤中判斷每檔買或不買的原因）
-- 💡 basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。
+- 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason、slot，含賣出）、nav、reviews；profile、profileLabel、profileSummary；premarket（今天 08:30 盤前名單，不成交：buys[{symbol、name、shares、price、amount、why}]、sells、candidates[{symbol、name、why}]、holdings[{symbol、name、shares、stopPrice、why}]、note；今天還沒產生就沒有）、tick（今天的連續檢查摘要：count、trades、last（最後一格 HHM0）、lastAt、note、holiday）、rules.slots（時點說明）；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次重點時點每檔買或不買的原因）
+- 💡 時點（三條路線相同）：08:30 盤前名單（參考前一日收盤，不成交）；09:00～13:25 每 10 分鐘連續檢查，停損、停利紀律（保守派另有獲利保護線、掛前一日低點買進）等價格觸發的出場與新買進用即時價立即撮合，trades[].slot＝那一格的 HHM0（例如 0910）；09:30、11:00、12:30 重點時點另外依評等轉弱減碼／出場、加碼並留決策紀錄；14:35 結算。basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。
 
 #### `GET /api/sim-portfolio/archive` — AI 模擬組合完整紀錄
 
@@ -1184,7 +1196,15 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`7c20d2506309`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`0dbb2e30b34e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-29
+
+- 新增 GET /api/agent/dual-board（小奧加權評分 × 本站評等雙榜，BP281b278b89db459f 第一、二階段）：每個交易日 16:50 起在同一份股票池（成交值前 200∪今日建議∪小奧模擬倉候選）上，用策略引擎算小奧策略 ST46af0f9d756a4c 的分數、用本站綜合評等算系統分數，一次回傳雙榜前 30、分歧清單（附兩邊理由與逐項命中）、計算進度、權重版本；缺資料的條件列 missing、不計分。?view=score 看雙榜前 30 的 1／5／20 交易日勝率、平均報酬、超額 vs 0050、最大回撤，依權重版本分開、舊版本保留。網頁：/scoreboard/dual（雙榜比較）。
+
+### 2026-12-29
+
+- AI 模擬組合（GET /api/sim-portfolio，積極派／保守派／Muse 提案）改盤中隨時交易：08:30 盤前名單（回應新增 premarket，不成交）、09:00～13:25 每 10 分鐘連續檢查（停損、停利紀律等價格觸發的出場與新買進即時撮合；回應新增 tick 摘要；trades[].slot 會出現 0900、0910… 這類格子代號）、09:30／11:00／12:30 重點時點另外依評等轉弱減碼／出場與加碼。評等轉弱的賣出只在重點時點判斷；同一檔同方向未成交一天只記一筆。保守派的停利紀律改成每次檢查（原本一天一次）、每日規則（期限、急跌、急漲）在當天第一次執行時跑（通常是 09:00 那次）。
 
 ### 2026-12-29
 

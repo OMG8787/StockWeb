@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_STRATEGY_CONFIG, evaluateStrategy, type StrategyConfig, type UserIndicator } from "@/lib/strategy/engine";
 import type { EvalContext } from "@/lib/strategy/indicatorCatalog";
 import {
@@ -240,5 +240,16 @@ describe("雙榜：1／5／20 日計分", () => {
   it("未完成的日子不計分", () => {
     const d2 = days.map((d, i) => (i === 0 ? { ...d, complete: false } : d));
     expect(scoreBoards(d2, [1]).find((x) => x.board === "system" && x.subset === "top" && x.version === "all")!.horizons[0].n).toBe(0);
+  });
+});
+
+describe("雙榜：排程入口", () => {
+  it("盤中與白天直接略過、不碰資料庫", async () => {
+    const store = await import("@/lib/dualBoard/store");
+    const { runDualBoardDue } = await import("@/lib/dualBoard/job");
+    const spy = vi.spyOn(store, "readLatestDate");
+    expect(await runDualBoardDue(tp("2026-12-29T10:00:00"))).toContain("略過：非計算時段");
+    expect(await runDualBoardDue(tp("2026-12-29T15:00:00"))).toContain("略過：非計算時段");
+    expect(spy).not.toHaveBeenCalled();
   });
 });
