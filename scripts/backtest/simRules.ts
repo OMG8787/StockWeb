@@ -59,7 +59,7 @@ export interface Variant {
   cp?: ConsParams;
 }
 
-const VARIANTS: Variant[] = [
+export const VARIANTS: Variant[] = [
   { key: "B0 本站現行", note: "前5候選、6檔×15%、近端停損、評等轉弱會賣、無期限" },
   { key: "A1 10檔×10%、前20候選", note: "對方部位與候選寬度", maxPos: 10, posPct: 0.1, candN: 20 },
   { key: "A2 6檔×15%、前20候選", note: "只放寬候選", candN: 20 },
@@ -110,6 +110,9 @@ interface Result {
   exposure: number;
   hedgeDays: number;
   leverDays: number;
+  /** 每個交易日收盤後的淨值（跟 dates 一一對應；依市況分開回測 regimeVariants.ts 用） */
+  dates: string[];
+  navs: number[];
 }
 
 function atr14(cs: Candle[], i: number): number | null {
@@ -199,6 +202,7 @@ export function simulate(d: PeriodData, v: Variant, from: string, to: string): R
   const etfHold = new Map<string, { shares: number; invested: number }>();
   const cooldownUntil = new Map<string, number>();
   const lastPx = new Map<string, number>();
+  const navs: number[] = [];
   let peakNav = INIT, mdd = 0, buys = 0, closed = 0, wins = 0, holdSum = 0, expSum = 0, hedgeDays = 0, leverDays = 0;
   let crash = false;
   type Pending = { kind: "sell"; sym: string; frac: number; why: string } | { kind: "buy"; sym: string; budget: number; row: Row } | { kind: "add"; sym: string; budget: number } | { kind: "etf"; sym: string; budget: number } | { kind: "etfSell"; sym: string };
@@ -321,6 +325,7 @@ export function simulate(d: PeriodData, v: Variant, from: string, to: string): R
     }
 
     const nav = navAt();
+    navs.push(nav);
     peakNav = Math.max(peakNav, nav);
     mdd = Math.min(mdd, (nav / peakNav - 1) * 100);
     let invested = 0;
@@ -428,6 +433,8 @@ export function simulate(d: PeriodData, v: Variant, from: string, to: string): R
     exposure: (expSum / Math.max(1, dates.length)) * 100,
     hedgeDays,
     leverDays,
+    dates,
+    navs,
   };
 }
 

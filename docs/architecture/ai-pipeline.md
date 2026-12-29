@@ -142,6 +142,7 @@ flowchart TD
 | 台北日期 | `taipeiDayKey()`（pollingSchedule.ts） | — | 所有快取 key、評等紀錄、ask.ts 歷史期間（2026-10-06 起 ask.ts 也改用它） |
 | 較強模型重寫時點 | `actionBriefSlot()`／`dailyBriefSlot()`（aiSchedule.ts） | `ACTION_BRIEF_SLOTS_*`、`DAILY_BRIEF_SLOTS_*`、`AI_JUDGE_DAILY_CALL_LIMIT`＝10 | actionBrief.ts AI 解說層、brief.ts |
 | 市況（學習分組） | `classifyRegime()`（learning/regime.ts）＋`getMarketRegime()`（regimeData.ts） | `REGIME_MA_DAYS`＝60、`REGIME_BAND_PCT`＝2、`REGIME_SLOPE_LOOKBACK`＝20 | 評等紀錄 rg、相似案例、權重、快報存檔、backtest/weights.ts |
+| 市況階段（依市況分開回測） | `classifyPhase()`（learning/regime.ts）＝`classifyRegime()`＋崩盤 | `CRASH_RET20_PCT`＝−8 | scripts/backtest/regimeVariants.ts（建議卡與模擬組合各版本依市況計分；尚未接到正式站切換） |
 | 弱市況提示 | `marketReturnPct()`（regime.ts）＋`weakMarketNote()`（siteRating.ts） | `WEAK_MARKET_RET60_PCT`＝5（backtest `REGIME_RET60_PCT`／`REGIME_A_PCT` 直接 import 它） | 評等 marketNote、今日建議頁首、回測市況分段 |
 | 評等紀錄 key／field | `ratingLogKey()`／`ratingLogField()`（ratingLog.ts） | `RATING_LOG_KEY_PREFIX`＝`rating-log:v1:` | ratingLog、aiJudge（寫 ai 欄位）、learningStore、ratingChange |
 | 評等紀錄 → 學習紀錄欄位對應 | `ratingLogToEval()`（learningStore.ts） | — | 每日學習工作 |

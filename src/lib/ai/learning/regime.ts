@@ -51,3 +51,21 @@ export function closeBelowMa(closes: number[], n: number): boolean | null {
   const ma = closes.slice(-n).reduce((a, b) => a + b, 0) / n;
   return closes[closes.length - 1] < ma;
 }
+
+/**
+ * 市況階段：多頭／空頭／盤整之外再加「崩盤」（加權 20 日跌幅達 CRASH_RET20_PCT，優先於其他三類）。
+ * 依市況分開回測用（scripts/backtest/regimeVariants.ts，2026-12-29 使用者：不同市況要有不同邏輯，先保留各版本、依市況分開回測）。
+ * 門檻是本站自訂、在看到回測結果之前定下，之後不為了結果調整。
+ */
+export type MarketPhase = MarketRegime | "crash";
+
+export const PHASE_LABEL: Record<MarketPhase, string> = { ...REGIME_LABEL, crash: "崩盤" };
+
+/** 加權 20 日報酬（%）≤ 這個值算崩盤。 */
+export const CRASH_RET20_PCT = -8;
+
+export function classifyPhase(closes: number[]): MarketPhase | null {
+  const r20 = marketReturnPct(closes, 20);
+  if (r20 != null && r20 <= CRASH_RET20_PCT) return "crash";
+  return classifyRegime(closes);
+}

@@ -218,7 +218,7 @@ function ridge(X: number[][], y: number[], lambda = 5): number[] {
 }
 
 /** 每個月初重新訓練一次；訓練資料＝訊號日 ≤ 月初往前 21 個交易日（20 日報酬已實現）、最多往前 500 個交易日。 */
-function learnedScores(d: PeriodData): { score: Map<string, number>; weights: Array<{ month: string; w: number[]; n: number }> } {
+export function learnedScores(d: PeriodData): { score: Map<string, number>; weights: Array<{ month: string; w: number[]; n: number }> } {
   const score = new Map<string, number>();
   const weights: Array<{ month: string; w: number[]; n: number }> = [];
   const label = (r: Row) => {
@@ -250,7 +250,7 @@ function learnedScores(d: PeriodData): { score: Map<string, number>; weights: Ar
   return { score, weights };
 }
 
-interface Policy {
+export interface Policy {
   key: string;
   limit: number;
   excludeLow?: boolean;
@@ -262,7 +262,7 @@ interface Policy {
   learned?: boolean;
 }
 
-const POLICIES: Policy[] = [
+export const POLICIES: Policy[] = [
   { key: "V0 現行（前20、遠端出場價）", limit: 20, stop: "far" },
   { key: "V1 前5檔", limit: 5, stop: "far" },
   { key: "V2 排除把握程度低", limit: 20, excludeLow: true, stop: "far" },
@@ -288,7 +288,7 @@ const POLICIES: Policy[] = [
   { key: "X2 前10＋V2＋V4＋MA200最多2檔（事後）", limit: 10, excludeLow: true, stop: "trail", weakLimit: 2, weakBy: "ma200" },
 ];
 
-interface Trade {
+export interface Trade {
   date: string;
   sym: string;
   fixed: Record<number, number | null>;
@@ -301,7 +301,7 @@ interface Trade {
   daily: Array<[string, number]>;
 }
 
-function simulate(d: PeriodData, pol: Policy, learned: Map<string, number>): { trades: Trade[]; listLen: number[] } {
+export function simulate(d: PeriodData, pol: Policy, learned: Map<string, number>): { trades: Trade[]; listLen: number[] } {
   const trades: Trade[] = [];
   const listLen: number[] = [];
   const benchIdx = new Map(d.bench.map((c, i) => [c.time, i]));
@@ -399,7 +399,7 @@ function dailyT(trades: Trade[], get: (t: Trade) => number | null, lag: number):
  * 同時持有超過 slots 檔時（移出名單但還沒出場）改成等權分配。回傳累積報酬與最大回撤（%）。
  */
 /** idle：空位的報酬來源（undefined＝現金 0%）；回傳某日空位的日報酬 %（2026-12-26 加：分辨「選股不夠好」與「資金沒滿倉」） */
-function portfolioStats(trades: Trade[], dates: string[], slots: number, idle?: (date: string) => number): { total: number; mdd: number; invested: number } {
+export function portfolioStats(trades: Trade[], dates: string[], slots: number, idle?: (date: string) => number, navOut?: number[]): { total: number; mdd: number; invested: number } {
   const by = new Map<string, number[]>();
   for (const t of trades) for (const [d, r] of t.daily) by.set(d, [...(by.get(d) ?? []), r]);
   let nav = 1, peak = 1, mdd = 0, inv = 0;
@@ -408,6 +408,7 @@ function portfolioStats(trades: Trade[], dates: string[], slots: number, idle?: 
     if (rs.length) inv += Math.min(1, rs.length / slots);
     const free = Math.max(0, slots - rs.length);
     nav *= 1 + (rs.reduce((a, b) => a + b, 0) + (idle ? free * idle(d) : 0)) / Math.max(slots, rs.length) / 100;
+    navOut?.push(nav);
     peak = Math.max(peak, nav);
     mdd = Math.min(mdd, (nav / peak - 1) * 100);
   }

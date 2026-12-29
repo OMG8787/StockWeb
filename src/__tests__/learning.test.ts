@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bucketOf, featureBases, similarKey, type RatingFeatures } from "@/lib/ai/learning/features";
-import { classifyRegime } from "@/lib/ai/learning/regime";
+import { classifyPhase, classifyRegime } from "@/lib/ai/learning/regime";
 import { computeOutcome, conclusionReward, MISS_EXCESS_THRESHOLD_PCT, REWARD_MDD_PENALTY, TRADE_COST_PCT } from "@/lib/ai/learning/reward";
 import {
   computeBasisStats,
@@ -78,6 +78,14 @@ describe("市況判斷", () => {
     expect(classifyRegime(ramp(100, -0.5))).toBe("bear");
   });
   it("平盤＝盤整", () => expect(classifyRegime(Array(100).fill(100))).toBe("range"));
+  it("20 日跌幅達 8% 算崩盤，優先於空頭；跌不到 8% 照原本三類", () => {
+    const fall = (pct: number) => [...Array(100).fill(100), ...Array.from({ length: 20 }, (_, i) => 100 * (1 + (pct / 100) * ((i + 1) / 20)))];
+    expect(classifyPhase(fall(-9))).toBe("crash");
+    expect(classifyPhase(fall(-8.5))).toBe("crash");
+    expect(classifyPhase(fall(-7))).toBe(classifyRegime(fall(-7)));
+    expect(classifyPhase(ramp(100, 1))).toBe("bull");
+    expect(classifyPhase(ramp(50, 1))).toBeNull();
+  });
 });
 
 describe("獎勵計算", () => {
