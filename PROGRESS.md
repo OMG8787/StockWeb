@@ -445,7 +445,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ### 2026-12-29 15:50：Vercel Function Storage 用滿 → 只改文件不部署
 - 使用者轉來 Vercel 通知「Function Storage limit reached（10 GB）」。已查證（vercel.com/changelog/hobby-projects-now-retain-fewer-deployments-to-free-up-storage）：超量時保護範圍外的舊部署立刻刪除、目前正式版永不刪、超量可能擋新部署；不收費（Hobby 無付款方式），不升級 Pro。
-- vercel.json 加 ignoreCommand＝scripts/vercel-ignore-build.sh：跟 VERCEL_GIT_PREVIOUS_SHA（上次成功部署）比，只改 PROGRESS*.md、docs/、scripts/、*.md 就 exit 0 跳過；拿不到基準照常 build。本機模擬四種情況通過；下一筆只改 PROGRESS 的推送應顯示 CANCELED（待確認）。
+- vercel.json 加 ignoreCommand＝scripts/vercel-ignore-build.sh：跟 VERCEL_GIT_PREVIOUS_SHA（上次成功部署）比，只改 PROGRESS*.md、docs/、scripts/、*.md 就 exit 0 跳過；拿不到基準照常 build。本機模擬四種情況通過；設定生效確認見下一筆交接 commit 的 Vercel 狀態。
 
 ### 2026-12-29 15:10：模擬倉列表依報酬排序＋持股浮窗（`9ac684c`）；雙榜 agent 派出
 - 使用者：「這邊依照最終成果做UI排序，賺越多越前面」「當滑鼠放上來時要顯示目前持有的股票跟均價」→ /sim 列表依顯示中的報酬（盤中 returnPctLive，否則 returnPct）由高到低排；卡片滑鼠移上去浮出持股表（名稱、代號、股數、均價）。驗證：tsc、eslint；畫面需登入，請使用者部署後目視確認。
