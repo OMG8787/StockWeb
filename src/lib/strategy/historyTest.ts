@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { mapWithConcurrency, peekCached, writeCached } from "@/lib/data/cache";
-import { redis as durable } from "@/lib/data/kv";
+import { mapWithConcurrency } from "@/lib/data/cache";
+import { readDurable, writeDurable } from "@/lib/data/durable";
 import type { Candle } from "@/lib/data/types";
 import { backtestWarning, backtestWindow, runBacktestInBackground, unsupportedIndicators, type BacktestSegment, type BacktestSeries } from "./backtest";
 import { getBacktestCandles, loadBacktestSeries } from "./backtestData";
@@ -118,12 +118,10 @@ export function describeHistory(stored: Stored | undefined, unsupported: string[
  * 而且快取被淘汰後 Vercel 會整批重算（吃 Active CPU）。一個策略一列、60 天過期，寫入量很小。沒有資料庫時退回通用快取（本機）。
  */
 async function readStored(key: string): Promise<Stored | undefined> {
-  if (!durable) return peekCached<Stored>(key);
-  return (await durable.get<Stored>(key)) ?? undefined;
+  return readDurable<Stored>(key);
 }
 async function writeStored(key: string, value: Stored, ttlMs: number): Promise<void> {
-  if (!durable) return writeCached<Stored>(key, value, ttlMs);
-  await durable.set(key, value, { ex: Math.max(1, Math.round(ttlMs / 1000)) });
+  return writeDurable<Stored>(key, value, ttlMs);
 }
 
 export async function readHistory(cfg: StrategyConfig, indicators: UserIndicator[]): Promise<HistoryView> {

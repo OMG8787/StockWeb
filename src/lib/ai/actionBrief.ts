@@ -2,7 +2,8 @@ import { MARGIN_SIGNAL_TITLE } from "./marginSignalData";
 import { getQuote } from "@/lib/data";
 import { formatLiveQuote } from "./livePrice";
 import { confidenceText } from "./siteRating";
-import { peekCached, peekStaleCached, writeCached } from "@/lib/data/cache";
+import { peekStaleCached, writeCached } from "@/lib/data/cache";
+import { readDurable, writeDurable } from "@/lib/data/durable";
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { slotCached } from "./slotCache";
@@ -219,7 +220,7 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
   // 資料已定的時段（夜間到隔天開盤前、週末）：同一時段上一份名單的股票，只有被重新評等為不建議買進才換掉，
   // 上游抓失敗不會讓整份名單重排（見 actionStability.ts；盤中與 14:30～22:00 資料在變，不套用）。
   const epoch = frozenListEpochKey(new Date());
-  const last = epoch ? await peekCached<LastActionList>(lastActionListKey(epoch)).catch(() => undefined) : undefined;
+  const last = epoch ? await readDurable<LastActionList>(lastActionListKey(epoch)).catch(() => undefined) : undefined;
   const { text: grounding, picks: ratedPicks, listPicks: ratedListPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, degradedReasons } =
     await buildActionGrounding({ previousPicks: last?.picks });
   if (degradedReasons.length > 0) console.warn("[action-list] 輸入不完整：", degradedReasons.join("、"));
@@ -274,7 +275,7 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
   }
   // 只有輸入完整的這次才存檔當「上一份名單」（不完整的名單不能當之後的基準）。
   if (epoch && degradedReasons.length === 0) {
-    await writeCached<LastActionList>(lastActionListKey(epoch), { at: new Date().toISOString(), picks: ratings }, LAST_LIST_TTL_MS).catch(() => {});
+    await writeDurable<LastActionList>(lastActionListKey(epoch), { at: new Date().toISOString(), picks: ratings }, LAST_LIST_TTL_MS).catch(() => {});
   }
   const uncapped = uncappedListPicks.map((p) => ({ symbol: p.rating.symbol, name: p.rating.name }));
   return { grounding, picks, listPicks, uncapped, ratings, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, listAt: new Date().toISOString(), degradedReasons };
@@ -292,15 +293,41 @@ function actionListKey(day: string, mode: BriefMode): string {
   return `action-list:v11:${day}:${mode}`;
 }
 
+/**
+ * 名單在資料庫（Turso）的共用副本（2026-12-29）：排程搬到 GitHub Actions 後，AI 模擬組合在 GitHub 算名單、網站在 Vercel 算名單，
+ * 各自的快取互相看不到，兩邊會各算一份（時間差幾分鐘就可能不同，也重複吃 Vercel CPU）。改成誰先算好就寫進這裡，
+ * 另一邊在 ACTION_LIST_TTL_MS 內直接拿來用、不重算（輸入不完整的名單不寫，避免把缺資料的版本分享出去）。
+ * 只存當天＋時段一份，保留 26 小時讓 peekActionList（每日布告欄清單）隔夜也讀得到。
+ */
+function sharedActionListKey(day: string, mode: BriefMode): string {
+  return `action-list-shared:v11:${day}:${mode}`;
+}
+const ACTION_LIST_SHARED_KEEP_MS = 26 * 60 * 60_000;
+const isDegradedList = (l: ActionListLayer) => (l.degradedReasons?.length ?? 0) > 0;
+
+/** 共用副本還在 ACTION_LIST_TTL_MS 內就直接用；否則現算並寫回共用副本。 */
+async function computeOrShared(stance: TradingStance, day: string, forceRefresh: boolean): Promise<ActionListLayer> {
+  const sharedKey = sharedActionListKey(day, stance.briefMode);
+  if (!forceRefresh) {
+    const shared = await readDurable<ActionListLayer>(sharedKey).catch(() => undefined);
+    const age = shared ? Date.now() - Date.parse(shared.listAt) : Infinity;
+    if (shared && age >= 0 && age < ACTION_LIST_TTL_MS) return shared;
+  }
+  const fresh = await computeActionList(stance);
+  if (!isDegradedList(fresh)) await writeDurable(sharedKey, fresh, ACTION_LIST_SHARED_KEEP_MS).catch(() => {});
+  return fresh;
+}
+
 async function getActionList(stance: TradingStance, forceRefresh: boolean): Promise<ActionListLayer> {
-  const key = actionListKey(taipeiDayKey(), stance.briefMode);
-  const isDegraded = (l: ActionListLayer) => (l.degradedReasons?.length ?? 0) > 0;
+  const day = taipeiDayKey();
+  const key = actionListKey(day, stance.briefMode);
+  const isDegraded = isDegradedList;
   if (forceRefresh) {
-    const fresh = await computeActionList(stance);
+    const fresh = await computeOrShared(stance, day, true);
     await writeCached(key, fresh, isDegraded(fresh) ? ACTION_LIST_DEGRADED_TTL_MS : ACTION_LIST_TTL_MS);
     return fresh;
   }
-  return cachedWithDegradedPredicate(key, ACTION_LIST_TTL_MS, ACTION_LIST_DEGRADED_TTL_MS, isDegraded, () => computeActionList(stance), {
+  return cachedWithDegradedPredicate(key, ACTION_LIST_TTL_MS, ACTION_LIST_DEGRADED_TTL_MS, isDegraded, () => computeOrShared(stance, day, false), {
     staleWhileRevalidateMs: ACTION_LIST_SWR_MS,
     revalidateWaitMs: ACTION_LIST_REVALIDATE_WAIT_MS,
   });
@@ -344,7 +371,10 @@ export async function peekActionList(now = new Date()): Promise<ActionListPeek |
   const current = getTradingStance(now).briefMode;
   const modes: BriefMode[] = [current, current === "today" ? "next-open" : "today"];
   for (const mode of modes) {
-    const l = await peekStaleCached<ActionListLayer>(actionListKey(taipeiDayKey(now), mode)).catch(() => undefined);
+    const day = taipeiDayKey(now);
+    const l =
+      (await peekStaleCached<ActionListLayer>(actionListKey(day, mode)).catch(() => undefined)) ??
+      (await readDurable<ActionListLayer>(sharedActionListKey(day, mode)).catch(() => undefined));
     if (l) return { mode, picks: l.picks, ratings: l.ratings, marketPause: l.listCapNote ?? null, listAt: l.listAt };
   }
   return null;
