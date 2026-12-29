@@ -174,7 +174,7 @@ export async function GET(req: NextRequest) {
       // AI 學習循環的每日工作（評等紀錄算獎勵、更新權重／相似案例／成績看板）：盤中與當天已做完時立刻略過，
       // 實際只有收盤後第一次預熱會跑（一天一次，見 learning/learningStore.ts）。
       { label: "learning (daily)", run: () => runLearningUpdate().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
-      // AI 模擬投資組合（lib/simPortfolio）：只在 09:30／11:00／12:30 起的下單時點與 14:35 結算、且當天該時點還沒做過才交易（冪等＋鎖），
+      // AI 模擬投資組合（lib/simPortfolio）：08:30 盤前名單（不成交）、09:00～13:25 每 10 分鐘連續檢查、09:30／11:00／12:30 重點時點與 14:35 結算，當天該時點還沒做過才執行（冪等＋鎖；連續檢查沒成交只寫小摘要），
       // 其餘時間不打 Redis 直接略過。14:35 那次另寫一段 AI 檢討（一天一次 lite 呼叫）。
       // 推薦紀錄（歷史回顧）：交易日 14:40 後一天一次——記 0050 收盤、技術訊號共振股進出、補每筆紀錄的收盤價（recLedger.ts）
       { label: "rec ledger daily", run: () => runRecLedgerDaily() },

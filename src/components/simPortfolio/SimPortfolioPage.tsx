@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { isConsProfile, type SimProfileId } from "@/lib/simPortfolio/profiles";
+import type { SimPremarketPlan } from "@/lib/simPortfolio/types";
 import MuseProposalPanel from "./MuseProposalPanel";
 import SimCompareTable from "./SimCompareTable";
 import SimProfileTabs from "./SimProfileTabs";
@@ -61,7 +62,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
               ? "這個環境沒有設定資料庫，模擬投資組合未啟用。"
               : muse && !data.proposal
                 ? "目前沒有提案，影子組合暫停。"
-                : "還沒開始，下一個盤中時點（09:30、11:00、12:30）自動建倉。"}
+                : "還沒開始，下一個重點時點（09:30、11:00、12:30）自動建倉；之後盤中 09:00～13:25 每 10 分鐘連續檢查。"}
           </p>
         </section>
       ) : (
@@ -91,7 +92,16 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
                 最近一次執行：{fmtTime(data.lastRun.at)}｜{data.lastRun.note}
               </p>
             )}
+            {data.tick && (
+              <p className="mt-1 text-[12px] text-(--text-muted)">
+                {data.tick.holiday
+                  ? "今天非交易日，盤中不檢查。"
+                  : `今天連續檢查 ${data.tick.count} 次（盤中每 10 分鐘；成交與未成交 ${data.tick.trades} 筆），最近一次 ${fmtTime(data.tick.lastAt)}｜${data.tick.note}`}
+              </p>
+            )}
           </section>
+
+          {data.premarket && <PremarketCard plan={data.premarket} />}
 
           <section className={card}>
             <h2 className="font-semibold">累計報酬走勢</h2>
@@ -115,7 +125,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
             <section className={card}>
               <h2 className="font-semibold">最近一次決策{data.lastDecision ? `（${fmtTime(data.lastDecision.at)}）` : ""}</h2>
               {!data.lastDecision ? (
-                <p className="mt-2 text-sm text-(--text-muted)">盤中 09:30、11:00、12:30 判斷後會列出每一檔買或不買的原因。</p>
+                <p className="mt-2 text-sm text-(--text-muted)">重點時點 09:30、11:00、12:30 判斷後會列出每一檔買或不買的原因（盤中每 10 分鐘的連續檢查只在有交易時記在交易紀錄）。</p>
               ) : (
                 <div className="mt-2 space-y-3 text-[13px] leading-relaxed text-(--text-secondary)">
                   {data.lastDecision.notes.length > 0 && (
@@ -268,8 +278,8 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
             {r.maxVolumeSharePct}%，超過部分成交；讀不到五檔與漲跌停價時退回保守規則（漲跌幅 ≥ {r.limitLockPct}% 視為鎖死）。未成交的單記在交易紀錄並寫明原因，不續掛，下一個時點重新評估。
           </li>
           {!cons && <li>
-            持有中：每個時點重讀本站評等並套上成本（停利）——「建議出場」全賣、「建議減碼」先賣一半（只減一次）、「可分批加碼」每次最多加 {r.addPositionPct}%、單檔上限{" "}
-            {r.maxPositionPct}%；現價跌破上一個時點記下的「持有中出場價」就全部賣出。當天買的不因評等當天賣（停損除外）、當天賣的不買回。
+            持有中：重點時點（09:30、11:00、12:30）重讀本站評等並套上成本（停利）——「建議出場」全賣、「建議減碼」先賣一半（只減一次）、「可分批加碼」每次最多加 {r.addPositionPct}%、單檔上限{" "}
+            {r.maxPositionPct}%。盤中每 10 分鐘的連續檢查只看價格：現價跌破「持有中出場價」就全部賣出、停利紀律（買進後曾賺 8% 以上又跌回成本以下）先賣一半；有空位就依名單買進。評等轉弱的賣出只在重點時點判斷，避免評等盤中忽上忽下造成來回交易。當天買的不因評等當天賣（停損除外）、當天賣的不買回。
           </li>}
           <li>
             成本：手續費買賣各 {r.buyFeeRate}%、賣出證交稅 {r.sellTaxRate}%（ETF 0.1%），逐項無條件捨去到元；股數以 1 股為單位（整張以外用零股），未計滑價與最低手續費。
@@ -286,6 +296,68 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
         </ul>
       </section>
     </div>
+  );
+}
+
+/** 今天 08:30 的盤前名單（不成交；參考價＝前一日收盤）。 */
+function PremarketCard({ plan }: { plan: SimPremarketPlan }) {
+  return (
+    <section className={card}>
+      <h2 className="font-semibold">今日盤前名單（{fmtTime(plan.at)}，不成交）</h2>
+      <p className="mt-0.5 text-[12px] text-(--text-muted)">08:30 依今日名單與持股試算，參考前一日收盤價；09:00 開盤後由連續檢查用即時價實際成交，價格與股數可能不同。</p>
+      <div className="mt-2 space-y-2 text-[13px] leading-relaxed text-(--text-secondary)">
+        <div>
+          <h3 className="font-medium text-(--text-primary)">預計買進（{plan.buys.length}）</h3>
+          {plan.buys.length === 0 ? (
+            <p className="text-(--text-muted)">沒有</p>
+          ) : (
+            <ul className="mt-1 space-y-0.5">
+              {plan.buys.map((b) => (
+                <li key={b.symbol}>
+                  {b.name} <span className="text-(--text-muted)">{b.symbol}</span>：約 {b.shares.toLocaleString("en-US")} 股 @ {b.price}（約 {ntd(b.amount)} 元）｜{b.why}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {plan.sells.length > 0 && (
+          <div>
+            <h3 className="font-medium text-(--text-primary)">預計賣出（{plan.sells.length}）</h3>
+            <ul className="mt-1 space-y-0.5">
+              {plan.sells.map((x) => (
+                <li key={x.symbol}>
+                  {x.name} <span className="text-(--text-muted)">{x.symbol}</span>：{x.shares.toLocaleString("en-US")} 股｜{x.why}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {plan.holdings.length > 0 && (
+          <div>
+            <h3 className="font-medium text-(--text-primary)">持股出場價</h3>
+            <ul className="mt-1 space-y-0.5">
+              {plan.holdings.map((h) => (
+                <li key={h.symbol}>
+                  {h.name} <span className="text-(--text-muted)">{h.symbol}</span>：{h.why}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {plan.candidates.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-(--text-muted)">其他候選與不買的原因（{plan.candidates.length}）</summary>
+            <ul className="mt-1 space-y-0.5">
+              {plan.candidates.map((c) => (
+                <li key={c.symbol}>
+                  {c.name} <span className="text-(--text-muted)">{c.symbol}</span>：{c.why}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </section>
   );
 }
 

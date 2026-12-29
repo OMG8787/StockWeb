@@ -455,8 +455,8 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     note: "AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。",
   },
   { group: G[6], method: "GET", path: "/api/sim-portfolio", title: "AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派／Muse 提案三條路線）", query: "profile=aggressive|conservative|muse（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）",
-    returns: "perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews；profile、profileLabel、profileSummary；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次盤中判斷每檔買或不買的原因）",
-    note: "basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。" },
+    returns: "perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason、slot，含賣出）、nav、reviews；profile、profileLabel、profileSummary；premarket（今天 08:30 盤前名單，不成交：buys[{symbol、name、shares、price、amount、why}]、sells、candidates[{symbol、name、why}]、holdings[{symbol、name、shares、stopPrice、why}]、note；今天還沒產生就沒有）、tick（今天的連續檢查摘要：count、trades、last（最後一格 HHM0）、lastAt、note、holiday）、rules.slots（時點說明）；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次重點時點每檔買或不買的原因）",
+    note: "時點（三條路線相同）：08:30 盤前名單（參考前一日收盤，不成交）；09:00～13:25 每 10 分鐘連續檢查，停損、停利紀律（保守派另有獲利保護線、掛前一日低點買進）等價格觸發的出場與新買進用即時價立即撮合，trades[].slot＝那一格的 HHM0（例如 0910）；09:30、11:00、12:30 重點時點另外依評等轉弱減碼／出場、加碼並留決策紀錄；14:35 結算。basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。" },
   { group: G[6], method: "GET", path: "/api/sim-portfolio/archive", title: "AI 模擬組合完整紀錄", query: "kind=trades|decisions|daily、month=YYYY-MM" },
   { group: G[6], method: "GET", path: "/api/sim-portfolio/proposal", title: "Muse 提案影子組合：可調參數表、目前提案、回測、採用條件",
     returns: "tunable[{key、label、min、max、int、default、current（現行保守派）、proposal}]、proposal{id、at、by、params、reason、baseParams、backtest{periods[{label、proposalPct、currentPct、proposalMddPct、currentMddPct}]、beatsCurrent、note}}、proposalDiff[{key、label、from、to}]、adopt{backtest、live、proposalReturnPct、consReturnPct、ok、why}、shadow、proposalHistory、adoptions、currentParams、howTo" },
@@ -502,6 +502,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "4360514199ec",
+    items: [
+      "AI 模擬組合（GET /api/sim-portfolio，積極派／保守派／Muse 提案）改盤中隨時交易：08:30 盤前名單（回應新增 premarket，不成交）、09:00～13:25 每 10 分鐘連續檢查（停損、停利紀律等價格觸發的出場與新買進即時撮合；回應新增 tick 摘要；trades[].slot 會出現 0900、0910… 這類格子代號）、09:30／11:00／12:30 重點時點另外依評等轉弱減碼／出場與加碼。評等轉弱的賣出只在重點時點判斷；同一檔同方向未成交一天只記一筆。保守派的停利紀律改成每次檢查（原本一天一次）、每日規則（期限、急跌、急漲）在當天第一次執行時跑（通常是 09:00 那次）。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "7c20d2506309",

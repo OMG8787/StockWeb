@@ -24,7 +24,7 @@ export default function AllocationBar({ holdings, cash, nav }: { holdings: SimHo
       color: COLORS[i % COLORS.length],
       tip: `${h.name} ${h.symbol}\n占組合淨值 ${h.weightPct}%（市值 ${ntd(h.marketValue)} 元）\n未實現損益 ${signed(h.pnl)} 元（${pct(h.pnlPct)}，現價相對平均成本 ${h.avgCost}）`,
     })),
-    { key: "cash", label: "現金", pct: cashPct, color: CASH_COLOR, tip: `現金 ${ntd(cash)} 元\n占組合淨值 ${cashPct.toFixed(1)}%（還沒投入的部分，等下一個交易時點買進）` },
+    { key: "cash", label: "現金", pct: cashPct, color: CASH_COLOR, tip: `現金 ${ntd(cash)} 元\n占組合淨值 ${cashPct.toFixed(1)}%（還沒投入的部分，盤中連續檢查有空位與符合條件的候選就買進）` },
   ];
   return (
     <div className="mt-4">
