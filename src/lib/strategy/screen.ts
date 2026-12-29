@@ -9,6 +9,8 @@ import { combineSources, describeSource, slicePosition, periodDays, type ScreenC
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { StrategyError, getAlertConfig } from "./store";
 import { MARKET_MAP_RETRY_WAIT_MS } from "@/lib/data/marketQuoteMap";
+import { peekCached, writeCached } from "@/lib/data/cache";
+import { taipeiNow } from "@/lib/auth/accounts";
 
 export * from "./screenConfig";
 
@@ -68,13 +70,77 @@ async function tradedTwUniverse(): Promise<SearchItem[]> {
   throw new StrategyError(`全市場即時報價暫時只抓到 ${items.length} 檔（證交所報價表抓取失敗），這次無法依指標排名，下一輪再試`);
 }
 
+/**
+ * 依指標排名的備援（FB2f01b670，2026-12-29：盤中全市場報價表抓不到，成交量前 20 名整份變空、五個模擬倉無法交易）：
+ * 全市場報價表重試一次（tradedTwUniverse 內）仍失敗 →
+ *   1. 改用「上一次成功的排名」（每次成功時存進快取，最多每 10 分鐘存一次、保留 3 天；快取走 Vercel Runtime Cache，不寫 Turso）
+ *   2. 沒有就用成交量歷史（每日收盤記錄）算的「昨收量能排名」（只適用成交量類指標）
+ *   3. 都沒有才丟錯
+ * 用了備援就在 fallback 寫明是哪一種與資料時間，執行說明照實顯示。
+ */
+interface SavedRanking {
+  /** 這份排名算出的時間（台北 YYYY-MM-DD HH:mm:ss） */
+  at: string;
+  list: ScreenedStock[];
+}
+const LAST_RANK_TTL_MS = 3 * 86_400_000;
+const LAST_RANK_SAVE_EVERY_MS = 10 * 60_000;
+const lastRankSavedAt = new Map<string, number>();
+const lastRankKey = (cfg: Extract<ScreenConfig, { source: "metric" }>) => `strategy-screen:last-rank:v1:${cfg.metric}:${cfg.position}:${cfg.count}`;
+const VOLUME_METRICS = new Set<ScreenMetric>(["volume_today", "volume_5d", "volume_week", "volume_month"]);
+
+async function rankByMetric(cfg: Extract<ScreenConfig, { source: "metric" }>): Promise<{ list: ScreenedStock[]; fallback?: string }> {
+  let items: SearchItem[];
+  try {
+    items = await tradedTwUniverse();
+  } catch (err) {
+    return rankingFallback(cfg, err as Error);
+  }
+  const values = await metricValues(cfg.metric, items);
+  const ranked = items
+    .filter((i) => values.has(i.symbol))
+    .map((i) => ({ symbol: i.symbol, market: "TW" as const, name: i.name, value: values.get(i.symbol)! }))
+    .sort((a, b) => b.value - a.value);
+  const list = slicePosition(ranked, cfg.position, cfg.count);
+  const key = lastRankKey(cfg);
+  if (list.length && Date.now() - (lastRankSavedAt.get(key) ?? 0) > LAST_RANK_SAVE_EVERY_MS) {
+    lastRankSavedAt.set(key, Date.now());
+    await writeCached<SavedRanking>(key, { at: taipeiNow(), list }, LAST_RANK_TTL_MS).catch(() => {});
+  }
+  return { list };
+}
+
+async function rankingFallback(cfg: Extract<ScreenConfig, { source: "metric" }>, err: Error): Promise<{ list: ScreenedStock[]; fallback: string }> {
+  const saved = await peekCached<SavedRanking>(lastRankKey(cfg)).catch(() => undefined);
+  if (saved?.list?.length) return { list: saved.list, fallback: `${err.message}；改用上一次成功的排名（資料時間 ${saved.at}）` };
+  if (VOLUME_METRICS.has(cfg.metric)) {
+    const hist = await getVolumeHistory("TW").catch(() => null);
+    if (hist && Object.keys(hist.bySymbol).length > 0) {
+      await Promise.race([ensureTwUniverseWarm().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      const n = cfg.metric === "volume_today" ? 1 : cfg.metric === "volume_5d" ? 5 : periodDays(cfg.metric === "volume_week" ? "week" : "month", hist.lastRecordedDate);
+      const ranked = Object.entries(hist.bySymbol)
+        .filter(([, h]) => h.length > 0 && h.at(-1)! > 0)
+        .map(([symbol, h]) => {
+          const recent = h.slice(-n);
+          const sum = recent.reduce((a, b) => a + b, 0);
+          return { symbol, market: "TW" as const, name: findInUniverse(symbol, "TW")?.name ?? symbol, value: cfg.metric === "volume_5d" ? sum / recent.length : sum };
+        })
+        .sort((a, b) => b.value - a.value);
+      const list = slicePosition(ranked, cfg.position, cfg.count);
+      if (list.length) return { list, fallback: `${err.message}；改用昨收量能排名（成交量歷史，資料日 ${hist.lastRecordedDate} 收盤）` };
+    }
+  }
+  throw err;
+}
+
 /** 執行篩選，回傳股票名單（依篩選順序） */
 export async function runScreen(cfg: ScreenConfig, userId: string): Promise<ScreenedStock[]> {
   return (await runScreenWithNote(cfg, userId)).list;
 }
 
 /** 同 runScreen，另外回傳「選出 0 檔」時的原因（例如今日建議因大盤跌破 60 日線暫停） */
-async function runScreenWithNote(cfg: ScreenConfig, userId: string): Promise<{ list: ScreenedStock[]; note?: string }> {
+async function runScreenWithNote(cfg: ScreenConfig, userId: string): Promise<{ list: ScreenedStock[]; note?: string; fallback?: string }> {
+  if (cfg.source === "metric") return rankByMetric(cfg);
   const list = await runScreenList(cfg, userId);
   if (list.length > 0 || cfg.source !== "ai") return { list };
   const brief = await getActionBrief();
@@ -94,14 +160,8 @@ async function runScreenList(cfg: ScreenConfig, userId: string): Promise<Screene
     const [brief, alert] = await Promise.all([getActionBrief(), getAlertConfig(userId)]);
     return (brief.listPicks ?? brief.picks).slice(0, alert.aiPickLimit).map((p) => ({ symbol: p.symbol, market: "TW" as const, name: p.name }));
   }
-  // 依指標排名：只算當天有成交的台股
-  const items = await tradedTwUniverse();
-  const values = await metricValues(cfg.metric, items);
-  const ranked = items
-    .filter((i) => values.has(i.symbol))
-    .map((i) => ({ symbol: i.symbol, market: "TW" as const, name: i.name, value: values.get(i.symbol)! }))
-    .sort((a, b) => b.value - a.value);
-  return slicePosition(ranked, cfg.position, cfg.count);
+  // 依指標排名：只算當天有成交的台股（失敗時有備援，見 rankByMetric）
+  return (await rankByMetric(cfg)).list;
 }
 
 export interface SourceResult {
@@ -112,6 +172,8 @@ export interface SourceResult {
   errors: Array<{ index: number; message: string }>;
   /** 沒失敗但選出 0 檔的來源與原因（例如「AI 建議名單：大盤跌破 60 日線，暫停新的建議買進」） */
   emptyNotes: Array<{ index: number; message: string }>;
+  /** 主要資料抓不到、改用備援名單的來源與說明（含備援資料時間） */
+  fallbacks?: Array<{ index: number; message: string }>;
 }
 
 /**
@@ -126,11 +188,13 @@ export async function runSources(
 ): Promise<SourceResult> {
   const errors: SourceResult["errors"] = [];
   const emptyNotes: SourceResult["emptyNotes"] = [];
+  const fallbacks: NonNullable<SourceResult["fallbacks"]> = [];
   const lists: ScreenedStock[][] = [];
   for (let i = 0; i < sources.length; i++) {
     try {
       const r = await runOneSource(sources[i], userId, opts);
       lists.push(r.list);
+      if (r.fallback) fallbacks.push({ index: i, message: r.fallback });
       if (r.list.length === 0) emptyNotes.push({ index: i, message: r.note ?? "選出 0 檔" });
     } catch (err) {
       errors.push({ index: i, message: (err as Error).message });
@@ -149,6 +213,7 @@ export async function runSources(
     labels: sources.map(describeSource),
     errors,
     emptyNotes,
+    ...(fallbacks.length ? { fallbacks } : {}),
   };
 }
 
@@ -156,7 +221,7 @@ async function runOneSource(
   src: StockSource,
   userId: string,
   opts: { strategySources?: { sources: StockSource[]; mode: SourceMode } | null },
-): Promise<{ list: ScreenedStock[]; note?: string }> {
+): Promise<{ list: ScreenedStock[]; note?: string; fallback?: string }> {
   if (src.source === "all") {
     // 全市場：台股當天有成交的股票，依成交量排序（模擬倉掃描有時間上限，量大的先掃）
     return { list: (await tradedTwUniverse()).map((i) => ({ symbol: i.symbol, market: "TW" as const, name: i.name })) };
@@ -176,7 +241,8 @@ async function runOneSource(
     const r = await runSources(st.sources, st.mode, userId);
     const list = r.items.map(({ symbol, market, name }) => ({ symbol, market, name }));
     const why = [...r.errors, ...r.emptyNotes].map((e) => `${r.labels[e.index]}：${e.message}`).join("；");
-    return { list, note: list.length === 0 && why ? why : undefined };
+    const fb = (r.fallbacks ?? []).map((e) => `${r.labels[e.index]}：${e.message}`).join("；");
+    return { list, note: list.length === 0 && why ? why : undefined, ...(fb ? { fallback: fb } : {}) };
   }
   return runScreenWithNote(src, userId);
 }

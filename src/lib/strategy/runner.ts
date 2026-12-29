@@ -272,8 +272,8 @@ export function needsOf(cfg: StrategyConfig, indicators: UserIndicator[]): Set<I
  * 模擬倉的股票範圍（可複選）：每個來源各自產生名單再合併；「依策略選股」展開成策略本身的篩選。
  * 單一來源失敗（例如成交量歷史還沒累積）不影響其他來源，失敗原因寫進執行紀錄。
  */
-async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets: Target[]; errors: string[]; emptyNotes: string[] }> {
-  if (sim.sources.length === 0) return { targets: [], errors: [], emptyNotes: ["模擬倉沒有設定股票範圍"] };
+async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets: Target[]; errors: string[]; emptyNotes: string[]; fallbacks: string[] }> {
+  if (sim.sources.length === 0) return { targets: [], errors: [], emptyNotes: ["模擬倉沒有設定股票範圍"], fallbacks: [] };
   const { runSources } = await import("./screen");
   const r = await runSources(sim.sources, sim.sourceMode, sim.userId, {
     strategySources: cfg.screens.length ? { sources: cfg.screens, mode: cfg.screenMode } : null,
@@ -282,6 +282,7 @@ async function simTargets(sim: SimView, cfg: StrategyConfig): Promise<{ targets:
     targets: r.items.map((s) => ({ symbol: s.symbol, market: s.market, name: s.name })),
     errors: r.errors.map((e) => `${r.labels[e.index]}：${e.message}`),
     emptyNotes: r.emptyNotes.map((e) => `${r.labels[e.index]}：${e.message}`),
+    fallbacks: (r.fallbacks ?? []).map((e) => `${r.labels[e.index]}：${e.message}`),
   };
 }
 
@@ -347,7 +348,7 @@ export async function runSim(
   const cache = opts.cache ?? new DataCache(new Set(), mode === "intraday");
   cache.addNeeds(needsOf(cfg, indicators), rangeFor(cfg, indicators));
 
-  const { targets: universe, errors: sourceErrors, emptyNotes } = await simTargets(sim, cfg);
+  const { targets: universe, errors: sourceErrors, emptyNotes, fallbacks: sourceFallbacks } = await simTargets(sim, cfg);
   const heldTargets: Target[] = sim.positions.map((p) => ({ symbol: p.symbol, market: p.market, name: p.name }));
   const all = new Map<string, Target>();
   for (const t of [...heldTargets, ...universe]) all.set(`${t.market}:${t.symbol}`, t);
@@ -474,6 +475,7 @@ export async function runSim(
       : "") +
     (sourceErrors.length ? `；名單來源失敗：${sourceErrors.join("；")}` : "") +
     (emptyNotes.length ? `；${emptyNotes.join("；")}` : "") +
+    (sourceFallbacks.length ? `；名單來源備援：${sourceFallbacks.join("；")}` : "") +
     (qs?.stale ? `；報價可能不是即時（最後報價 ${qs.lastQuoteAt ?? "無"}），成交價以當時抓到的價格為準` : "");
   const common = { simId: sim.id, ran: true, note, ...stamp, coverage: { scanned: candidates.length, total: universe.length }, ...(qs ? { stale: qs.stale, lastQuoteAt: qs.lastQuoteAt } : {}) };
   const at = taipeiNow().slice(11, 16);
@@ -488,7 +490,7 @@ export async function runSim(
     // 連續檢查：有交易或異常（覆蓋率不足、持股缺資料、名單來源失敗、報價偏舊）才各記一筆；每次都併進當天摘要
     let checkLog: SimCheck[];
     if (slot === "cont") {
-      const notable = result.trades.length > 0 || blockBuys || heldMissing.length > 0 || sourceErrors.length > 0 || !!qs?.stale;
+      const notable = result.trades.length > 0 || blockBuys || heldMissing.length > 0 || sourceErrors.length > 0 || sourceFallbacks.length > 0 || !!qs?.stale;
       checkLog = mergeContinuousSummary(notable ? [...sim.checkLog, entry] : sim.checkLog, today, at, candidates.length, notable);
     } else checkLog = [...sim.checkLog, entry]; // 重點時點與手動：每次都記一筆（含沒交易）
     await persistSimResult(
