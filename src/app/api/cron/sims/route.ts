@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { listAllAutoSims } from "@/lib/strategy/store";
-import { DataCache, runSim, withFreshSim, type RunResult } from "@/lib/strategy/runner";
-import { searchStocks } from "@/lib/data";
+import { runClosingSims } from "@/lib/strategy/simClose";
+import { HEAVY_JOBS_ON_VERCEL } from "@/lib/offload";
 
 /**
  * 每個交易日收盤、法人資料公布後（vercel.json：台北 16:40）依策略自動交易所有開著自動交易的模擬倉。
@@ -17,36 +16,12 @@ export async function GET(req: NextRequest) {
   if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const started = Date.now();
-  // 順便觸發全市場報價表（收盤後會記一筆每日成交量，股票篩選的 5 日均量／當週／當月靠它累積），
-  // 不必依賴外部預熱排程
-  await searchStocks({ market: "TW", sortBy: "volume", sortDir: "desc" }).catch(() => []);
-  let sims;
+  // 2026-12-29 起由 GitHub Actions 跑（lib/offload.ts）；Vercel Cron 照樣會打這支，只回一句、不計算
+  if (!HEAVY_JOBS_ON_VERCEL) return NextResponse.json({ ok: true, skipped: "收盤型模擬倉改由 GitHub Actions 結算（scripts/jobs/market-loop.ts）" });
   try {
-    sims = await listAllAutoSims();
+    return NextResponse.json({ ok: true, ...(await runClosingSims(BUDGET_MS)) });
   } catch (err) {
-    // 例如試算表的 Apps Script 還是舊版、不認得 Sims 表
+    // 例如帳號資料庫讀不到 Sims 表
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 503 });
   }
-  const cache = new DataCache(new Set()); // 所有模擬倉共用：同一檔股票只抓一次
-  const results: Array<RunResult | { simId: string; error: string }> = [];
-  for (const sim of sims) {
-    if (Date.now() - started > BUDGET_MS) {
-      results.push({ simId: sim.id, error: "時間不夠，留給下一次排程" });
-      continue;
-    }
-    try {
-      // 每個模擬倉抓資料的期限＝整體剩餘時間，留 30 秒寫回
-      // 盤中型模擬倉（schedule＝intraday）已在盤中三個時點交易過，收盤只結算淨值
-      // 跟盤中檢查、手動 run 同一把鎖，鎖內重讀最新狀態（FBceffd94）；拿不到鎖最多等 20 秒，仍拿不到就留給下一次排程
-      results.push(
-        await withFreshSim(sim.id, null, "收盤結算", 20_000, (fresh) =>
-          runSim(fresh, { cache, deadline: started + BUDGET_MS - 30_000, mode: fresh.schedule === "intraday" ? "settle" : "close" }),
-        ),
-      );
-    } catch (err) {
-      results.push({ simId: sim.id, error: (err as Error).message });
-    }
-  }
-  return NextResponse.json({ ok: true, count: sims.length, results });
 }

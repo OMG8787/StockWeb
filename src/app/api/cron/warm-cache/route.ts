@@ -1,10 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { runSmartListsDue } from "@/lib/strategy/smartList";
-import { runServerAlertsDue } from "@/lib/strategy/serverAlerts";
-import { runRecLedgerDaily } from "@/lib/ai/recLedger";
-import { runDualBoardDue } from "@/lib/dualBoard/job";
 import { HEAVY_JOBS_ON_VERCEL } from "@/lib/offload";
-import { runIntradaySimChecks } from "@/lib/strategy/simIntraday";
+import { SCHEDULED_JOBS } from "@/lib/cronJobs";
 import {
   getChips,
   getChipsRatiosBatch,
@@ -28,12 +24,8 @@ import { getInstitutionalRank } from "@/lib/data/institutionalRank";
 import { getDailyBrief } from "@/lib/ai/brief";
 import { getActionBrief } from "@/lib/ai/actionBrief";
 import { getNewsFeed } from "@/lib/ai/newsfeed";
-import { runLearningUpdate } from "@/lib/ai/learning/learningStore";
-import { runSimPortfolio } from "@/lib/simPortfolio/run";
-import { runConservativePortfolio } from "@/lib/simPortfolio/runConservative";
 import { getMarketStatus } from "@/lib/marketStatus";
 import { redis } from "@/lib/data/kv";
-import { runLinkageForecastDaily } from "@/lib/global/linkageForecastJob";
 
 // Triggered every few minutes by an external scheduler (see
 // .github/workflows/warm-cache.yml — Vercel's own Cron is limited to once a
@@ -133,7 +125,7 @@ export async function GET(req: NextRequest) {
     //    快報／新聞（AI）、基本面／籌碼／財報／公告整包——變動慢、重算貴；平常沒人看就讓「過期先回舊資料、
     //    背景更新」（swrPolicy）兜底，不必每 5 分鐘都翻一遍。
     //  - 市場別：台股盤中只更新台股項目、美股盤中只更新美股項目；兩邊都休市時兩邊的 slow 項目照常 30 分鐘一次。
-    //  - 永遠執行：學習工作與 AI 模擬組合（自己會判斷時點，沒到時間幾乎不碰 Redis）。
+    //  - 排程工作（學習、AI 模擬組合、模擬倉、警示、雙榜…）：2026-12-29 起由 GitHub Actions 跑（lib/cronJobs.ts），HEAVY_JOBS_ON_VERCEL=1 才在這裡跑。
     const full = req.nextUrl.searchParams.get("full") === "1";
     // 2026-12-29 Vercel Active CPU 30 天用到 98%：slow 層由每 30 分鐘改為每小時一次（整點後第一次觸發）。
     const slowDue = full || new Date().getUTCMinutes() < 5;
@@ -172,31 +164,9 @@ export async function GET(req: NextRequest) {
       { label: "sector rrg", market: "TW", slow: true, run: () => getSectorRrg() },
       { label: "sector rrg tpex", market: "TW", slow: true, run: () => getSectorRrg("TPEX") },
       { label: "institutional rank", market: "TW", slow: true, run: () => getInstitutionalRank("total", "buy", 1, "all") },
-      // AI 學習循環的每日工作（評等紀錄算獎勵、更新權重／相似案例／成績看板）：盤中與當天已做完時立刻略過，
-      // 實際只有收盤後第一次預熱會跑（一天一次，見 learning/learningStore.ts）。
-      { label: "learning (daily)", run: () => runLearningUpdate().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
-      // AI 模擬投資組合（lib/simPortfolio）：08:30 盤前名單（不成交）、09:00～13:25 每 30 分鐘連續檢查、09:30／11:00／12:30 重點時點與 14:35 結算，當天該時點還沒做過才執行（冪等＋鎖；連續檢查沒成交只寫小摘要），
-      // 其餘時間不打 Redis 直接略過。14:35 那次另寫一段 AI 檢討（一天一次 lite 呼叫）。
-      // 推薦紀錄（歷史回顧）：交易日 14:40 後一天一次——記 0050 收盤、技術訊號共振股進出、補每筆紀錄的收盤價（recLedger.ts）
-      { label: "rec ledger daily", run: () => runRecLedgerDaily() },
-      // 小奧加權評分 × 本站評等雙榜（lib/dualBoard/job.ts）：交易日 16:50 建股票池、之後每次算一批，沒算完延續到隔天 08:00；
-      // 其餘時間（含盤中）立刻略過、不碰資料庫。全程程式計算，不呼叫 AI。
-      // 雙榜 2026-12-29 起改由 GitHub Actions 計算（lib/offload.ts）；HEAVY_JOBS_ON_VERCEL=1 才回到這裡
-      ...(HEAVY_JOBS_ON_VERCEL ? [{ label: "dual board", run: () => runDualBoardDue() }] : []),
-      // 我的智能清單：每個帳號自己設定的兩個時間到了就依策略掃描全市場（smartList.ts；沒到時間立刻略過）
-      { label: "smart lists", run: () => runSmartListsDue() },
-      // 伺服器警示：盤中每 5 分鐘、法人與融資資料公布後各一次檢查使用者設的規則（serverAlerts.ts；時段外立刻略過、不碰資料庫）
-      { label: "server alerts", run: () => runServerAlertsDue() },
-      // 策略庫「盤中型」模擬倉：08:30 盤前觀察（不成交）、09:00～13:25 每 30 分鐘連續檢查、10:00／11:30／13:00 重點時點（simIntraday.ts、simSlots.ts；時段外立刻略過）
-      { label: "strategy sims intraday", run: () => runIntradaySimChecks() },
-      // 跨指數連動預測帳本（linkageForecastJob.ts）：台北 08:00～08:25 一天一次——先計分到期的系統與 Muse 預測，再寫今天的系統預測
-      // （連動＋類股輪動）；其他時間立刻略過、不碰 Redis。
-      { label: "linkage forecast daily", run: () => runLinkageForecastDaily() },
-      { label: "sim portfolio", run: () => runSimPortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
-      // 保守派 AI 模擬組合（2026-12-28；runConservative.ts）：同樣時點、獨立狀態與鎖，不在時點時只讀一次 doneMemo 就略過
-      { label: "sim portfolio conservative", run: () => runConservativePortfolio().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
-      // Muse 提案影子組合（2026-12-28；proposal.ts）：保守派引擎＋提案參數，沒有提案時只讀一次狀態就略過
-      { label: "sim portfolio muse", run: () => runConservativePortfolio({ profile: "muse" }).then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
+      // 排程工作（模擬倉、AI 模擬組合、學習、警示、雙榜…）2026-12-29 起改由 GitHub Actions 跑（lib/cronJobs.ts、lib/offload.ts）；
+      // HEAVY_JOBS_ON_VERCEL=1 才回到這裡跟預熱一起跑。
+      ...(HEAVY_JOBS_ON_VERCEL ? SCHEDULED_JOBS : []),
     ];
     const due = entries.filter((e) => (!e.slow || slowDue) && (e.market !== "TW" || twActive) && (e.market !== "US" || usActive));
     for (const e of entries) if (!due.includes(e)) outcomes[e.label] = "本次略過（非此時段或未到更新時間）";
