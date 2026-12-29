@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveLinkedOwner } from "@/lib/auth/accountLinks";
 import { authErrorResponse, sessionFrom } from "@/lib/auth/server";
 import { StrategyError, type Owner } from "./store";
+import { SimBusyError } from "./simLock";
 
 /** 策略相關 API 共用：取登入者（proxy 已擋權限）、統一錯誤回應。 */
 export function ownerOf(req: NextRequest): Owner | null {
@@ -34,7 +35,7 @@ export async function handle(req: NextRequest, fn: (owner: Owner, linked: boolea
     const acting = await actingOwner(req, owner);
     return NextResponse.json(await fn(acting, acting.userId !== owner.userId));
   } catch (err) {
-    if (err instanceof StrategyError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof StrategyError || err instanceof SimBusyError) return NextResponse.json({ error: err.message }, { status: err.status });
     return authErrorResponse(err);
   }
 }

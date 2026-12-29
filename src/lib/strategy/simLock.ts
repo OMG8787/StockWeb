@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { redis } from "@/lib/data/kv";
-import { StrategyError } from "./store";
 
 /**
  * 模擬倉（使用者自建策略的模擬帳戶）每倉一把互斥鎖（FBceffd94，2026-12-29）：
@@ -15,10 +14,11 @@ const LOCK_TTL_SECONDS = 300; // 一次執行最久約 300 秒（Vercel 上限�
 const lockKey = (simId: string) => `strategy-sim:lock:${simId}`;
 const local = new Map<string, { token: string; at: number; holder: string }>();
 
-/** 拿不到鎖：API 回 409（StrategyError 的 status） */
-export class SimBusyError extends StrategyError {
+/** 拿不到鎖：API 回 409（lib/strategy/http.ts 的 handle() 轉換）。不繼承 StrategyError，避免鎖模組依賴 store。 */
+export class SimBusyError extends Error {
+  readonly status = 409;
   constructor(readonly holder: string, readonly since: string) {
-    super(`這個模擬倉正在執行中（${holder}，${since} 開始），請等它做完再試；同一個模擬倉同一時間只會有一個執行，不會重複交易`, 409);
+    super(`這個模擬倉正在執行中（${holder}，${since} 開始），請等它做完再試；同一個模擬倉同一時間只會有一個執行，不會重複交易`);
   }
 }
 
