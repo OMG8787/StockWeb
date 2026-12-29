@@ -7,8 +7,52 @@ import type { ConsParams } from "./profiles";
 import type { SimRatingSnapshot } from "./archive";
 import type { ConsState } from "./rulesConservative";
 
-/** 1300／1335 是 2026-10-12 以前的舊時點（舊交易紀錄還會有），現在的下單時點是 0930／1100／1230，1435 只結算與檢討 */
-export type SimSlotId = "0930" | "1100" | "1230" | "1300" | "1335" | "1435";
+/**
+ * 連續檢查的 tick 代號（2026-12-29 起；09:00～13:25 每 10 分鐘一個，例如 "0910"、"1320"），規則見 rules.ts simTickAt。
+ * 0930／1100／1230 剛好也是 tick 的格子，跟重點時點同一個代號（同一格只做一次）。
+ */
+export type SimTickId = `${"09" | "10" | "11" | "12" | "13"}${"0" | "1" | "2" | "3" | "4" | "5"}0`;
+
+/**
+ * 0830＝盤前名單（不成交）；0930／1100／1230＝重點時點；1435＝結算與檢討；其餘 tick 代號＝連續檢查（SimTickId）。
+ * 1300／1335 是 2026-10-12 以前的舊時點（舊交易紀錄還會有）。
+ */
+export type SimSlotId = "0830" | "0930" | "1100" | "1230" | "1300" | "1335" | "1435" | SimTickId;
+
+/**
+ * 盤前名單（08:30～08:59，2026-12-29 使用者：「交易時間改為0830開始就要推薦股票了」）：用今日名單與持股算出「今日預計動作」，
+ * 不成交（09:00 才開盤；參考價＝前一日收盤）。存在 state.premarket，一天寫一次。
+ */
+export interface SimPremarketPlan {
+  day: string;
+  at: string;
+  note: string;
+  /** 預計買進（參考價、股數、金額；實際以開盤後即時價成交，可能不同） */
+  buys: Array<{ symbol: string; name: string; shares: number; price: number; amount: number; why: string }>;
+  /** 預計賣出（例如前一日收盤已跌破出場價；開盤後即時確認） */
+  sells: Array<{ symbol: string; name: string; shares: number; price: number; why: string }>;
+  /** 其他候選與不買的原因 */
+  candidates: Array<{ symbol: string; name: string; why: string }>;
+  /** 持股與出場價（盤中跌破就賣） */
+  holdings: Array<{ symbol: string; name: string; shares: number; stopPrice: number | null; why: string }>;
+}
+
+/**
+ * 連續檢查摘要（另存一個小 key，store.ts readSimTick／writeSimTick）：非重點 tick 沒有交易時只更新這份，不寫整份 state。
+ * `last`＝今天最後做過的 tick 格子（"HHM0"），同一格只做一次。
+ */
+export interface SimTickSummary {
+  day: string;
+  last: string;
+  /** 今天做過的連續檢查次數（不含重點時點） */
+  count: number;
+  /** 今天連續檢查成交（含未成交）筆數 */
+  trades: number;
+  lastAt: string;
+  note: string;
+  /** 今天判定為非交易日（之後的 tick 直接略過） */
+  holiday?: boolean;
+}
 
 export interface SimHolding {
   symbol: string;
@@ -141,6 +185,8 @@ export interface SimState {
   archiveBackfilled?: boolean;
   /** 最近一次執行 */
   lastRun?: { at: string; slot: SimSlotId; day: string; note: string };
+  /** 今天（或最近一個交易日）的盤前名單 */
+  premarket?: SimPremarketPlan;
   /** 保守派專用狀態（期限、最高價、冷卻、急跌避險；積極派沒有這欄） */
   cons?: ConsState;
   /** 保守派：最近一次的逐檔決策（積極派的決策紀錄在 archive.ts 封存；保守派為省 Redis 只留最近一次） */

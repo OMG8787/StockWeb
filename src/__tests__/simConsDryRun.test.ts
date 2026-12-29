@@ -7,10 +7,13 @@ import type { SimState } from "@/lib/simPortfolio/types";
 
 const store = new Map<string, unknown>();
 const writes: string[] = [];
+const ticks = new Map<string, unknown>();
 vi.mock("@/lib/simPortfolio/store", () => ({
   simStoreEnabled: true,
   readSimState: async (p = "aggressive") => (store.get(p) ?? null),
   writeSimState: async (s: unknown, p = "aggressive") => { writes.push(p); store.set(p, JSON.parse(JSON.stringify(s))); },
+  readSimTick: async (p = "aggressive") => (ticks.get(p) ?? null),
+  writeSimTick: async (t: unknown, p = "aggressive") => { ticks.set(p, JSON.parse(JSON.stringify(t))); },
   acquireSimLock: async () => true,
   releaseSimLock: async () => {},
   readSimStateCached: async (p = "aggressive") => (store.get(p) ?? null),
@@ -70,7 +73,7 @@ describe("保守派 dry-run（記憶體 store）", () => {
     const { runConservativePortfolio } = await import("@/lib/simPortfolio/runConservative");
     const { SIM_SLOTS } = await import("@/lib/simPortfolio/rules");
     const now = new Date(`${DAY}T01:35:00Z`); // 台北 09:35
-    const res = await runConservativePortfolio({ now, slot: SIM_SLOTS[0] });
+    const res = await runConservativePortfolio({ now, slot: SIM_SLOTS.find((x) => x.id === "0930") });
     const st = store.get("conservative") as SimState;
     if (!st?.lastDecision) throw new Error(JSON.stringify(res));
     expect(writes.every((p) => p === "conservative")).toBe(true);
@@ -81,7 +84,7 @@ describe("保守派 dry-run（記憶體 store）", () => {
     expect(st.lastDecision.candidates[0].why).toContain("掛價");
 
     // 12:30 仍沒碰到 → 用當時價買進；停損＝成交價−2×ATR、meta 寫入
-    const res2 = await runConservativePortfolio({ now: new Date(`${DAY}T04:35:00Z`), slot: SIM_SLOTS[2] });
+    const res2 = await runConservativePortfolio({ now: new Date(`${DAY}T04:35:00Z`), slot: SIM_SLOTS.find((x) => x.id === "1230") });
     const st2 = store.get("conservative") as SimState;
     if (st2.holdings.length === 0) throw new Error(JSON.stringify({ res2, d: st2.lastDecision }));
     expect(st2.holdings.length).toBe(3);

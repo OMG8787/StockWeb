@@ -9,15 +9,16 @@ import type { SimState } from "./types";
  * （回測 scripts/backtest/simRules.ts 的 ALL、docs/backtest/2026-12-sim-rules-diff.md）。跟積極派（rules.ts planSimOrders）的差別：
  *  - 10 檔×10%、候選＝不套用大盤暫停的 AI 建議清單前 20；否決「離一年高點跌 >30%」「近 10 日法人買股價跌 ≥5%」；
  *    大盤 60 日報酬 < 0 時只買把握程度「高」；排序改成接近一年高點優先。
- *  - 停損＝買價 − 2×ATR14（買進後固定）；評等轉弱**不賣**；停利紀律（賺 8% 又跌回成本賣一半）保留；
+ *  - 停損＝買價 − 2×ATR14（買進後固定）；評等轉弱**不賣**；停利紀律（賺 8% 又跌回成本賣一半）保留（每次執行都檢查）；
  *    20 交易日期限＋每週延長（最多 60）；獲利保護線；停損後冷卻 20 日。
  *  - 買價：掛前一日低點（開盤跌 ≥2% 用當時價；最後一個盤中時點仍沒碰到就用當時價）。
  *  - 大盤：前一日收盤 < MA20 不買新股、不加碼；60 日報酬 < 5% 且 < MA250 新部位只買 1/4；
  *    急跌（20 日跌 >5%）持股壓到 3 檔、賣出的錢買 00632R；急漲買 00631L。
  * 成交判斷（decideFill）、費用、績效跟積極派共用 rules.ts。
  *
- * 「每日」規則（期限、停利紀律、急跌減到 3 檔、避險進出）只在當天第一次執行的盤中時點用前一個交易日的收盤判斷（跟回測「t 日收盤決策、t+1 執行」一致）；
- * 停損與保護線每個盤中時點都用當下價格檢查。
+ * 「每日」規則（期限、急跌減到 3 檔、避險進出）只在當天第一次執行的盤中時點（2026-12-29 起通常是 09:00 那次連續檢查）用前一個交易日的收盤判斷
+ * （跟回測「t 日收盤決策、t+1 執行」一致；不等 09:30，否則 09:00～09:29 的連續檢查可能先買進、09:30 才發現急跌要壓到 3 檔）；
+ * 停損、保護線每次執行都用當下價格檢查；停利紀律（價格觸發）2026-12-29 起也每次檢查（原本只在每日規則）。
  */
 
 // ── 指標 ──
@@ -245,6 +246,11 @@ export interface ConsPlanInput {
   explain?: SimPlanExplain;
   /** 參數（Muse 提案、採用調整後的保守派）；沒給＝profiles.ts CONSERVATIVE */
   params?: ConsParams;
+  /**
+   * false＝連續檢查（tick）：不加碼（加碼看評等，只在重點時點）；其餘規則照跑——停損、保護線、停利紀律每次都用當下價格，
+   * 每日規則（期限、急跌、避險）當天第一次執行時跑一次。預設 true（重點時點）。
+   */
+  focus?: boolean;
 }
 
 export interface ConsPlan {
@@ -322,15 +328,16 @@ export function planConservative(input: ConsPlanInput): ConsPlan {
       sell(h.symbol, h.shares, `買進後最高 ${fmt(meta.peak)}（賺 ${(((meta.peak / h.avgCost) - 1) * 100).toFixed(1)}%），現價跌破獲利保護線 ${fmt(line)}，全部賣出`);
       continue;
     }
-    if (!daily) {
-      why(`h:${h.symbol}`, `續抱（停損 ${h.stopPrice != null ? fmt(h.stopPrice) : "—"}${line != null ? `、保護線 ${fmt(line)}` : ""}）`);
-      continue;
-    }
-    // 3. 每日規則：停利紀律、期限
+    // 停利紀律：價格觸發，每次執行都檢查（一次）
     if (!h.reduced && takeProfitHit(h.avgCost, meta.peak, r.price, P)) {
       sell(h.symbol, halfShares(h.shares), `買進後最高賺 ${(((meta.peak / h.avgCost) - 1) * 100).toFixed(1)}%、現價跌回成本以下，停利紀律先賣一半`, { reduce: true });
       continue;
     }
+    if (!daily) {
+      why(`h:${h.symbol}`, `續抱（停損 ${h.stopPrice != null ? fmt(h.stopPrice) : "—"}${line != null ? `、保護線 ${fmt(line)}` : ""}）`);
+      continue;
+    }
+    // 3. 每日規則：期限
     if (h.buyDay === day) continue;
     const segDays = tradingDaysBetween(input.tradingDates, meta.segStart, day);
     const graceDays = meta.graceFrom != null ? tradingDaysBetween(input.tradingDates, meta.graceFrom, day) : null;
@@ -396,8 +403,8 @@ export function planConservative(input: ConsPlanInput): ConsPlan {
     count++;
   }
 
-  // 6. 加碼（評等可分批加碼、大盤不在 MA20 之下）
-  if (!gate.noBuy) {
+  // 6. 加碼（評等可分批加碼、大盤不在 MA20 之下；只在重點時點）
+  if (!gate.noBuy && input.focus !== false) {
     for (const r of held) {
       const h = byHolding.get(r.symbol);
       if (!h || !r.canAdd || selling.has(r.symbol) || !(r.price > 0)) continue;

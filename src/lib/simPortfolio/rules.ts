@@ -2,7 +2,7 @@ import type { SiteRating } from "@/lib/ai/siteRating";
 import { tradeReward } from "@/lib/ai/learning/reward";
 import { taipeiDayKey, taipeiWeekday } from "@/lib/pollingSchedule";
 import { TW_BUY_COMMISSION_RATE, TW_SELL_COMMISSION_RATE, TW_SELL_TAX_RATE } from "@/lib/tradingCosts";
-import type { SimBase, SimHolding, SimNavPoint, SimPendingOrder, SimSlotId, SimState, SimTrade } from "./types";
+import type { SimBase, SimHolding, SimNavPoint, SimPendingOrder, SimSlotId, SimState, SimTickSummary, SimTrade } from "./types";
 
 /**
  * AI 模擬投資組合：規則常數＋純邏輯（無 I/O，有測試 src/__tests__/simPortfolio.test.ts）。
@@ -55,7 +55,11 @@ export const SIM_BENCHMARK_ETF = "0050";
 /** 第二個對照組：元大台灣50正2（2 倍槓桿 ETF，只計價格）買進持有。 */
 export const SIM_LEVERAGED_ETF = "00631L";
 
-export type SimSlotKind = "continuous" | "fixed-decide" | "fixed-settle";
+/**
+ * premarket＝08:30 盤前名單（不成交）；continuous＝重點時點（完整執行：評等轉弱減碼／出場、加碼、決策封存）；
+ * tick＝連續檢查（只做價格型出場與新買進）；fixed-decide＝舊版盤後定價下單（委託中）；fixed-settle＝14:30 後以收盤價結算委託。
+ */
+export type SimSlotKind = "premarket" | "continuous" | "tick" | "fixed-decide" | "fixed-settle";
 
 export interface SimSlotDef {
   id: SimSlotId;
@@ -63,33 +67,45 @@ export interface SimSlotDef {
   start: number;
   /** 最晚到第幾分鐘（含）還算這個時點；錯過就跳過 */
   end: number;
-  /** continuous＝盤中立即撮合；fixed-decide＝盤後定價下單（委託中）；fixed-settle＝14:30 後以收盤價結算委託 */
   kind: SimSlotKind;
   label: string;
   /** 成交價規則（顯示用） */
   fill: string;
 }
 
+const LIVE_FILL = "立即撮合：買用最佳賣價、賣用最佳買價";
+
 /**
  * 執行時點（台北時間、週一～五）。由 cron-job.org 每 5 分鐘打的 /api/cron/warm-cache 順帶觸發
  * （也可手動打 /api/cron/sim-portfolio）；同一天同一時點只執行一次（store.ts 冪等＋鎖）。不用任何未來價格：
- * - 盤中 09:30、13:00：執行當下立即撮合，買進用最佳賣價、賣出用最佳買價（讀不到五檔才用最近成交價）。
- * - 13:35～14:29 下單：台股「盤後定價交易」（14:00～14:30 收單、14:30 以當日收盤價撮合，只收整張）＋零頭走「盤後零股」
- *   （13:40～14:30 集合競價、14:30 撮合）。先記成委託中，14:35 起那一輪才以收盤價結算、成交時間記 14:30。
- *   盤後零股的實際撮合價不一定等於收盤價，這裡拿不到盤後零股成交價，以收盤價近似並在成交依據註明。
- * 2026-10-06 使用者：「13:30~14:30也可以盤後交易，以14:30的成交價為主」。
- * 2026-10-12 使用者：「時間點改為 09:30、11:00、12:30」——下單時點改成三個盤中時點，取消 13:00 與 13:35 盤後定價下單；
- * 14:35 那輪（fixed-settle）保留：結算（沒有委託時就是空的）、寫收盤淨值與 AI 檢討。fixed-decide 流程與舊紀錄的 1300／1335 時點碼保留相容。
+ * 盤中一律「執行當下立即撮合，買進用最佳賣價、賣出用最佳買價」（讀不到五檔才用最近成交價；延遲備援報價不成交）。
+ * 2026-10-06 使用者：「13:30~14:30也可以盤後交易，以14:30的成交價為主」；2026-10-12 使用者：「時間點改為 09:30、11:00、12:30」
+ * ——取消 13:00 與 13:35 盤後定價下單（fixed-decide 流程與舊紀錄的 1300／1335 時點碼保留相容）。
+ * 2026-12-29 使用者：「交易時間改為0830開始就要推薦股票了，然後如果有好的買點就可以做動作，不用等固定的三個時間點，只是這三的時間點要加強關注。」
+ * 「積極派也一起改成盤中隨時交易」——三條路線共用：
+ * - 08:30～08:59 盤前：列出今日預計動作，不成交。
+ * - 09:00～13:25 連續檢查：每 SIM_TICK_MINUTES 分鐘一個 tick（simTickAt），停損／停利／保護線等價格觸發的出場即時執行、有空位且候選符合條件就買。
+ * - 09:30、11:00、12:30 重點時點：完整執行（含評等轉弱減碼／出場、加碼、決策封存）；窗口沿用舊的（漏跑時窗口內補做）。
+ * - 14:35 起結算與檢討（不變）。
  */
 export const SIM_SLOTS: readonly SimSlotDef[] = [
-  { id: "0930", start: 9 * 60 + 30, end: 10 * 60 + 59, kind: "continuous", label: "盤中 09:30", fill: "立即撮合：買用最佳賣價、賣用最佳買價" },
-  { id: "1100", start: 11 * 60, end: 12 * 60 + 29, kind: "continuous", label: "盤中 11:00", fill: "立即撮合：買用最佳賣價、賣用最佳買價" },
-  { id: "1230", start: 12 * 60 + 30, end: 13 * 60 + 29, kind: "continuous", label: "盤中 12:30", fill: "立即撮合：買用最佳賣價、賣用最佳買價" },
+  { id: "0830", start: 8 * 60 + 30, end: 8 * 60 + 59, kind: "premarket", label: "盤前 08:30", fill: "不成交，只列今日預計動作（09:00 開盤後才交易）" },
+  { id: "0930", start: 9 * 60 + 30, end: 10 * 60 + 59, kind: "continuous", label: "重點 09:30", fill: `${LIVE_FILL}；完整檢視評等` },
+  { id: "1100", start: 11 * 60, end: 12 * 60 + 29, kind: "continuous", label: "重點 11:00", fill: `${LIVE_FILL}；完整檢視評等` },
+  { id: "1230", start: 12 * 60 + 30, end: 13 * 60 + 29, kind: "continuous", label: "重點 12:30", fill: `${LIVE_FILL}；完整檢視評等` },
   { id: "1435", start: 14 * 60 + 35, end: 23 * 60 + 59, kind: "fixed-settle", label: "14:35 盤後成交結算", fill: "當日收盤價（零股以收盤價近似）" },
 ];
 
-export function simSlotDef(id: SimSlotId): SimSlotDef {
-  return SIM_SLOTS.find((s) => s.id === id)!;
+/** 連續檢查：09:00 起、13:24 止（13:25 起是收盤集合競價），每 10 分鐘一格。 */
+export const SIM_TICK_START = 9 * 60;
+export const SIM_TICK_END = 13 * 60 + 24;
+export const SIM_TICK_MINUTES = 10;
+/** 畫面與文件用的連續檢查說明（跟上面三個常數同一份來源）。 */
+export const SIM_TICK_LABEL = `盤中 09:00～13:25 每 ${SIM_TICK_MINUTES} 分鐘連續檢查`;
+export const SIM_TICK_FILL = `${LIVE_FILL}；只做停損／停利等價格觸發的出場與新買進（評等轉弱的賣出、加碼只在重點時點）`;
+
+export function simSlotDef(id: SimSlotId): SimSlotDef | undefined {
+  return SIM_SLOTS.find((s) => s.id === id);
 }
 
 function taipeiMinutes(now: Date): number {
@@ -97,12 +113,67 @@ function taipeiMinutes(now: Date): number {
   return ((now.getUTCHours() + 8) % 24) * 60 + now.getUTCMinutes();
 }
 
-/** 現在落在哪個執行時點（週末、時點之間的空檔回 null）。 */
-export function currentSimSlot(now: Date = new Date()): SimSlotDef | null {
+const isWeekend = (now: Date) => {
   const wd = taipeiWeekday(now);
-  if (wd === 0 || wd === 6) return null;
+  return wd === 0 || wd === 6;
+};
+
+/** 現在落在哪個固定時點（盤前／重點／結算；週末、空檔回 null）。連續檢查見 simTickAt。 */
+export function currentSimSlot(now: Date = new Date()): SimSlotDef | null {
+  if (isWeekend(now)) return null;
   const m = taipeiMinutes(now);
   return SIM_SLOTS.find((s) => m >= s.start && m <= s.end) ?? null;
+}
+
+/** 現在所在的連續檢查格子（09:00～13:24，每 10 分鐘一格，id＝格子開始時間 "HHM0"；週末與時段外回 null）。 */
+export function simTickAt(now: Date = new Date()): SimSlotDef | null {
+  if (isWeekend(now)) return null;
+  const m = taipeiMinutes(now);
+  if (m < SIM_TICK_START || m > SIM_TICK_END) return null;
+  const start = m - ((m - SIM_TICK_START) % SIM_TICK_MINUTES);
+  const id = `${String(Math.floor(start / 60)).padStart(2, "0")}${String(start % 60).padStart(2, "0")}` as SimSlotId;
+  return { id, start, end: Math.min(start + SIM_TICK_MINUTES - 1, SIM_TICK_END), kind: "tick", label: `連續檢查 ${id.slice(0, 2)}:${id.slice(2)}`, fill: SIM_TICK_FILL };
+}
+
+/**
+ * 連續檢查判斷「今天休市」的最早時間：09:00 剛開盤的幾秒內 MIS 可能還是前一日資料（0050 報價日期不是今天），
+ * 09:15 之前遇到只略過這一格、不判定休市；之後才記為非交易日（當天之後的 tick 直接略過）。
+ */
+export const SIM_HOLIDAY_DECIDE_AFTER = 9 * 60 + 15;
+export function canDecideHoliday(now: Date): boolean {
+  return taipeiMinutes(now) >= SIM_HOLIDAY_DECIDE_AFTER;
+}
+
+/** 連續檢查只重讀「可能真的會買」的候選評等：空位數＋這麼多檔（其餘留給重點時點完整檢視；省評等重算）。 */
+export const SIM_TICK_EXTRA_CANDIDATES = 2;
+
+/** 這一刻可以執行的時點，依優先順序：固定時點（盤前／重點／結算）優先，其次連續檢查。執行端挑第一個今天還沒做過的。 */
+export function simSlotCandidates(now: Date = new Date()): SimSlotDef[] {
+  return [currentSimSlot(now), simTickAt(now)].filter((s): s is SimSlotDef => s != null);
+}
+
+/** 連續檢查格子今天做過了沒（摘要的 last ≥ 這一格，或今天已判定非交易日）。 */
+export function tickDone(tick: SimTickSummary | null | undefined, day: string, id: string): boolean {
+  return !!tick && tick.day === day && (!!tick.holiday || tick.last >= id);
+}
+
+/**
+ * 更新連續檢查摘要（純函式）：重點時點也記 last（同一格不再重跑 tick），count 只算 tick。
+ * `tradeCount`＝這次成交＋未成交筆數。
+ */
+export function nextTickSummary(prev: SimTickSummary | null | undefined, input: { day: string; now: Date; slot: SimSlotDef; note: string; tradeCount: number; holiday?: boolean }): SimTickSummary {
+  const same = prev && prev.day === input.day ? prev : null;
+  const bucket = simTickAt(input.now)?.id ?? input.slot.id;
+  const isTick = input.slot.kind === "tick";
+  return {
+    day: input.day,
+    last: same && same.last > bucket ? same.last : bucket,
+    count: (same?.count ?? 0) + (isTick ? 1 : 0),
+    trades: (same?.trades ?? 0) + (isTick ? input.tradeCount : 0),
+    lastAt: input.now.toISOString(),
+    note: input.note,
+    ...(input.holiday || same?.holiday ? { holiday: true } : {}),
+  };
 }
 
 export function slotDoneKey(day: string, slot: SimSlotId): string {
@@ -167,8 +238,10 @@ export interface HeldReview {
   symbol: string;
   price: number;
   changePercent: number;
-  /** 套過成本（停利）的評等：describeRatingForHolding(...).rating */
-  rating: SiteRating;
+  /** 套過成本（停利）的評等：describeRatingForHolding(...).rating。連續檢查（tick）不讀評等，沒有這欄 */
+  rating?: SiteRating;
+  /** 連續檢查才有：價格觸發的停利紀律訊息（checkTakeProfit；沒觸發是 null） */
+  takeProfit?: string | null;
   /** 這次 computeHoldingStop 算出的持有中出場價（存起來給下一個時點比對） */
   newStop: number | null;
 }
@@ -230,8 +303,14 @@ export function planSimOrders(input: {
   prices: Map<string, number>;
   /** 有給就逐檔寫下選或不選、動或不動的原因（不影響決策） */
   explain?: SimPlanExplain;
+  /**
+   * focus（預設）＝重點時點：依評等出場／減碼／加碼；tick＝連續檢查：只做停損、停利紀律（價格觸發）與新買進，
+   * 評等轉弱的賣出與加碼留給重點時點（評等盤中忽上忽下時不來回交易；積極派的回測假設每日決策）。
+   */
+  mode?: "focus" | "tick";
 }): SimOrder[] {
   const { state, day, held, candidates, prices } = input;
+  const tick = input.mode === "tick";
   const why = (k: string, v: string) => input.explain?.set(k, v);
   const orders: SimOrder[] = [];
   const nav = navOf(state, prices);
@@ -247,20 +326,27 @@ export function planSimOrders(input: {
       continue;
     }
     let sell: { shares: number; reason: string; reduce?: boolean } | null = null;
+    const rt = r.rating;
     if (h.stopPrice != null && r.price <= h.stopPrice) {
       sell = { shares: h.shares, reason: `現價 ${r.price} 跌破持有中出場價 ${h.stopPrice}，依紀律全部賣出` };
+    } else if (tick) {
+      // 連續檢查：停利紀律（買進後曾賺 ≥ 門檻、現價跌回成本以下）是價格觸發，即時減碼一半；其餘等重點時點
+      if (r.takeProfit && !h.reduced && h.buyDay !== day) sell = { shares: halfShares(h.shares), reason: `${r.takeProfit}（連續檢查即時執行），先賣一半`, reduce: true };
+      else why(`h:${r.symbol}`, `連續檢查：現價 ${r.price} 沒有觸發停損${h.stopPrice != null ? ` ${h.stopPrice}` : ""}或停利紀律，續抱（評等轉弱的賣出只在重點時點判斷）`);
+    } else if (!rt) {
+      why(`h:${r.symbol}`, "讀不到評等，這個時點只檢查停損");
     } else if (h.buyDay === day) {
-      why(`h:${r.symbol}`, `今天剛買進，不因評等當天賣（評等「${r.rating.holdingLabel}」）`);
-    } else if (r.rating.holdingCode === "exit") {
-      sell = { shares: h.shares, reason: `評等轉為「${r.rating.holdingLabel}」：${r.rating.reason}` };
-    } else if (r.rating.holdingCode === "reduce") {
-      if (!h.reduced) sell = { shares: halfShares(h.shares), reason: `評等轉為「${r.rating.holdingLabel}」，先賣一半：${r.rating.reason}`, reduce: true };
-      else why(`h:${r.symbol}`, `評等「${r.rating.holdingLabel}」，但已減碼過一次，不重複減碼（等出場或停損）`);
-    } else if (r.rating.holdingCode === "hold") {
-      why(`h:${r.symbol}`, `評等「${r.rating.holdingLabel}」，續抱不動作`);
+      why(`h:${r.symbol}`, `今天剛買進，不因評等當天賣（評等「${rt.holdingLabel}」）`);
+    } else if (rt.holdingCode === "exit") {
+      sell = { shares: h.shares, reason: `評等轉為「${rt.holdingLabel}」：${rt.reason}` };
+    } else if (rt.holdingCode === "reduce") {
+      if (!h.reduced) sell = { shares: halfShares(h.shares), reason: `評等轉為「${rt.holdingLabel}」，先賣一半：${rt.reason}`, reduce: true };
+      else why(`h:${r.symbol}`, `評等「${rt.holdingLabel}」，但已減碼過一次，不重複減碼（等出場或停損）`);
+    } else if (rt.holdingCode === "hold") {
+      why(`h:${r.symbol}`, `評等「${rt.holdingLabel}」，續抱不動作`);
     }
     if (!sell) continue;
-    orders.push({ symbol: h.symbol, name: h.name, side: "sell", shares: sell.shares, price: r.price, ratingLabel: r.rating.holdingLabel, reason: sell.reason, reduce: sell.reduce });
+    orders.push({ symbol: h.symbol, name: h.name, side: "sell", shares: sell.shares, price: r.price, ratingLabel: rt?.holdingLabel ?? h.lastLabel ?? "—", reason: sell.reason, reduce: sell.reduce });
     why(`h:${r.symbol}`, `${sell.reduce ? "減碼賣一半" : "全部賣出"}：${sell.reason}`);
     cash += Math.round(r.price * sell.shares) - sellFee(r.price, sell.shares);
     if (sell.shares >= h.shares) remaining.delete(h.symbol);
@@ -306,9 +392,9 @@ export function planSimOrders(input: {
     remaining.add(c.symbol);
   }
 
-  for (const r of held) {
+  for (const r of tick ? [] : held) {
     const h = byHolding.get(r.symbol);
-    if (!h || r.rating.holdingCode !== "add") continue;
+    if (!h || !r.rating || r.rating.holdingCode !== "add") continue;
     const k = `h:${r.symbol}`;
     if (orders.some((o) => o.symbol === h.symbol) || !(r.price > 0)) continue;
     if (h.buyDay === day || h.lastAddDay === day) {
@@ -572,6 +658,23 @@ export function executeSimOrders(
     if (t) filled.push(t);
   }
   return { filled, rejected };
+}
+
+const rejectKey = (t: Pick<SimTrade, "day" | "symbol" | "side">) => `${t.day}:${t.symbol}:${t.side}`;
+
+/** 當天已記過未成交的「日期:代號:買賣」（連續檢查用：同一檔同方向未成交一天只記第一次）。 */
+export function rejectedKeys(state: SimState, day: string): Set<string> {
+  return new Set(state.trades.filter((t) => t.day === day && t.status === "rejected").map(rejectKey));
+}
+
+/**
+ * 連續檢查每 10 分鐘會重試同一筆單（例如漲停鎖死買不到）：當天已記過同一檔同方向未成交的，這次的未成交不再記進交易紀錄
+ * （從 state.trades 拿掉，避免一天洗出二十幾筆一樣的紀錄）。回傳要保留（第一次出現）的未成交。會修改 state。
+ */
+export function dropRepeatRejected(state: SimState, rejected: SimTrade[], seen: Set<string>): SimTrade[] {
+  const repeat = new Set(rejected.filter((t) => seen.has(rejectKey(t))));
+  if (repeat.size > 0) state.trades = state.trades.filter((t) => !repeat.has(t));
+  return rejected.filter((t) => !repeat.has(t));
 }
 
 /** 13:35 那輪的單 → 盤後定價委託。 */

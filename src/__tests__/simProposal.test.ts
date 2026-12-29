@@ -7,10 +7,13 @@ import type { SimState } from "@/lib/simPortfolio/types";
 
 const store = new Map<string, unknown>();
 const writes: string[] = [];
+const ticks = new Map<string, unknown>();
 vi.mock("@/lib/simPortfolio/store", () => ({
   simStoreEnabled: true,
   readSimState: async (p = "aggressive") => (store.has(p) ? JSON.parse(JSON.stringify(store.get(p))) : null),
   writeSimState: async (s: unknown, p = "aggressive") => { writes.push(p); store.set(p, JSON.parse(JSON.stringify(s))); },
+  readSimTick: async (p = "aggressive") => (ticks.get(p) ?? null),
+  writeSimTick: async (t: unknown, p = "aggressive") => { ticks.set(p, JSON.parse(JSON.stringify(t))); },
   acquireSimLock: async () => true,
   releaseSimLock: async () => {},
   withSimLock: async (_p: string, fn: () => Promise<unknown>) => fn(),
@@ -104,14 +107,14 @@ describe("送出提案、Muse 路線執行、採用", () => {
     const p = await submitProposal(actor, { params: { maxPositions: 3, newPositionPct: 0.15, expiryDays: 30 }, reason: "測試：集中持股" }, new Date(`${DAY}T00:10:00Z`));
     expect(p.params).toEqual({ maxPositions: 3, newPositionPct: 0.15, expiryDays: 30 });
     // 還沒跑過：結算時點不建倉
-    const settle = SIM_SLOTS.find((s) => s.kind !== "continuous")!;
+    const settle = SIM_SLOTS.find((s) => s.kind === "fixed-settle")!;
     const r0 = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T06:40:00Z`), slot: settle });
     expect(r0.status).toBe("skipped");
     const { consSummary, SIM_PROFILES, CONSERVATIVE } = await import("@/lib/simPortfolio/profiles");
     expect(SIM_PROFILES.conservative.summary).toBe(consSummary(CONSERVATIVE as never));
     expect(SIM_PROFILES.conservative.summary).toContain("買價−2倍ATR停損、20 日期限");
     writes.length = 0;
-    const res = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T04:35:00Z`), slot: SIM_SLOTS[2] });
+    const res = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T04:35:00Z`), slot: SIM_SLOTS.find((x) => x.id === "1230") });
     const st = store.get("muse") as SimState;
     if (st.holdings.length === 0) throw new Error(JSON.stringify({ res, d: st.lastDecision }));
     expect(writes.every((w) => w === "muse")).toBe(true);
@@ -130,7 +133,7 @@ describe("送出提案、Muse 路線執行、採用", () => {
     reset();
     const { runConservativePortfolio } = await import("@/lib/simPortfolio/runConservative");
     const { SIM_SLOTS } = await import("@/lib/simPortfolio/rules");
-    const r = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T03:05:00Z`), slot: SIM_SLOTS[1] });
+    const r = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T03:05:00Z`), slot: SIM_SLOTS.find((x) => x.id === "1100") });
     expect(r.status).toBe("skipped");
     expect(writes.length).toBe(0);
   });

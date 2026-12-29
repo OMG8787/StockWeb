@@ -10,7 +10,7 @@ import type { SimTrade } from "./types";
  * - `sim-portfolio:v1:decisions:{YYYY-MM}`（list）：每個執行時點一筆決策紀錄（候選逐檔：評等與選或不選的原因；持股逐檔：持有建議與動作或不動作的原因）。
  * - `sim-portfolio:v1:daily:{YYYY-MM}`（hash，field＝日期）：每日淨值＋持股快照（同一天後面的時點覆寫）。
  * - AI 每日檢討：`learning:v1:sim-review:{日期}`（review.ts，不過期）。
- * 每個時點只用 1 個 pipeline（2～3 個指令）寫入。讀取：/api/sim-portfolio/archive、scripts/check-sim-portfolio.py。
+ * 每個重點／結算時點只用 1 個 pipeline（2～3 個指令）寫入；連續檢查（tick）只有成交時才寫（不含每日快照）。讀取：/api/sim-portfolio/archive、scripts/check-sim-portfolio.py。
  */
 
 export const SIM_ARCHIVE_PREFIX = "sim-portfolio:v1:";
@@ -120,7 +120,8 @@ export interface SimDailySnapshot {
 const monthOf = (day: string) => day.slice(0, 7);
 
 /** 一個時點的封存寫入（一個 pipeline）。失敗只記 log，不影響交易本身（state 已另外存）。 */
-export async function appendSimArchive(input: { trades: SimArchivedTrade[]; decision: SimDecisionRecord; daily: SimDailySnapshot }): Promise<void> {
+/** `daily` 可省略：連續檢查（tick）有成交時只封存交易與決策，每日快照留給重點時點與結算。 */
+export async function appendSimArchive(input: { trades: SimArchivedTrade[]; decision: SimDecisionRecord; daily?: SimDailySnapshot }): Promise<void> {
   if (!redis) return;
   try {
     const p = redis.pipeline();
@@ -132,7 +133,7 @@ export async function appendSimArchive(input: { trades: SimArchivedTrade[]; deci
     }
     for (const [m, rows] of byMonth) p.rpush(simArchiveKey("trades", m), ...rows);
     p.rpush(simArchiveKey("decisions", monthOf(input.decision.day)), JSON.stringify(input.decision));
-    p.hset(simArchiveKey("daily", monthOf(input.daily.day)), { [input.daily.day]: JSON.stringify(input.daily) });
+    if (input.daily) p.hset(simArchiveKey("daily", monthOf(input.daily.day)), { [input.daily.day]: JSON.stringify(input.daily) });
     await p.exec();
   } catch (err) {
     console.warn("[sim-portfolio] 封存寫入失敗：", err);

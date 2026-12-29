@@ -1,6 +1,6 @@
 import { kvEnabled, redis } from "@/lib/data/kv";
 import type { SimProfileId } from "./profiles";
-import type { SimState } from "./types";
+import type { SimState, SimTickSummary } from "./types";
 
 /**
  * AI 模擬投資組合的 Redis 存取（每個組合一個 JSON key，執行一次＝讀 1～2 次、寫 1 次；Upstash 免費每月 50 萬指令，
@@ -24,7 +24,41 @@ const LOCK_KEY: Record<SimProfileId, string> = {
   muse: "sim-portfolio:muse:v1:lock",
 };
 
+/**
+ * 連續檢查摘要（2026-12-29 盤中隨時交易）：09:00～13:25 每 10 分鐘一個 tick，沒有交易時只寫這個小 key（幾百位元組），
+ * 不重寫整份 state（交易紀錄最多 400 筆，整份大很多）。
+ */
+const TICK_KEY: Record<SimProfileId, string> = {
+  aggressive: "sim-portfolio:v1:tick",
+  conservative: "sim-portfolio:conservative:v1:tick",
+  muse: "sim-portfolio:muse:v1:tick",
+};
+
 export const simStoreEnabled = kvEnabled;
+
+export async function readSimTick(profile: SimProfileId = "aggressive"): Promise<SimTickSummary | null> {
+  if (!redis) return null;
+  const v = await redis.get<SimTickSummary | string>(TICK_KEY[profile]);
+  if (v == null) return null;
+  return typeof v === "string" ? (JSON.parse(v) as SimTickSummary) : v;
+}
+
+export async function writeSimTick(tick: SimTickSummary, profile: SimProfileId = "aggressive"): Promise<void> {
+  if (!redis) return;
+  await redis.set(TICK_KEY[profile], JSON.stringify(tick));
+  tickMemo.set(profile, { at: Date.now(), tick });
+}
+
+const tickMemo = new Map<SimProfileId, { at: number; tick: SimTickSummary | null }>();
+
+/** 頁面讀取用（跟 readSimStateCached 同樣 60 秒快取）。 */
+export async function readSimTickCached(profile: SimProfileId = "aggressive"): Promise<SimTickSummary | null> {
+  const m = tickMemo.get(profile);
+  if (m && Date.now() - m.at < SIM_READ_MEMO_MS) return m.tick;
+  const tick = await readSimTick(profile).catch(() => null);
+  tickMemo.set(profile, { at: Date.now(), tick });
+  return tick;
+}
 
 export async function readSimState(profile: SimProfileId = "aggressive"): Promise<SimState | null> {
   if (!redis) return null;
