@@ -226,7 +226,7 @@ export interface SimView {
   equity: number;
   returnPct: number;
   autoTrade: boolean;
-  /** 交易時機：close＝每個交易日收盤後（16:40，收盤價）；intraday＝盤中 10:00／11:30／13:00 檢查（即時價），收盤後只結算淨值 */
+  /** 交易時機：close＝每個交易日收盤後（16:40，收盤價）；intraday＝盤中（時程見 simSlots.ts：08:30 盤前觀察、09:00～13:25 連續檢查、三個重點時點），收盤後只結算淨值 */
   schedule: "close" | "intraday";
   /** 盤中檢查紀錄（舊的在前，最多 SIM_CHECK_LOG_KEEP 筆） */
   checkLog: SimCheck[];

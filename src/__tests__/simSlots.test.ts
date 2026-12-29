@@ -18,3 +18,40 @@ describe("模擬倉盤中檢查時點", () => {
     expect(currentCheckSlot(tpe("2026-10-17", "10:30"))).toBeNull(); // 週六
   });
 });
+
+import { mergeContinuousSummary, planSimCheck, type SimCheck } from "@/lib/strategy/simSlots";
+
+describe("盤中型模擬倉時程（2026-12-29：08:30 起推薦、盤中隨時交易、三個時點加強關注）", () => {
+  const D = "2026-12-29"; // 週二
+  const c = (slot: SimCheck["slot"], at: string, extra: Partial<SimCheck> = {}): SimCheck => ({ day: D, slot, at, scanned: 20, buys: 0, sells: 0, trades: [], note: "", ...extra });
+  it("08:30 盤前檢查一天一次；08:29 與 13:26 以後不檢查", () => {
+    expect(planSimCheck([], D, tpe(D, "08:29"))).toBeNull();
+    expect(planSimCheck([], D, tpe(D, "08:30"))).toEqual({ kind: "preopen" });
+    expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "08:40"))).toBeNull();
+    expect(planSimCheck([], D, tpe(D, "13:26"))).toBeNull();
+  });
+  it("09:00 起連續檢查，距上次檢查滿 10 分鐘才再檢查（手動也算）", () => {
+    expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "09:00"))).toEqual({ kind: "continuous" });
+    expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:10"))).toBeNull();
+    expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:15"))).toEqual({ kind: "continuous" });
+    expect(planSimCheck([c("manual", "09:12")], D, tpe(D, "09:15"))).toBeNull();
+  });
+  it("重點時點：今天沒做過就一定做；前 2 分鐘內剛檢查過就沿用、不重複決策", () => {
+    expect(planSimCheck([c("summary", "09:58")], D, tpe(D, "10:00"))).toMatchObject({ kind: "key", slot: { id: "1000" }, reuseFrom: null });
+    expect(planSimCheck([c("manual", "12:59")], D, tpe(D, "13:00"))).toMatchObject({ kind: "key", slot: { id: "1300" }, reuseFrom: "12:59" });
+    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:05"))).toBeNull(); // 做過了，連續檢查也還沒滿 10 分鐘
+    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:10"))).toEqual({ kind: "continuous" });
+  });
+  it("沒交易的連續檢查合併成每日一筆摘要（次數、首末時間），有交易或異常的另列", () => {
+    let log: SimCheck[] = [c("0830", "08:31")];
+    log = mergeContinuousSummary(log, D, "09:00", 20, false);
+    log = mergeContinuousSummary(log, D, "09:10", 19, false);
+    log = mergeContinuousSummary([...log, c("cont", "09:20", { buys: 1 })], D, "09:20", 20, true);
+    const sums = log.filter((x) => x.slot === "summary");
+    expect(sums).toHaveLength(1);
+    expect(log.at(-1)).toMatchObject({ slot: "summary", count: 3, firstAt: "09:00", at: "09:20" });
+    expect(sums[0].note).toContain("已檢查 3 次（09:00～09:20）");
+    expect(sums[0].note).toContain("有交易或異常另列 1 次");
+    expect(log.filter((x) => x.slot === "cont")).toHaveLength(1);
+  });
+});

@@ -92,6 +92,13 @@ export interface Sim {
   lastRunNote: string;
   positions: SimPosition[];
   createdAt: string;
+  /** 即時估值（列表／明細 API 附帶，lib/strategy/simLive.ts；估值失敗時沒有） */
+  equityLive?: number;
+  returnPctLive?: number;
+  asOf?: string;
+  intraday?: boolean;
+  costBasedSymbols?: string[];
+  excessVs0050Live?: number | null;
 }
 
 // ============================================================

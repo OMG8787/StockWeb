@@ -114,7 +114,7 @@ await call("POST", "/api/agent/issues", { category: "資料錯誤", title: "…"
 ## 5. 新聞寫入與資料比對 {#news}
 
 Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同網址自動略過）。系統寫入時會用**程式**（不是 AI）比對當下的資料，結果放在每筆的 check：
-- **代號檢查**：symbols 裡的代號查不到報價 → flags 標「查無代號」。
+- **代號檢查**：symbols 裡的代號查不到報價 → flags 分兩種：「格式不支援」（寫法不對，要改）與「暫時抓不到報價」（寫法沒問題，來源這次沒給）。寫法：台股 4～6 碼、美股 ticker、港股 4 碼.HK（5 位寫法自動去前導零）、日股 4 碼.T、韓股 6 碼.KS／.KQ、陸股 6 碼.SS／.SZ。
 - **方向與股價是否一致**：利多但當天跌超過 3%、或利空但漲超過 3% → verdict＝背離（可能已反映、市場不認同，或消息有誤）。方向相反但不到 3%、或平盤 → 無法比對；方向相同才是一致。每檔的 check.symbols[].reason 會寫明理由與比對日期（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報這類彙整型消息（標題或 tags 含週報、本週、週漲、月報等）時間尺度不同，一律「無法比對」。
 - **方向由你填，系統不會自動反轉**：原物料消息對不同股票的影響可能相反（例如油價下跌：航空、運輸成本降＝利多；煉油、塑化有庫存跌價與售價下修＝多半利空，但原料成本也降），請用 symbolSentiments 逐檔指定，不要整則填同一個方向。
 - **舊聞**：發布超過 72 小時 → 標「舊聞」（今天的股價反應不一定跟它有關）。發布時間比現在晚 → 標時區可能寫錯。
@@ -391,7 +391,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（104 個） {#endpoints}
+## 8. API 一覽（107 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -482,14 +482,14 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/agent/news` — 寫入新聞或社群貼文（一次最多 30 筆，同網址／同一則貼文自動去重）
 
 - 權限：API 串接
-- body：{ items: [{ title, url, source, publishedAt, summary, symbols[], sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數）, symbolSentiments?（逐檔方向，例如 {"INTC":"positive","NVDA":"negative"}；沒填的代號用整則 sentiment） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }
+- body：{ items: [{ title, url, source, publishedAt, summary, symbols[]（台股 4～6 碼、美股 ticker、港股 4 碼.HK、日股 4 碼.T、韓股 6 碼.KS／.KQ、陸股 6 碼.SS／.SZ；港股 5 位寫法自動去前導零，symbolSentiments 的鍵同樣處理）, sentiment: positive|negative|neutral, importance: 1～5, tags[], channel?: news|social（預設 news）, platform?: meta|facebook|instagram|threads|ptt|x|line|other（social 必填）, author?, engagement?（互動數）, symbolSentiments?（逐檔方向，例如 {"INTC":"positive","NVDA":"negative"}；沒填的代號用整則 sentiment） }], runId?（自訂批次代號，英數 _ . : -，40 字內；沒給系統產生）, slot?（排程時點：08:30|11:00|13:00|15:00|17:00|21:00|24:00|05:00） }
 - 範例：
 
   ```json
   {"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}
   ```
 - 回傳：batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates
-- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。
+- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。
 
 #### `GET /api/agent/news` — 查新聞與比對結果
 
@@ -536,7 +536,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/strategy/sims` — 我的模擬倉列表
 
 - 權限：模擬倉
-- 回傳：items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易
+- 回傳：items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易、checkLog；另附即時估值 equityLive（現金＋Σ持股股數×最新非延遲報價）、returnPctLive（%，以起始資金為基準）、asOf（估值時間，台北 YYYY-MM-DD HH:mm:ss）、intraday（是否台股盤中）、costBasedSymbols（抓不到即時價、以成本估的持股代號）、bench0050Live{price、basePrice、baseDay、returnPct}（0050 自建倉參考價起的盤中報酬）、excessVs0050Live（returnPctLive − 0050，百分點）
+- 💡 equity／returnPct 是最後一次執行寫回的值（盤中只在有檢查時更新）；收盤結算的每日淨值（明細 nav）只在 16:40 寫入，不受盤中估值影響。要看盤中即時數字請用 equityLive／returnPctLive。
 
 #### `POST /api/strategy/sims` — 建立／修改模擬倉（給 id＝修改）
 
@@ -569,7 +570,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/strategy/sims/{id}` — 模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）
 
 - 權限：模擬倉
-- 回傳：sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 建立至當天報酬率%（以起始資金 initialCash 為基準，與列表 returnPct 同一算法）、bench0050ReturnPct 0050 自建倉參考價起的報酬率%、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct、bench0050BasePrice、bench0050BaseDay、bench0050BaseField（open|close））
+- 回傳：sim（同列表，含 equityLive／returnPctLive／asOf 等即時估值）、trades（有效交易，每筆有 runId、slot 寫入來源；2026-12-29 前的舊資料沒有）、voidedTrades（作廢的交易，含 void 原因，例如併發重複記帳；不進勝率、績效與交易統計）、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 建立至當天報酬率%（以起始資金 initialCash 為基準，與列表 returnPct 同一算法）、bench0050ReturnPct 0050 自建倉參考價起的報酬率%、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct、bench0050BasePrice、bench0050BaseDay、bench0050BaseField（open|close））
 - 💡 0050 建倉參考價：台北 13:30 前建立＝建立日開盤價；13:30 後建立＝建立日收盤價；建立日休市＝之前最近一個交易日收盤價。nav 最後一筆是最近一次收盤執行／結算時的淨值，列表 returnPct 是最後一次寫回（含盤中交易）的值，盤中可能略有時間差。GET /api/strategy/accounts 的 bench0050Pct、excessVs0050Pct 同一口徑。
 
 #### `POST /api/strategy/sims/{id}/trade` — 手動下單（以最新報價成交，含手續費與證交稅）
@@ -581,12 +582,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   {"side":"buy","symbol":"2330","shares":1000}
   ```
+- 💡 跟自動檢查、run 共用同一把鎖：該模擬倉正在執行時最多等 30 秒，仍輪不到回 409。
 
-#### `POST /api/strategy/sims/{id}/run` — 立即依策略執行一次（同一交易日只執行一次）
+#### `POST /api/strategy/sims/{id}/run` — 立即依策略執行一次（收盤型同一交易日只執行一次；盤中型盤中隨時可執行）
 
 - 權限：模擬倉
-- 回傳：{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因
-- 💡 股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。
+- 回傳：{ simId, ran, note, trades, runId（這次執行編號，交易紀錄 runId 相同）, slot（manual）, coverage{scanned、total}（名單有當天日K的檔數／名單檔數）, stale（盤中：批次報價一半以上是延遲或逾時未更新＝買進價可能不是即時價）, lastQuoteAt（最後報價時間，台北 HH:MM:SS）, recentCheck?（2 分鐘內剛有別的檢查時的提醒） }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗、改用備援名單或選出 0 檔的原因
+- 💡 【併發與時程，2026-12-29】同一個模擬倉同一時間只會有一個執行（鎖）：手動 run、盤中自動檢查、收盤結算、手動下單互相排隊，後到的等前一個做完、重新讀取最新持股現金再判斷（不會重複買同一檔、檢查紀錄都保留）；手動 run 最多等 60 秒，仍輪不到回 409。盤中型時程：08:30～08:59 盤前檢查（依前一日收盤列今日觀察／預計買進，不成交，checkLog slot=0830；這段時間手動 run 也是盤前檢查）；09:00～13:25 每 10 分鐘連續檢查、有買點就成交（有交易或異常才記 slot=cont，其餘併進當天 slot=summary 摘要：次數、首末時間）；10:00、11:30、13:00 重點時點一定完整掃描並記一筆（slot=1000／1130／1300）。手動 run 與自動檢查的關係：手動 run 不受時程限制、每次都記一筆 slot=manual；自動檢查（含重點時點）若前 2 分鐘內剛有任何檢查（含手動）做完，就不重新決策——重點時點記一筆「沿用 HH:MM 檢查結果」，連續檢查則等滿 10 分鐘；手動 run 前 2 分鐘內剛有檢查時照樣執行，回應帶 recentCheck 提醒。名單完全沒有可判斷資料（例如 20 檔都抓不到今天即時K）也記一筆 scanned=0 的 checkLog，note 寫明是資料問題、缺資料原因分「延遲報價」「抓取失敗（日K／即時報價）」「停牌／無成交」並附最後報價時間。盤中同一個伺服器 2.5 分鐘內的多倉執行共用同一份報價與今日日K快照。依成交量等指標排名的來源抓不到全市場報價時，先改用上一次成功的排名、再不行用成交量歷史的昨收量能排名，note 寫「名單來源備援：…（資料時間）」，不會整份變空。股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。
 
 #### `GET /api/strategy/strategies` — 我的策略列表（附自動跑的 3 年歷年回測）
 
@@ -833,7 +835,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/global/markets` — 全球市場：各國股市、加密貨幣、原物料、匯率、殖利率、VIX
 
 - 權限：全球市場
-- 回傳：items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark、contract{symbol（合約代號，例 BZG27.NYM）、month（交割月 YYYY-MM）、label（例「2027 年 2 月合約」）、expires（到期日）}（只有期貨有；price、change、w1、m1、spark 都用這張合約）}]、missing、note、generatedAt
+- 回傳：items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、tradeDay（那筆成交屬於哪個交易日；期貨夜盤歸下一個交易日）、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark、contract{symbol（合約代號，例 BZG27.NYM）、month（交割月 YYYY-MM）、label（例「2027 年 2 月合約」）、expires（到期日）}（只有期貨有；price、change、w1、m1、spark 都用這張合約）}]、missing、note、generatedAt
 - 💡 約延遲 15 分鐘。利多利空是固定的一般關係對照，不是預測；變動小於平常波動一半時是「影響不大」。
 
 #### `GET /api/global/series` — 全球市場走勢疊圖資料（區間起點以來的漲跌幅）
@@ -873,9 +875,9 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/global/linkage-forecast` — 跨指數連動預測：關係庫、今日異動牽動清單（附回測命中率）、模擬某資產異動
 
 - 權限：全球市場
-- 網址參數：asset（資產 key：taiex、spx、ixic、sox、n225、ks11、hsi、sse、dax、btc、gold、brent、copper、us10y、dxy、usdtwd、usdjpy、vix）、dir（up|down）、type（bigMove 單日大漲跌|maBreak 突破／跌破 20 日均線；不帶＝兩種都列）——帶 asset 才有 simulate
-- 回傳：meta{generated、train、testStart、combos、sameSourcePairs、candidates、verified}、assets[{key、name}]、anomalies[{key、name、date、trigger{type、dir、move、z}、triggerName、text、impacts[]}]（以已收盤資料判斷）、simulate{asset、name、dir、type、impacts[]}、pairs[{leader、target、sync（同日相關）、lead[領先 1～3 日相關]、bestLead、sameSource、verifiedRules}]、note、generatedAt；impacts[] 項目＝{target、targetName、expect（up|down）、horizon（交易日）、verified、hitRate／baseRate／sampleSize（2019 年起樣本外命中率、不看訊號的基準、事件數）、trainHitRate、expectedMove、avgMove、maxError、type、text}
-- 💡 程式計算、不用 AI；2010～2018 找規則、2019 起樣本外驗證（多重比較控制、同源配對排除），verified＝false 的規則不會產生預測。方法見 docs/backtest/2026-12-cross-asset-linkage.md。
+- 網址參數：asset（資產 key：taiex、spx、ixic、sox、n225、ks11、hsi、sse、dax、btc、gold、silver、platinum、brent、natgas、copper、corn、wheat、soybean、us10y、us30y、dxy、usdtwd、usdjpy、vix）、dir（up|down）、type（bigMove 單日大漲跌|maBreak 突破／跌破 20 日均線；不帶＝兩種都列）、move（實際漲跌幅，%；殖利率為百分點，例如 -2.3；帶了就由正負號決定方向、依是否達異動門檻分級）——帶 asset 才有 simulate
+- 回傳：meta{generated、train、testStart、combos、sameSourcePairs、candidates、verified}、assets[{key、name}]、anomalies[{key、name、date、trigger{type、dir、move、z}、triggerName、text、impacts[]、live?（true＝用即時報價判斷、尚未收盤，只供參考、不寫預測）}]、anomalyNote（沒有達門檻異動時寫「今日無達門檻異動」；有資產資料落後時列出）、lagging[{key、name、lastDate、expectedDate}]、moves[{key、name、date、move（最近已收盤單日變動）、liveDate、liveMove、threshold（單日大漲跌門檻，% 或百分點）}]、dataDates{key: 最後收盤日}、missingAssets、dataError、simulate{asset、name、dir、type、move、grade{z、threshold、types[]（空＝未達門檻）、text}（帶 move 才有）、impacts[]}、pairs[{leader、target、sync（同日相關）、lead[領先 1～3 日相關]、bestLead、sameSource、verifiedRules}]、note、generatedAt；impacts[] 項目＝{target、targetName、expect（up|down）、horizon（交易日）、verified、hitRate／baseRate／sampleSize（2019 年起樣本外命中率、不看訊號的基準、事件數）、trainHitRate、expectedMove、avgMove、maxError、type、text}
+- 💡 程式計算、不用 AI；2010～2018 找規則、2019 起樣本外驗證（多重比較控制、同源配對排除），verified＝false 的規則不會產生預測。關係庫只有「方向＋異動類型」的規則，move 只決定有沒有達到門檻，預期幅度是歷史同類事件平均、不按本次幅度縮放。天然氣用連續近月，換月那兩天的漲跌不計。美債 2 年期沒有列入（沒有 2010 起的免費殖利率來源）。系統每日 08:00 依 anomalies（不含 live）寫 system linkage 預測。方法見 docs/backtest/2026-12-cross-asset-linkage.md。
 
 #### `GET /api/global/predictions` — 預測帳本：系統與 Muse 雙方的預測、事後計分、準確度比較
 
@@ -1115,10 +1117,10 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - body：{ rating: up|down|report, question, answer, reason?, symbol?, model? }；「🛠 回報網站」（跟 AI 面板上方同一個）用 { rating: "site", reason: "回報內容", page?: "/stock/2330" }
 - 💡 AI 代理回報問題請優先用 POST /api/agent/issues：有分類與預期／實際／證據欄位、可用 GET 追蹤處理進度、會觸發自動修改。
 
-#### `GET /api/sim-portfolio` — AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派兩條路線）
+#### `GET /api/sim-portfolio` — AI 模擬組合（虛擬 100 萬照本站評等自動買賣；積極派／保守派／Muse 提案三條路線）
 
 - 權限：AI 模擬組合
-- 網址參數：profile=aggressive|conservative（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
+- 網址參數：profile=aggressive|conservative|muse（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
 - 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason，含賣出）、nav、reviews；profile、profileLabel、profileSummary；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次盤中判斷每檔買或不買的原因）
 - 💡 basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。
 
@@ -1126,6 +1128,28 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：AI 模擬組合
 - 網址參數：kind=trades|decisions|daily、month=YYYY-MM
+
+#### `GET /api/sim-portfolio/proposal` — Muse 提案影子組合：可調參數表、目前提案、回測、採用條件
+
+- 權限：AI 模擬組合
+- 回傳：tunable[{key、label、min、max、int、default、current（現行保守派）、proposal}]、proposal{id、at、by、params、reason、baseParams、backtest{periods[{label、proposalPct、currentPct、proposalMddPct、currentMddPct}]、beatsCurrent、note}}、proposalDiff[{key、label、from、to}]、adopt{backtest、live、proposalReturnPct、consReturnPct、ok、why}、shadow、proposalHistory、adoptions、currentParams、howTo
+
+#### `POST /api/sim-portfolio/proposal` — Muse 提案：送出保守派參數調整，開影子組合並行跑
+
+- 權限：AI 模擬組合
+- body：{params:{參數:數字}, reason:"為什麼要改、依據"}；params 只寫要改的（相對現行保守派），key 與範圍見 GET 的 tunable
+- 範例：
+
+  ```json
+  {"params":{"atrMultiple":2.5,"expiryDays":30},"reason":"近一個月停損太早被洗出場…"}
+  ```
+- 回傳：ok、proposal、note
+- 💡 需要「API 串接」權限。一天只能送一份；送出後影子組合從 100 萬重新開始（下一個盤中時點起），舊提案移進 proposalHistory。回測由開發端跑、寫進 proposal.backtest；回測與同期實盤都贏過現行保守派時由管理員決定是否採用（API 金鑰不能採用）。
+
+#### `GET /api/sim-portfolio/compare` — 路線比較：積極派、保守派、Muse 提案、Muse 自己的策略模擬倉
+
+- 權限：AI 模擬組合
+- 回傳：lanes[{profile、label、started、startDay、nav、totalReturnPct、vsEtfPct、maxDrawdownPct、winRatePct、holdings、sinceShadowPct（影子組合起跑以來同期報酬）}]、shadowStartDay、adopt、museOwn{account、name、sims[{name、strategyName、equity、returnPct、excessVs0050Pct、maxDrawdownPct…}]}
 
 ### 我的關注與庫存
 
@@ -1160,7 +1184,24 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`f1a40fdccc6e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`7c20d2506309`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-29
+
+- 模擬倉併發（FBceffd94）：同一個模擬倉同一時間只會有一個執行（手動 run、盤中自動檢查、收盤結算、手動下單共用一把鎖），後到的等前一個做完、重讀最新持股現金再判斷；run 等超過 60 秒、trade 等超過 30 秒回 409。每筆交易新增 runId、slot（寫入來源）；run 回應新增 runId、slot、coverage、stale、lastQuoteAt、recentCheck。12/29 13:00 價值倉、評分倉各 3 筆重複買進會標記作廢（明細 voidedTrades，不進勝率與統計，持股現金不變）。
+- 盤中型模擬倉時程改為：08:30～08:59 盤前檢查（列今日觀察／預計買進，不成交，checkLog slot=0830）、09:00～13:25 每 10 分鐘連續檢查有買點就成交（有交易或異常記 slot=cont，其餘併進每日 slot=summary 摘要）、10:00／11:30／13:00 重點時點一定記一筆；自動檢查前 2 分鐘內剛有檢查（含手動）就沿用、不重複決策。詳見 POST /api/strategy/sims/{id}/run 的說明。
+- 模擬倉資料（FB18150143、FB2f01b670）：20 檔都抓不到今天即時K也會記一筆 scanned=0 的 checkLog，缺資料原因分延遲報價／抓取失敗／停牌無成交並附報價時間；盤中多倉共用同一份報價快照；依成交量等指標排名抓不到全市場報價時改用上一次成功的排名或昨收量能排名（note 標明備援與資料時間），不再整份名單變空。
+- 模擬倉即時估值（FB3721c721）：GET /api/strategy/sims 與明細的 sim 新增 equityLive、returnPctLive、asOf、intraday、costBasedSymbols、bench0050Live、excessVs0050Live；equity／returnPct 與收盤 nav 口徑不變。
+
+### 2026-12-29
+
+- 新聞（POST /api/agent/news）：港股代號寫 5 位數（01347.HK、00700.HK）會自動去前導零成 4 位（1347.HK、0700.HK）再比對報價，symbolSentiments 的鍵同步；沒有報價時 flags 分「格式不支援」與「暫時抓不到報價」兩種。韓股請寫 005930.KS。
+- 連動預測（GET /api/global/linkage-forecast）：修正資料日期落後（日 K 收盤缺漏改用小時線補、不再沿用舊快取）；新增 anomalyNote（沒有異動時寫「今日無達門檻異動」、列出落後資產）、lagging、moves（各資產變動與門檻）、即時報價判斷的 live 異動；simulate 可帶 move=實際漲跌幅依門檻分級。資產由 18 個擴充為 25 個（加白銀、鉑金、天然氣、玉米、小麥、黃豆、美債 30 年），關係庫重跑後已驗證規則仍是 206 條，其中 182 條沿用、24 條舊規則因組合變多（多重比較控制更嚴）不再通過、新增 24 條都與新資產有關。GET /api/global/markets 新增美國 30 年期殖利率與 tradeDay。
+
+### 2026-12-28
+
+- 新增 Muse 提案影子組合：POST /api/sim-portfolio/proposal {params, reason} 送出保守派參數調整（可調的 key 與範圍見 GET /api/sim-portfolio/proposal 的 tunable；一天一份），系統另開 100 萬的影子組合照你的參數並行跑（GET /api/sim-portfolio?profile=muse）。開發端回測後結果寫在 proposal.backtest；回測與同期實盤都贏過現行保守派時，由管理員決定是否採用，採用後保守派改用你的參數。
+- 新增 GET /api/sim-portfolio/compare：積極派、保守派、Muse 提案、你自己的策略模擬倉並排比較；sinceShadowPct＝影子組合起跑以來同一段期間的報酬。
 
 ### 2026-12-28
 

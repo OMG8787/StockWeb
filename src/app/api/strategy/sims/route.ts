@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
 import { body, handle } from "@/lib/strategy/http";
 import { deleteSim, listSims, saveSim, StrategyError } from "@/lib/strategy/store";
+import { withLiveValues } from "@/lib/strategy/simLive";
 
-export const GET = (req: NextRequest) => handle(req, async (o) => ({ items: await listSims(o.userId) }));
+/** 列表：每個模擬倉另附即時估值 equityLive／returnPctLive／asOf／excessVs0050Live（simLive.ts；equity／returnPct 仍是最後寫回值） */
+export const GET = (req: NextRequest) => handle(req, async (o) => ({ items: await withLiveValues(await listSims(o.userId)) }));
 export const POST = (req: NextRequest) => 
   handle(req, async (o, linked) => {
     const input = await body<{ id?: string }>(req);

@@ -11,6 +11,7 @@ import { api, runBusy, money, pct, universeLabel, upDownCls, useList, type Sim, 
 import { btnGhost, btnPrimary, cardCls, inputCls } from "@/components/auth/ui";
 import StockRiskBadge from "@/components/StockRiskBadge";
 import { valueSim } from "@/lib/strategy/simValue";
+import { SIM_CHECK_LOG_KEEP, slotLabel } from "@/lib/strategy/simSlots";
 import { useStockRiskFlags } from "@/lib/useStockRiskFlags";
 
 interface Trade {
@@ -39,6 +40,8 @@ interface NavPoint {
 interface Detail {
   sim: Sim;
   trades: Trade[];
+  /** 作廢的交易（例如併發重複記帳），不進勝率與統計 */
+  voidedTrades?: Array<Trade & { void?: string }>;
   nav: NavPoint[];
 }
 
@@ -217,7 +220,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
         ))}
       </div>
       <p className="text-xs text-(--text-muted)">
-        初始資金 {money(sim.initialCash)}・交易時機：{sim.schedule === "intraday" ? "盤中 10:00／11:30／13:00 檢查" : "收盤後 16:40"}・建立於 {sim.createdAt.slice(0, 10)}
+        初始資金 {money(sim.initialCash)}・交易時機：{sim.schedule === "intraday" ? "盤中（08:30 盤前觀察、09:00～13:25 連續檢查、10:00／11:30／13:00 重點）" : "收盤後 16:40"}・建立於 {sim.createdAt.slice(0, 10)}
         {sim.lastRunNote && `・最近執行：${sim.lastRunDay && !sim.lastRunNote.startsWith(sim.lastRunDay) ? `${sim.lastRunDay} ` : ""}${sim.lastRunNote}`}
       </p>
 
@@ -351,10 +354,10 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
         <section className="space-y-2">
           <h2 className="font-semibold">盤中檢查紀錄（{sim.checkLog.length}）</h2>
           <p className="text-xs text-(--text-muted)">
-            盤中 10:00、11:30、13:00 用即時價判斷是否交易，每次檢查（包含沒交易）都記一筆；收盤後 16:40 只結算淨值、不再交易。只保留最近 {90} 筆。
+            盤前 08:30 依前一日收盤列出今日觀察名單（不成交）；09:00～13:25 每 10 分鐘用即時價連續檢查、有買點就成交（有交易或異常才各記一筆，其餘合併成每日「連續檢查摘要」）；10:00、11:30、13:00 重點時點每次都記一筆；手動執行也記一筆。收盤後 16:40 只結算淨值、不再交易。只保留最近 {SIM_CHECK_LOG_KEEP} 筆。
           </p>
           {sim.checkLog.length === 0 ? (
-            <p className="text-sm text-(--text-muted)">還沒有檢查紀錄（下一個檢查時點（10:00／11:30／13:00）起開始）。</p>
+            <p className="text-sm text-(--text-muted)">還沒有檢查紀錄（下一個交易日 08:30 盤前檢查起開始）。</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
               <table className="w-full">
@@ -372,7 +375,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
                     <tr key={`${c.day}-${c.slot}-${c.at}-${i}`} className="border-b border-(--gridline) align-top last:border-0">
                       <td className={td}>{c.day}</td>
                       <td className={td}>{c.at}</td>
-                      <td className={td}>{c.slot === "manual" ? "手動" : `${c.slot.slice(0, 2)}:${c.slot.slice(2)}`}</td>
+                      <td className={td}>{slotLabel(c.slot)}</td>
                       <td className={td}>{c.scanned} 檔</td>
                       <td className={td}>{c.buys}</td>
                       <td className={td}>{c.sells}</td>
@@ -390,6 +393,12 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
 
       <section className="space-y-2">
         <h2 className="font-semibold">交易紀錄（{trades.length}）</h2>
+        {!!data.voidedTrades?.length && (
+          <p className="text-xs text-(--text-muted)">
+            另有 {data.voidedTrades.length} 筆作廢（重複記帳，持股現金當時只扣一次），不列入交易紀錄與勝率：
+            {data.voidedTrades.map((t) => `${t.day} ${t.side === "buy" ? "買" : "賣"} ${t.symbol} ${t.shares} 股 @ ${t.price}`).join("；")}
+          </p>
+        )}
         {trades.length === 0 ? (
           <p className="text-sm text-(--text-muted)">還沒有交易。</p>
         ) : (

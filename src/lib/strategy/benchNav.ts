@@ -59,7 +59,8 @@ export function benchStartDay(createdAt: string, firstNavDay: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) && day < firstNavDay ? day : firstNavDay;
 }
 
-function benchBase(daily: Candle[], createdAt: string, firstNavDay: string): { price: number; day: string; field: "open" | "close" } | null {
+/** 0050 基準價（建倉當天開盤；收盤後建立用當天收盤；當天沒有 K 線用之前最近一根收盤）。盤中估值（simLive.ts）也用這支，口徑一致 */
+export function benchBase(daily: Candle[], createdAt: string, firstNavDay: string): { price: number; day: string; field: "open" | "close" } | null {
   const start = benchStartDay(createdAt, firstNavDay);
   const afterClose = (createdAt ?? "").slice(0, 10) === start && createdAt.slice(11, 16) >= MARKET_CLOSE_TIME;
   const same = daily.find((c) => c.time === start);

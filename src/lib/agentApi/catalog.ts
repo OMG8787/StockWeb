@@ -136,7 +136,11 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
 
   // ───────── 模擬倉與策略 ─────────
-  { group: G[3], method: "GET", path: "/api/strategy/sims", title: "我的模擬倉列表", returns: "items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易" },
+  {
+    group: G[3], method: "GET", path: "/api/strategy/sims", title: "我的模擬倉列表",
+    returns: "items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易、checkLog；另附即時估值 equityLive（現金＋Σ持股股數×最新非延遲報價）、returnPctLive（%，以起始資金為基準）、asOf（估值時間，台北 YYYY-MM-DD HH:mm:ss）、intraday（是否台股盤中）、costBasedSymbols（抓不到即時價、以成本估的持股代號）、bench0050Live{price、basePrice、baseDay、returnPct}（0050 自建倉參考價起的盤中報酬）、excessVs0050Live（returnPctLive − 0050，百分點）",
+    note: "equity／returnPct 是最後一次執行寫回的值（盤中只在有檢查時更新）；收盤結算的每日淨值（明細 nav）只在 16:40 寫入，不受盤中估值影響。要看盤中即時數字請用 equityLive／returnPctLive。",
+  },
   {
     group: G[3], method: "POST", path: "/api/strategy/sims", title: "建立／修改模擬倉（給 id＝修改）",
     body: "{ id?, name, strategyId, sources, sourceMode: union|intersect, initialCash（1 萬～10 億，建立時才用）, autoTrade: true|false, schedule: close|intraday }",
@@ -156,17 +160,18 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[3], method: "GET", path: "/api/strategy/sims/{id}", title: "模擬倉明細：狀態＋交易紀錄＋每日淨值（含大盤與 0050 對照）",
-    returns: "sim、trades、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 建立至當天報酬率%（以起始資金 initialCash 為基準，與列表 returnPct 同一算法）、bench0050ReturnPct 0050 自建倉參考價起的報酬率%、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct、bench0050BasePrice、bench0050BaseDay、bench0050BaseField（open|close））",
+    returns: "sim（同列表，含 equityLive／returnPctLive／asOf 等即時估值）、trades（有效交易，每筆有 runId、slot 寫入來源；2026-12-29 前的舊資料沒有）、voidedTrades（作廢的交易，含 void 原因，例如併發重複記帳；不進勝率、績效與交易統計）、nav（每天 day、equity、cash、indexClose 加權收盤、bench0050Close 0050 收盤、returnPct 建立至當天報酬率%（以起始資金 initialCash 為基準，與列表 returnPct 同一算法）、bench0050ReturnPct 0050 自建倉參考價起的報酬率%、excessVs0050Pct 超額百分點）、vs0050（整段摘要：from、to、returnPct、bench0050ReturnPct、excessVs0050Pct、bench0050BasePrice、bench0050BaseDay、bench0050BaseField（open|close））",
     note: "0050 建倉參考價：台北 13:30 前建立＝建立日開盤價；13:30 後建立＝建立日收盤價；建立日休市＝之前最近一個交易日收盤價。nav 最後一筆是最近一次收盤執行／結算時的淨值，列表 returnPct 是最後一次寫回（含盤中交易）的值，盤中可能略有時間差。GET /api/strategy/accounts 的 bench0050Pct、excessVs0050Pct 同一口徑。",
   },
   {
     group: G[3], method: "POST", path: "/api/strategy/sims/{id}/trade", title: "手動下單（以最新報價成交，含手續費與證交稅）",
     body: '{ side: "buy"|"sell", symbol, shares }', example: '{"side":"buy","symbol":"2330","shares":1000}',
+    note: "跟自動檢查、run 共用同一把鎖：該模擬倉正在執行時最多等 30 秒，仍輪不到回 409。",
   },
   {
-    group: G[3], method: "POST", path: "/api/strategy/sims/{id}/run", title: "立即依策略執行一次（同一交易日只執行一次）",
-    returns: "{ simId, ran, note, trades }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗或選出 0 檔的原因",
-    note: "股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。",
+    group: G[3], method: "POST", path: "/api/strategy/sims/{id}/run", title: "立即依策略執行一次（收盤型同一交易日只執行一次；盤中型盤中隨時可執行）",
+    returns: "{ simId, ran, note, trades, runId（這次執行編號，交易紀錄 runId 相同）, slot（manual）, coverage{scanned、total}（名單有當天日K的檔數／名單檔數）, stale（盤中：批次報價一半以上是延遲或逾時未更新＝買進價可能不是即時價）, lastQuoteAt（最後報價時間，台北 HH:MM:SS）, recentCheck?（2 分鐘內剛有別的檢查時的提醒） }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗、改用備援名單或選出 0 檔的原因",
+    note: "【併發與時程，2026-12-29】同一個模擬倉同一時間只會有一個執行（鎖）：手動 run、盤中自動檢查、收盤結算、手動下單互相排隊，後到的等前一個做完、重新讀取最新持股現金再判斷（不會重複買同一檔、檢查紀錄都保留）；手動 run 最多等 60 秒，仍輪不到回 409。盤中型時程：08:30～08:59 盤前檢查（依前一日收盤列今日觀察／預計買進，不成交，checkLog slot=0830；這段時間手動 run 也是盤前檢查）；09:00～13:25 每 10 分鐘連續檢查、有買點就成交（有交易或異常才記 slot=cont，其餘併進當天 slot=summary 摘要：次數、首末時間）；10:00、11:30、13:00 重點時點一定完整掃描並記一筆（slot=1000／1130／1300）。手動 run 與自動檢查的關係：手動 run 不受時程限制、每次都記一筆 slot=manual；自動檢查（含重點時點）若前 2 分鐘內剛有任何檢查（含手動）做完，就不重新決策——重點時點記一筆「沿用 HH:MM 檢查結果」，連續檢查則等滿 10 分鐘；手動 run 前 2 分鐘內剛有檢查時照樣執行，回應帶 recentCheck 提醒。名單完全沒有可判斷資料（例如 20 檔都抓不到今天即時K）也記一筆 scanned=0 的 checkLog，note 寫明是資料問題、缺資料原因分「延遲報價」「抓取失敗（日K／即時報價）」「停牌／無成交」並附最後報價時間。盤中同一個伺服器 2.5 分鐘內的多倉執行共用同一份報價與今日日K快照。依成交量等指標排名的來源抓不到全市場報價時，先改用上一次成功的排名、再不行用成交量歷史的昨收量能排名，note 寫「名單來源備援：…（資料時間）」，不會整份變空。股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。",
   },
   {
     group: G[3], method: "GET", path: "/api/strategy/strategies", title: "我的策略列表（附自動跑的 3 年歷年回測）",
@@ -497,6 +502,16 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "7c20d2506309",
+    items: [
+      "模擬倉併發（FBceffd94）：同一個模擬倉同一時間只會有一個執行（手動 run、盤中自動檢查、收盤結算、手動下單共用一把鎖），後到的等前一個做完、重讀最新持股現金再判斷；run 等超過 60 秒、trade 等超過 30 秒回 409。每筆交易新增 runId、slot（寫入來源）；run 回應新增 runId、slot、coverage、stale、lastQuoteAt、recentCheck。12/29 13:00 價值倉、評分倉各 3 筆重複買進會標記作廢（明細 voidedTrades，不進勝率與統計，持股現金不變）。",
+      "盤中型模擬倉時程改為：08:30～08:59 盤前檢查（列今日觀察／預計買進，不成交，checkLog slot=0830）、09:00～13:25 每 10 分鐘連續檢查有買點就成交（有交易或異常記 slot=cont，其餘併進每日 slot=summary 摘要）、10:00／11:30／13:00 重點時點一定記一筆；自動檢查前 2 分鐘內剛有檢查（含手動）就沿用、不重複決策。詳見 POST /api/strategy/sims/{id}/run 的說明。",
+      "模擬倉資料（FB18150143、FB2f01b670）：20 檔都抓不到今天即時K也會記一筆 scanned=0 的 checkLog，缺資料原因分延遲報價／抓取失敗／停牌無成交並附報價時間；盤中多倉共用同一份報價快照；依成交量等指標排名抓不到全市場報價時改用上一次成功的排名或昨收量能排名（note 標明備援與資料時間），不再整份名單變空。",
+      "模擬倉即時估值（FB3721c721）：GET /api/strategy/sims 與明細的 sim 新增 equityLive、returnPctLive、asOf、intraday、costBasedSymbols、bench0050Live、excessVs0050Live；equity／returnPct 與收盤 nav 口徑不變。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "bd099660ffd3",

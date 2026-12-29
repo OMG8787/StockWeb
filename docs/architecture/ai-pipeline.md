@@ -285,6 +285,7 @@ flowchart TD
 - 參考指標計算一律呼叫 `lib/indicators.ts`（RSI 券商 Wilder、KD 券商遞迴、MACD 12/26/9）與 `getStockRating()`（本站綜合評等），不另外重算；改這些函式時，策略的判斷會跟著變，要一併確認 `src/__tests__/strategyEngine.test.ts`。
 - 手續費／證交稅沿用 `lib/simPortfolio/rules.ts` 的 `buyFee`／`sellFee`（與 AI 模擬組合同一份）。
 - 日K來源與全站相同（`getChart`），已結束月份經 `lib/data/closedMonthCache.ts` 長期快取。
+- **模擬倉執行（2026-12-29）**：盤中時程唯一來源 `lib/strategy/simSlots.ts`（`planSimCheck()`：08:30 盤前觀察不成交、09:00～13:25 每 10 分鐘連續檢查、10:00／11:30／13:00 重點時點、2 分鐘內不重複決策、每日摘要 `mergeContinuousSummary()`）。所有會寫回模擬倉的入口（手動 run `runSimManual`、盤中 `simIntraday.ts`、收盤 `/api/cron/sims`、手動下單）都經 `runner.ts` 的 `withFreshSim()`＝`simLock.ts` 每倉一把鎖（kv `strategy-sim:lock:{id}`）＋鎖內 `getSimFresh()` 重讀。交易紀錄 SimTrades 新欄位 RunId／Slot／Void；`listSimHistories()` 把 Void 有值的放 `voidedTrades`，`trades` 只含有效交易，所有統計自動排除。盤中多倉共用 `sharedIntradayCache()`（2.5 分鐘）。依指標排名來源的備援在 `screen.ts` 的 `rankByMetric()`（上一次成功排名→昨收量能排名）。即時估值 `simLive.ts`（`valueSim`＋`benchBase`，不寫回）。
 
 ## AI 代理 API（Muse 等；2026-12-22）
 

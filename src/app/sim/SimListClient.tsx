@@ -15,7 +15,7 @@ export default function SimListClient() {
 
   return (
     <div className="space-y-5 pb-24">
-      <LabTabs active="/sim" intro="模擬倉用虛擬資金依你選的策略自動買賣（預設每個交易日收盤後 16:40 以收盤價成交；也可選盤中 10:00／11:30／13:00 檢查、以即時價成交並留檢查紀錄），也可以手動下單（用最新報價），手續費與證交稅照實扣。" />
+      <LabTabs active="/sim" intro="模擬倉用虛擬資金依你選的策略自動買賣（預設每個交易日收盤後 16:40 以收盤價成交；也可選盤中：盤前 08:30 列觀察名單（不成交）、09:00～13:25 每 10 分鐘連續檢查（有買點就以即時價成交）、10:00／11:30／13:00 重點檢查，並留檢查紀錄），也可以手動下單（用最新報價），手續費與證交稅照實扣。" />
       {(sims.error || strategies.error) && <p className="text-sm text-(--price-up)">{sims.error || strategies.error}</p>}
 
       {creating ? (
@@ -63,13 +63,17 @@ export default function SimListClient() {
             </div>
             <div className="flex items-end justify-between">
               <div>
-                <div className="text-xs text-(--text-muted)">總值</div>
-                <div className="text-lg font-bold">{money(s.equity)}</div>
+                <div className="text-xs text-(--text-muted)">{s.asOf ? `總值（${s.intraday ? "盤中估值" : "最新價估值"} ${s.asOf.slice(11, 16)}）` : "總值"}</div>
+                <div className="text-lg font-bold">{money(s.equityLive ?? s.equity)}</div>
               </div>
-              <div className={`text-lg font-bold ${upDownCls(s.returnPct)}`}>{pct(s.returnPct)}</div>
+              <div className="text-right">
+                <div className={`text-lg font-bold ${upDownCls(s.returnPctLive ?? s.returnPct)}`}>{pct(s.returnPctLive ?? s.returnPct)}</div>
+                {s.excessVs0050Live != null && <div className="text-xs text-(--text-muted)">vs 0050 {s.excessVs0050Live >= 0 ? "+" : ""}{s.excessVs0050Live.toFixed(2)} 百分點</div>}
+              </div>
             </div>
             <div className="text-xs text-(--text-muted)">
               持有 {s.positions.length} 檔・現金 {money(s.cash)}
+              {s.costBasedSymbols?.length ? `・${s.costBasedSymbols.join("、")} 暫無即時價，以成本估` : ""}
               {s.lastRunNote && <span className="block truncate">最近執行：{s.lastRunNote}</span>}
             </div>
           </Link>
