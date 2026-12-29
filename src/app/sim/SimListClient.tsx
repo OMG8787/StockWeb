@@ -48,8 +48,8 @@ export default function SimListClient() {
       {sims.items === null && !sims.error && <p className="text-sm text-(--text-muted)">載入中…</p>}
       {sims.items?.length === 0 && !creating && <p className="text-sm text-(--text-muted)">還沒有模擬倉。</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        {sims.items?.map((s) => (
-          <Link key={s.id} href={`/sim/${s.id}`} prefetch={false} className={`${cardCls} block space-y-2 hover:border-(--accent)`}>
+        {sims.items && sortByReturn(sims.items).map((s) => (
+          <Link key={s.id} href={`/sim/${s.id}`} prefetch={false} className={`${cardCls} group relative block space-y-2 hover:border-(--accent)`}>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="font-semibold">{s.name}</div>
@@ -67,7 +67,7 @@ export default function SimListClient() {
                 <div className="text-lg font-bold">{money(s.equityLive ?? s.equity)}</div>
               </div>
               <div className="text-right">
-                <div className={`text-lg font-bold ${upDownCls(s.returnPctLive ?? s.returnPct)}`}>{pct(s.returnPctLive ?? s.returnPct)}</div>
+                <div className={`text-lg font-bold ${upDownCls(shownReturn(s))}`}>{pct(shownReturn(s))}</div>
                 {s.excessVs0050Live != null && <div className="text-xs text-(--text-muted)">vs 0050 {s.excessVs0050Live >= 0 ? "+" : ""}{s.excessVs0050Live.toFixed(2)} 百分點</div>}
               </div>
             </div>
@@ -76,9 +76,47 @@ export default function SimListClient() {
               {s.costBasedSymbols?.length ? `・${s.costBasedSymbols.join("、")} 暫無即時價，以成本估` : ""}
               {s.lastRunNote && <span className="block truncate">最近執行：{s.lastRunNote}</span>}
             </div>
+            {/* 滑鼠移上去顯示目前持股與均價（2026-12-29 使用者要求） */}
+            <div className="pointer-events-none absolute left-3 right-3 top-full z-20 mt-1 hidden rounded-lg border border-(--gridline) bg-(--surface-1) p-3 text-xs shadow-lg group-hover:block group-focus-visible:block">
+              <div className="mb-1 font-semibold">目前持股</div>
+              {s.positions.length === 0 ? (
+                <div className="text-(--text-muted)">目前沒有持股</div>
+              ) : (
+                <table className="w-full">
+                  <thead className="text-(--text-muted)">
+                    <tr>
+                      <th className="text-left font-normal">股票</th>
+                      <th className="text-right font-normal">股數</th>
+                      <th className="text-right font-normal">均價</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.positions.map((p) => (
+                      <tr key={`${p.market}:${p.symbol}`}>
+                        <td>
+                          {p.name || p.symbol} <span className="text-(--text-muted)">{p.symbol}</span>
+                        </td>
+                        <td className="text-right tabular-nums">{p.shares.toLocaleString("en-US")}</td>
+                        <td className="text-right tabular-nums">{Math.round(p.avgCost * 100) / 100}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </Link>
         ))}
       </div>
     </div>
   );
+}
+
+/** 卡片上顯示的報酬：盤中用即時估值，否則用最後結算值（排序與顯示共用同一個）。 */
+function shownReturn(s: { returnPct: number; returnPctLive?: number }): number {
+  return s.returnPctLive ?? s.returnPct;
+}
+
+/** 依最終成果排序：賺越多越前面（2026-12-29 使用者要求）；同報酬維持原順序。 */
+function sortByReturn<T extends { returnPct: number; returnPctLive?: number }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => shownReturn(b) - shownReturn(a));
 }
