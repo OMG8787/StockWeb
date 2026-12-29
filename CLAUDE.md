@@ -130,7 +130,7 @@
 
 - 多個 agent 共用同一個工作目錄與 git index：只能 `git add <自己改的檔案>` 並用 `git commit -m "..." -- <同樣路徑>`，**絕不** `git add -A`／`git add .`，也不能 stash／reset／checkout 別人尚未提交的變更（2026-10-01 曾因此把別人 staged 的檔案掃進自己的 commit）。
 - push 前先 `git pull --rebase`；若因別人有未提交變更而失敗，直接 `git push`，被拒絕就回報，不要動別人的東西。
-- 每完成一個可運作的小步驟就 commit＋push：Opus／Sonnet 都可能因額度上限被中途中斷，小步提交才不會整批丟失；中斷後用 SendMessage 接續同一個 agent。
+- 每完成一個可運作的小步驟就在本機 commit（Opus／Sonnet 都可能因額度上限被中途中斷，小步提交才不會整批丟失；中斷後用 SendMessage 接續同一個 agent），**整件事做完、測試通過才 push**（2026-12-29 使用者同意「一件事做完再推」：每次 push 有程式改動就部署一次，當天幾十次部署把 Vercel Hobby 的 10 GB 部署保存空間用滿）。只改 PROGRESS／docs／scripts 的推送不會部署（vercel.json ignoreCommand），可以隨時推。
 - **驗證 agent 一律限時**（2026-10-05 教訓：一個盤中驗證 agent 跑了近 1 小時、連 SendMessage 都沒回應，疑似卡在長時間等待，只能停掉重派）：指示裡寫明總時限（例如 30 分鐘）、單一步驟超過 3 分鐘就放棄該項記成「未能驗證」、不可用超過 90 秒的 sleep／waitForTimeout；派出後超過時限仍沒回報，就先 SendMessage 詢問，10 分鐘內無回應即停掉重派（只驗未驗項目）。
 - **派出去的 agent 也要每 10 分鐘主動回報進度**（2026-10-05 使用者要求，已實測可行）：派任務時在指示裡寫明「每完成一個大步驟、或距離上次回報已超過 10 分鐘（用 `date` 檢查），就用 SendMessage 傳一則一兩句的繁中進度給 `main`（不是主 session 的名稱，子 agent 內部要用 main；工具未載入時先 ToolSearch "select:SendMessage"）：做完什麼、正在做什麼、預計還要多久、有沒有卡住」。我收到後再精簡轉告使用者；agent 卡在單一長步驟時沒辦法主動傳，所以我這邊的 Monitor 心跳＋逾時詢問仍要保留。
 - 驗證時要節制：證交所／櫃買對連續請求會限流（428/503，本機 IP 也曾被擋 30 分鐘以上），AI 問答用的是免費額度——循序、少量、題目間隔至少 10 秒。
