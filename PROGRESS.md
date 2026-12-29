@@ -75,6 +75,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
   網路/工具限制，不要照抄這段。
 
 ## 常見雷區索引（遇到類似症狀，先搜尋這裡，再決定要不要重新除錯）
+- **Vercel 寄「Function Storage limit reached」**：Hobby 部署保存空間 10 GB，超量會刪舊部署、可能擋新部署（不收費）；已用 ignoreCommand 讓只改文件的推送不部署。2026-12-29 工作日誌「Vercel Function Storage 用滿」。
 
 - 個股籌碼面「查無今日三大法人」、法人／融資／本益比／營收只有上櫃（或只有上市）有資料 → 上市或上櫃一邊抓失敗，舊 mergeTwMaps 把缺半邊的表當正常快取 1 小時；已改 cachedTwMergedMap（一邊失敗或空表只存 5 分鐘），新的全市場上市＋上櫃表一律走它 → 2026-12-29「cachedTwMergedMap」
 - vitest 全部「Cannot read properties of undefined (reading 'config')」、Tests no tests → 工作目錄的磁碟代號是小寫 d:（Bash 用 /d/ 進目錄時會這樣），vitest 載入兩份模組；改從 PowerShell `D:\claude\StockWeb` 或 `cd /D/claude/StockWeb` 再跑 → 2026-12-28「RUN  v4.1.11 d:/claude/StockWeb」
@@ -441,6 +442,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-29 15:50：Vercel Function Storage 用滿 → 只改文件不部署
+- 使用者轉來 Vercel 通知「Function Storage limit reached（10 GB）」。已查證（vercel.com/changelog/hobby-projects-now-retain-fewer-deployments-to-free-up-storage）：超量時保護範圍外的舊部署立刻刪除、目前正式版永不刪、超量可能擋新部署；不收費（Hobby 無付款方式），不升級 Pro。
+- vercel.json 加 ignoreCommand＝scripts/vercel-ignore-build.sh：跟 VERCEL_GIT_PREVIOUS_SHA（上次成功部署）比，只改 PROGRESS*.md、docs/、scripts/、*.md 就 exit 0 跳過；拿不到基準照常 build。本機模擬四種情況通過；下一筆只改 PROGRESS 的推送應顯示 CANCELED（待確認）。
 
 ### 2026-12-29 15:10：模擬倉列表依報酬排序＋持股浮窗（`9ac684c`）；雙榜 agent 派出
 - 使用者：「這邊依照最終成果做UI排序，賺越多越前面」「當滑鼠放上來時要顯示目前持有的股票跟均價」→ /sim 列表依顯示中的報酬（盤中 returnPctLive，否則 returnPct）由高到低排；卡片滑鼠移上去浮出持股表（名稱、代號、股數、均價）。驗證：tsc、eslint；畫面需登入，請使用者部署後目視確認。
