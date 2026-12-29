@@ -62,6 +62,10 @@ export class RedisTableStore implements TableStore {
     private fail: (message: string) => Error,
   ) {}
 
+  forget(table: TableName): void {
+    this.cache.delete(table);
+  }
+
   async batch(ops: StoreOp[]): Promise<unknown[]> {
     try {
       const out: unknown[] = [];

@@ -60,7 +60,7 @@ describe("模擬倉覆蓋率閘門", () => {
     expect(log.note).toContain("掃描覆蓋率 40%，不到一半，暫停新買進");
     expect(log.note).toContain(`沒有資料 6 檔（${names.slice(4).join("、")}）`);
     expect(log.note).toContain(`符合條件但未買 4 檔（${names.slice(0, 4).join("、")}）`);
-    expect(log.note).toContain("即時報價抓不到 6 檔");
+    expect(log.note).toContain("抓取失敗（即時報價抓不到） 6 檔");
   });
   it("一半以上照常買、不重抓、不加暫停說明", async () => {
     feed(5);

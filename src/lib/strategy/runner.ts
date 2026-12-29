@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { getChartLive } from "@/lib/data/chartLive";
 import { liveQuoteOnly } from "@/lib/data/quote";
 import { getQuotesBatch } from "@/lib/data/quoteBatch";
@@ -15,7 +16,9 @@ import { getStockRating, type StockRatingResult } from "@/lib/ai/stockRating";
 import { ratingConfidence } from "@/lib/ai/siteRating";
 import { taipeiNow } from "@/lib/auth/accounts";
 import { getMarketStatus } from "@/lib/marketStatus";
-import type { SimCheck, SimCheckSlot } from "./simSlots";
+import { currentSimPhase, lastCheckMinute, mergeContinuousSummary, minuteOfHm, slotLabel, SIM_RECHECK_GAP_MIN, taipeiMinuteOfDay, type SimCheck, type SimCheckSlotId } from "./simSlots";
+import { withStrategySimLock } from "./simLock";
+import { twClosedReason } from "@/lib/marketStatus";
 import { getStore } from "@/lib/auth/store";
 import { INDICATOR_TYPE_MAP, type EvalContext, type IndicatorNeed, type RatingDetail } from "./indicatorCatalog";
 import {
@@ -30,7 +33,7 @@ import {
   type StrategyConfig,
   type UserIndicator,
 } from "./engine";
-import { listIndicators, listStrategies, persistSimResult, prefetchStrategyTables, StrategyError, strategyIndicatorIds, type SimView } from "./store";
+import { getSimFresh, listIndicators, listStrategies, persistSimResult, prefetchStrategyTables, StrategyError, strategyIndicatorIds, type SimView } from "./store";
 
 /**
  * 模擬倉的 I/O：準備判斷所需的資料（日K、法人、基本面、月營收、本站評等）、執行策略、寫回試算表。
@@ -120,12 +123,25 @@ export class DataCache {
     return todo;
   }
 
-  /** 診斷用：這檔沒有當天日K是哪一段失敗 */
-  missingReason(t: Target, ctx: EvalContext | null): string {
-    if (!ctx) return "日K抓取失敗";
-    const q = this.quotes.get(`${t.market}:${t.symbol}`);
-    if (!q) return "即時報價抓不到";
-    return (q as { delayedSource?: string }).delayedSource ? "只有延遲報價" : "即時報價沒有今天成交";
+  /**
+   * 診斷用：這檔沒有當天日K是哪一段失敗，分三類（FB18150143）：延遲報價（只有延遲備援或報價逾時未更新）、
+   * 抓取失敗（日K或即時報價抓不到）、停牌／無成交（報價正常但今天沒有成交）；time＝該檔報價時間（台北 HH:MM:SS）。
+   */
+  missingReason(t: Target, ctx: EvalContext | null): { kind: string; time: string | null } {
+    const q = this.quotes.get(`${t.market}:${t.symbol}`) as (Quote & { delayedSource?: string; stale?: boolean }) | undefined;
+    const time = q?.tradeTime ? taipeiHmsOf(q.tradeTime) : null;
+    if (!ctx) return { kind: "抓取失敗（日K）", time };
+    if (!q) return { kind: "抓取失敗（即時報價抓不到）", time: null };
+    if (q.delayedSource || q.stale) return { kind: "延遲報價", time };
+    return { kind: "停牌／無成交", time };
+  }
+
+  /** 這份快照的報價狀態：最後報價時間（台北 HH:MM:SS）、是否偏舊（批次報價有一半以上是延遲備援或逾時未更新；完全沒抓到報價時由覆蓋率說明，不另標） */
+  quoteStatus(): { lastQuoteAt: string | null; stale: boolean; quotes: number } {
+    const qs = [...this.quotes.values()].filter((q): q is Quote => !!q);
+    const times = qs.map((q) => q.tradeTime).filter((x): x is string => !!x).sort();
+    const delayed = qs.filter((q) => (q as { delayedSource?: string }).delayedSource || (q as { stale?: boolean }).stale).length;
+    return { lastQuoteAt: times.length ? taipeiHmsOf(times.at(-1)!) : null, stale: qs.length > 0 && delayed * 2 >= qs.length, quotes: qs.length };
   }
 
   get(t: Target): Promise<EvalContext | null> {
@@ -137,6 +153,27 @@ export class DataCache {
     }
     return p;
   }
+}
+
+const taipeiHmsOf = (iso: string) => {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t + 8 * 3600_000).toISOString().slice(11, 19) : iso.slice(11, 19);
+};
+
+/**
+ * 盤中多倉共用的短效快照（FB18150143：同一分鐘九倉各自 new DataCache、逐倉重抓今日日K與報價，覆蓋率 5%→95%→0%）。
+ * 同一個伺服器實例內 SHARED_SNAPSHOT_MS 內的盤中執行（自動檢查與手動 run）共用同一份報價與今日日K，同一輪看到同一份資料；
+ * 不同實例之間由 getQuote／getChart 本身的快取（cache.ts）共用。
+ */
+const SHARED_SNAPSHOT_MS = 150_000;
+let sharedSnapshot: { cache: DataCache; at: number } | null = null;
+export function sharedIntradayCache(now = Date.now()): DataCache {
+  if (!sharedSnapshot || now - sharedSnapshot.at > SHARED_SNAPSHOT_MS) sharedSnapshot = { cache: new DataCache(new Set(), true), at: now };
+  return sharedSnapshot.cache;
+}
+/** 測試用 */
+export function resetSharedIntradayCacheForTests(): void {
+  sharedSnapshot = null;
 }
 
 /** 本站評等結果 → 策略條件用的組成（「AI 策略」拆解條件、見 indicatorCatalog.ts 的 rating_* 指標） */
@@ -268,13 +305,21 @@ async function taiexClose(): Promise<number | null> {
   return idx.find((i) => i.symbol === "TAIEX")?.price ?? null;
 }
 
-export type SimRunMode = "close" | "intraday" | "settle";
+export type SimRunMode = "close" | "intraday" | "settle" | "preopen";
 
 export interface RunResult {
   simId: string;
   ran: boolean;
   note: string;
   trades: number;
+  /** 這次執行的編號（交易紀錄 RunId 相同）與時點 */
+  runId?: string;
+  slot?: SimCheckSlotId;
+  /** 盤中：報價快照狀態（stale＝報價可能不是即時，買進價可能非即時價）與最後報價時間（台北 HH:MM:SS） */
+  stale?: boolean;
+  lastQuoteAt?: string | null;
+  /** 名單掃描覆蓋率：有當天日K／名單檔數 */
+  coverage?: { scanned: number; total: number };
 }
 
 /**
@@ -283,12 +328,15 @@ export interface RunResult {
  */
 export async function runSim(
   sim: SimView,
-  opts: { cache?: DataCache; deadline?: number; mode?: SimRunMode; slot?: SimCheckSlot["id"] } = {},
+  opts: { cache?: DataCache; deadline?: number; mode?: SimRunMode; slot?: SimCheckSlotId; runId?: string } = {},
 ): Promise<RunResult> {
   // 模式：close＝收盤價判斷並交易（預設）；intraday＝盤中用即時價判斷並交易、記檢查紀錄；settle＝只結算淨值不交易
-  // （盤中型模擬倉的收盤結算；手動執行時盤中走 intraday、收盤後走 settle）。
-  const mode: SimRunMode = opts.mode ?? (sim.schedule === "intraday" ? (getMarketStatus("TW") === "open" ? "intraday" : "settle") : "close");
+  // （盤中型模擬倉的收盤結算）；preopen＝盤前 08:30 用前一日收盤列出今日觀察名單、不成交。手動執行見 manualRunMode()。
+  const mode: SimRunMode = opts.mode ?? manualRunMode(sim);
   const today = taipeiToday();
+  const runId = opts.runId ?? newRunId();
+  const slot: SimCheckSlotId = opts.slot ?? (mode === "preopen" ? "0830" : "manual");
+  const stamp = { runId, slot };
   const deadline = opts.deadline ?? Date.now() + FETCH_BUDGET_MS;
   await prefetchStrategyTables(sim.userId);
   const [strategies, indicators] = await Promise.all([listStrategies(sim.userId), listIndicators(sim.userId)]);
@@ -308,20 +356,19 @@ export async function runSim(
   // 不再誤報「抓不到日K」；盤中記一筆 scanned=0 的檢查紀錄、收盤標記今天已執行（Muse 12/24 12:00 回報）
   if (all.size === 0) {
     const why = [...sourceErrors.map((e) => `名單來源失敗：${e}`), ...emptyNotes].join("；") || "名單來源沒有選出股票";
-    if (mode === "intraday") {
-      const label = `盤中檢查${opts.slot && opts.slot !== "manual" ? ` ${opts.slot.slice(0, 2)}:${opts.slot.slice(2)}` : "（手動）"}`;
-      const note = `${today} ${label}：股票名單為空，這次不交易（${why}）`;
-      const checkLog = [...sim.checkLog, { day: today, slot: opts.slot ?? "manual", at: taipeiNow().slice(11, 16), scanned: 0, buys: 0, sells: 0, trades: [], note } satisfies SimCheck];
-      await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.cash }, [], { day: today, checkLog, runNote: note });
-      return { simId: sim.id, ran: true, note, trades: 0 };
+    if (mode === "intraday" || mode === "preopen") {
+      const note = `${today} ${checkLabel(mode, slot)}：股票名單為空，這次不交易（${why}）`;
+      const checkLog = [...sim.checkLog, { day: today, slot, at: taipeiNow().slice(11, 16), scanned: 0, buys: 0, sells: 0, trades: [], note, runId } satisfies SimCheck];
+      await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.cash }, [], { day: today, checkLog, runNote: note, ...stamp });
+      return { simId: sim.id, ran: true, note, trades: 0, ...stamp, coverage: { scanned: 0, total: 0 } };
     }
     const probe = await cache.get(DAY_PROBE).catch(() => null);
     const day = probe?.candles.at(-1)?.time;
     if (!day) return finish(sim, `股票名單為空，這次不交易（${why}）`, today, false);
     if (sim.lastRunDay >= day) return { simId: sim.id, ran: false, note: `最新交易日 ${day} 已經執行過，等下一個交易日收盤後再執行`, trades: 0 };
     const note = `${day} ${mode === "settle" ? "收盤結算（不交易）" : "收盤"}：股票名單為空，這次不交易（${why}）`;
-    await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.cash }, [], { day, runNote: note, markRun: true, indexClose: await taiexClose() });
-    return { simId: sim.id, ran: true, note, trades: 0 };
+    await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.cash }, [], { day, runNote: note, markRun: true, indexClose: await taiexClose(), ...stamp });
+    return { simId: sim.id, ran: true, note, trades: 0, ...stamp };
   }
 
   // 盤中：先一次批次抓齊報價（不再每檔單抓），再逐檔組日K
@@ -337,25 +384,30 @@ export async function runSim(
   });
   // 以多數股票的最後一根日K日期判斷「今天的收盤資料出來了沒」
   const lastDays = contexts.map((c) => c.ctx?.candles[c.ctx.candles.length - 1]?.time).filter((x): x is string => !!x);
+  const quoteInfo = () => (mode === "intraday" ? cache.quoteStatus() : null);
   if (lastDays.length === 0) {
     const why = [...sourceErrors.map((e) => `名單來源失敗：${e}`), ...emptyNotes].join("；");
-    return finish(sim, `${all.size} 檔都抓不到日K，這次不交易（${codeList([...all.values()])}）${why ? `；${why}` : ""}`, today, false);
+    const msg = `${all.size} 檔都抓不到日K，這次不交易（${codeList([...all.values()])}）${why ? `；${why}` : ""}`;
+    if (mode === "intraday" || mode === "preopen") return recordNoData(sim, mode, slot, runId, today, msg, all.size, quoteInfo());
+    return finish(sim, msg, today, false);
   }
   // 盤中檢查：日期一律是台北今天，只用「有今天即時K」的股票判斷；沒有今天這根（即時價抓不到）就不拿昨天收盤價成交
   const day = mode === "intraday" ? today : lastDays.sort().at(-1)!;
   if (mode === "intraday" && !lastDays.includes(today)) {
     const probe = [...all.values()].find((t) => t.market === "TW");
-    const q = probe ? await getQuote(probe.symbol, "TW").then((x) => `${probe.symbol} 報價時間 ${x?.tradeTime ?? "無"}、量 ${x?.volume ?? "無"}`).catch((e) => `${probe.symbol} 報價失敗：${(e as Error).message}`) : "沒有台股";
-    return finish(sim, `盤中檢查：${all.size} 檔都抓不到今天的即時K，這次不交易也不記檢查紀錄（下一輪排程再試）。診斷：${q}`, today, false);
+    const q = probe ? await getQuote(probe.symbol, "TW").then((x) => `${probe.symbol} 報價時間 ${x?.tradeTime ? taipeiHmsOf(x.tradeTime) : "無"}、量 ${x?.volume ?? "無"}${x?.stale ? "（報價逾時未更新）" : ""}`).catch((e) => `${probe.symbol} 報價失敗：${(e as Error).message}`) : "沒有台股";
+    const reasons = missingSummary(cache, [...all.values()].map((t) => ({ t, ctx: contexts.find((c) => c.t === t)?.ctx ?? null })));
+    // FB18150143：以前這種情況不記檢查紀錄，九倉比較會誤判為策略不買——現在也記一筆 scanned=0
+    return recordNoData(sim, mode, slot, runId, today, `${all.size} 檔都抓不到今天的即時K，這次不交易（資料問題，不是策略沒訊號；下一輪再試）${reasons ? `；缺資料原因：${reasons}` : ""}。診斷：${q}`, all.size, quoteInfo());
   }
-  if (mode !== "intraday" && sim.lastRunDay >= day) return { simId: sim.id, ran: false, note: `最新交易日 ${day} 已經執行過，等下一個交易日收盤後再執行`, trades: 0 };
+  if ((mode === "close" || mode === "settle") && sim.lastRunDay >= day) return { simId: sim.id, ran: false, note: `最新交易日 ${day} 已經執行過，等下一個交易日收盤後再執行`, trades: 0 };
 
   // 覆蓋率不足：暫停買進之前，缺當天日K的先重抓一次
   const hasDay = (ctx: EvalContext | null) => ctx?.candles[ctx.candles.length - 1]?.time === day;
   const universeKeys = new Set(universe.map((t) => `${t.market}:${t.symbol}`));
   const covered = () => contexts.filter((c) => universeKeys.has(`${c.t.market}:${c.t.symbol}`) && hasDay(c.ctx)).length;
   const lowCoverage = () => universeKeys.size > 0 && covered() / universeKeys.size < MIN_BUY_COVERAGE_RATIO;
-  if (mode !== "settle" && lowCoverage() && Date.now() < deadline) {
+  if (mode !== "settle" && mode !== "preopen" && lowCoverage() && Date.now() < deadline) {
     const retry = cache.forgetForRetry(contexts.filter((c) => !hasDay(c.ctx)).map((c) => c.t));
     if (mode === "intraday") await Promise.race([cache.primeQuotes(retry), new Promise((r) => setTimeout(r, QUOTE_PRIME_BUDGET_MS))]);
     const again = new Set(retry);
@@ -363,7 +415,7 @@ export async function runSim(
       if (Date.now() <= deadline) c.ctx = (await cache.get(c.t)) ?? c.ctx;
     });
   }
-  const blockBuys = mode !== "settle" && lowCoverage();
+  const blockBuys = mode !== "settle" && mode !== "preopen" && lowCoverage();
 
   const decisions = new Map<string, Candidate>();
   for (const { t, ctx } of contexts) {
@@ -379,7 +431,7 @@ export async function runSim(
 
   const state: SimState = { initialCash: sim.initialCash, cash: sim.cash, positions: sim.positions };
   // settle：盤中型模擬倉的收盤結算，只重算淨值、不交易（交易已在盤中檢查時點做過）
-  const result = mode === "settle" ? { state, trades: [] as ReturnType<typeof runSimDay>["trades"] } : runSimDay(state, cfg, day, held, blockBuys ? [] : candidates);
+  const result = mode === "settle" ? { state, trades: [] as ReturnType<typeof runSimDay>["trades"] } : runSimDay(state, cfg, mode === "preopen" ? today : day, held, blockBuys ? [] : candidates);
   const prices = new Map([...decisions].map(([k, c]) => [k, c.price]));
   const equity = simEquity(result.state, prices);
   const buys = result.trades.filter((t) => t.side === "buy").length;
@@ -390,15 +442,9 @@ export async function runSim(
   const holding = new Set(sim.positions.map((p) => `${p.market}:${p.symbol}`));
   const blockedSignals = blockBuys ? candidates.filter((c) => c.decision.buy && !holding.has(`${c.market}:${c.symbol}`)) : [];
   const heldMissing = heldTargets.filter((t) => !decisions.has(`${t.market}:${t.symbol}`));
-  const label = mode === "intraday" ? `盤中檢查${opts.slot && opts.slot !== "manual" ? ` ${opts.slot.slice(0, 2)}:${opts.slot.slice(2)}` : "（手動）"}` : mode === "settle" ? "收盤結算（不交易）" : "收盤";
+  const label = checkLabel(mode, slot);
   const lowCoverageNote = () => {
-    const reasons = new Map<string, number>();
-    for (const { t, ctx } of contexts) {
-      if (!universeKeys.has(`${t.market}:${t.symbol}`) || hasDay(ctx)) continue;
-      const why = cache.missingReason(t, ctx);
-      reasons.set(why, (reasons.get(why) ?? 0) + 1);
-    }
-    const detail = [...reasons].map(([why, n]) => `${why} ${n} 檔`).join("、");
+    const detail = missingSummary(cache, contexts.filter(({ t, ctx }) => universeKeys.has(`${t.market}:${t.symbol}`) && !hasDay(ctx)));
     const head = `；掃描覆蓋率 ${Math.round((candidates.length / universe.length) * 100)}%，不到一半`;
     if (!blockBuys) return `${head}，這次結果不可靠`;
     return (
@@ -407,42 +453,140 @@ export async function runSim(
       (detail ? `；缺資料原因：${detail}` : "")
     );
   };
+  const tradeLines = result.trades.slice(0, 6).map((t) => `${t.side === "buy" ? "買" : "賣"} ${t.name || t.symbol}(${t.symbol}) ${t.shares} 股 @ ${t.price}：${t.reason}`);
+  const qs = quoteInfo();
+  const summaryHead =
+    mode === "preopen"
+      ? `依 ${day} 收盤判斷（不成交，09:00 開盤後連續檢查以即時價確認才成交）：` +
+        (result.trades.length
+          ? [
+              buys ? `今日觀察／預計買進 ${buys} 檔：${result.trades.filter((t) => t.side === "buy").map((t) => `${t.name || t.symbol}(${t.symbol})`).join("、")}` : "",
+              sells ? `持股預計賣出 ${sells} 檔：${result.trades.filter((t) => t.side === "sell").map((t) => `${t.symbol}（${t.reason}）`).join("、")}` : "",
+            ].filter(Boolean).join("；")
+          : "目前沒有符合買賣條件的股票") + `；掃描 ${candidates.length} 檔`
+      : `掃描 ${candidates.length} 檔，${result.trades.length ? `買進 ${buys} 筆、賣出 ${sells} 筆` : mode === "settle" ? "只結算淨值" : "沒有符合條件的交易"}`;
   const note =
-    `${day} ${label}：掃描 ${candidates.length} 檔，${result.trades.length ? `買進 ${buys} 筆、賣出 ${sells} 筆` : mode === "settle" ? "只結算淨值" : "沒有符合條件的交易"}` +
+    `${mode === "preopen" ? today : day} ${label}：${summaryHead}` +
     (missing > 0 ? `（${missing} 檔沒有 ${day} 的日K${skipped ? "，其中有時間不夠先略過的" : ""}：${codeList(missingList)}）` : "") +
     (universe.length > 0 && candidates.length / universe.length < MIN_BUY_COVERAGE_RATIO ? lowCoverageNote() : "") +
     (heldMissing.length
       ? `；注意：持股 ${heldMissing.map((t) => t.symbol).join("、")} 沒有 ${day} 的日K，這次沒有檢查停損停利與賣出條件`
       : "") +
     (sourceErrors.length ? `；名單來源失敗：${sourceErrors.join("；")}` : "") +
-    (emptyNotes.length ? `；${emptyNotes.join("；")}` : "");
-  // 盤中檢查：每次都記一筆紀錄（含沒交易），之後在模擬倉頁查看
-  const checkLog =
-    mode === "intraday"
-      ? [
-          ...sim.checkLog,
-          {
-            day,
-            slot: opts.slot ?? "manual",
-            at: taipeiNow().slice(11, 16),
-            scanned: candidates.length,
-            buys,
-            sells,
-            trades: result.trades.slice(0, 6).map((t) => `${t.side === "buy" ? "買" : "賣"} ${t.name || t.symbol}(${t.symbol}) ${t.shares} 股 @ ${t.price}：${t.reason}`),
-            note,
-          } satisfies SimCheck,
-        ]
-      : undefined;
+    (emptyNotes.length ? `；${emptyNotes.join("；")}` : "") +
+    (qs?.stale ? `；報價可能不是即時（最後報價 ${qs.lastQuoteAt ?? "無"}），成交價以當時抓到的價格為準` : "");
+  const common = { simId: sim.id, ran: true, note, ...stamp, coverage: { scanned: candidates.length, total: universe.length }, ...(qs ? { stale: qs.stale, lastQuoteAt: qs.lastQuoteAt } : {}) };
+  const at = taipeiNow().slice(11, 16);
+  const entry: SimCheck = { day: today, slot, at, scanned: candidates.length, buys, sells, trades: tradeLines, note, runId };
+
+  if (mode === "preopen") {
+    // 盤前：只記觀察名單，不成交、不動持股現金
+    await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.equity }, [], { day: today, checkLog: [...sim.checkLog, entry], runNote: note, ...stamp });
+    return { ...common, trades: 0 };
+  }
+  if (mode === "intraday") {
+    // 連續檢查：有交易或異常（覆蓋率不足、持股缺資料、名單來源失敗、報價偏舊）才各記一筆；每次都併進當天摘要
+    let checkLog: SimCheck[];
+    if (slot === "cont") {
+      const notable = result.trades.length > 0 || blockBuys || heldMissing.length > 0 || sourceErrors.length > 0 || !!qs?.stale;
+      checkLog = mergeContinuousSummary(notable ? [...sim.checkLog, entry] : sim.checkLog, today, at, candidates.length, notable);
+    } else checkLog = [...sim.checkLog, entry]; // 重點時點與手動：每次都記一筆（含沒交易）
+    await persistSimResult(
+      sim,
+      { cash: result.state.cash, positions: result.state.positions, equity },
+      result.trades.map((t) => ({ ...t, day, pnl: t.pnl ?? null })),
+      // 盤中檢查不標「今天已執行」、不寫當日淨值（收盤結算才寫），但把最近執行說明更新
+      { day, checkLog, runNote: note, ...stamp },
+    );
+    return { ...common, trades: result.trades.length };
+  }
   await persistSimResult(
     sim,
     { cash: result.state.cash, positions: result.state.positions, equity },
     result.trades.map((t) => ({ ...t, day, pnl: t.pnl ?? null })),
-    // 盤中檢查不標「今天已執行」、不寫當日淨值（收盤結算才寫），但把最近執行說明更新
-    mode === "intraday"
-      ? { day, checkLog, runNote: note }
-      : { day, runNote: note, markRun: true, indexClose: await taiexClose() },
+    { day, runNote: note, markRun: true, indexClose: await taiexClose(), ...stamp },
   );
-  return { simId: sim.id, ran: true, note, trades: result.trades.length };
+  return { ...common, trades: result.trades.length };
+}
+
+const newRunId = () => "RUN" + randomUUID().replace(/-/g, "").slice(0, 12);
+
+/** 執行說明與檢查紀錄用的標題（盤前／重點時點／連續檢查／手動／收盤） */
+function checkLabel(mode: SimRunMode, slot: SimCheckSlotId): string {
+  if (mode === "settle") return "收盤結算（不交易）";
+  if (mode === "close") return "收盤";
+  if (mode === "preopen") return `盤前檢查${slot === "manual" ? "（手動）" : " 08:30"}`;
+  if (slot === "manual") return "盤中檢查（手動）";
+  if (slot === "cont") return "盤中連續檢查";
+  return `盤中檢查 ${slotLabel(slot)}`;
+}
+
+/** 缺當天日K的原因分類統計：「延遲報價 19 檔（最後報價 11:41:14）、抓取失敗（日K） 1 檔」 */
+function missingSummary(cache: DataCache, rows: Array<{ t: Target; ctx: EvalContext | null }>): string {
+  const groups = new Map<string, { n: number; time: string | null }>();
+  for (const { t, ctx } of rows) {
+    const r = cache.missingReason(t, ctx);
+    const g = groups.get(r.kind) ?? { n: 0, time: null };
+    g.n++;
+    if (r.time && (!g.time || r.time > g.time)) g.time = r.time;
+    groups.set(r.kind, g);
+  }
+  return [...groups].map(([kind, g]) => `${kind} ${g.n} 檔${g.time ? `（最後報價 ${g.time}）` : ""}`).join("、");
+}
+
+/** 盤中／盤前完全沒有可判斷資料：照樣記一筆 scanned=0 的檢查紀錄（FB18150143），持股現金不動 */
+async function recordNoData(
+  sim: SimView,
+  mode: SimRunMode,
+  slot: SimCheckSlotId,
+  runId: string,
+  today: string,
+  msg: string,
+  total: number,
+  qs: { lastQuoteAt: string | null; stale: boolean } | null,
+): Promise<RunResult> {
+  const note = `${today} ${checkLabel(mode, slot)}：${msg}`;
+  const at = taipeiNow().slice(11, 16);
+  const entry: SimCheck = { day: today, slot, at, scanned: 0, buys: 0, sells: 0, trades: [], note, runId };
+  const checkLog = slot === "cont" ? mergeContinuousSummary([...sim.checkLog, entry], today, at, 0, true) : [...sim.checkLog, entry];
+  await persistSimResult(sim, { cash: sim.cash, positions: sim.positions, equity: sim.equity }, [], { day: today, checkLog, runNote: note, runId, slot });
+  return { simId: sim.id, ran: false, note, trades: 0, runId, slot, coverage: { scanned: 0, total }, ...(qs ? { stale: qs.stale, lastQuoteAt: qs.lastQuoteAt } : {}) };
+}
+
+/** 手動執行用哪個模式：盤中型模擬倉盤中＝intraday、盤前 08:30～08:59＝preopen（不成交）、其他時間＝settle；收盤型＝close */
+export function manualRunMode(sim: Pick<SimView, "schedule">, now: Date = new Date()): SimRunMode {
+  if (sim.schedule !== "intraday") return "close";
+  if (getMarketStatus("TW", now) === "open") return "intraday";
+  if (currentSimPhase(now) === "preopen" && !twClosedReason(now)) return "preopen";
+  return "settle";
+}
+
+/**
+ * 拿到模擬倉鎖、重新讀一次最新的模擬倉，再執行 fn（FBceffd94）。所有「會寫回模擬倉」的入口都要走這裡：
+ * 手動 run、盤中自動檢查、收盤結算、手動下單。userId＝null 是排程（不限帳號）。
+ * waitMs：前一個執行還沒做完時最多等多久（手動約 60 秒；自動檢查只等幾秒，拿不到就留給下一輪）。
+ */
+export async function withFreshSim<T>(simId: string, userId: string | null, holder: string, waitMs: number, fn: (sim: SimView) => Promise<T>): Promise<T> {
+  return withStrategySimLock(simId, holder, async () => fn(await getSimFresh(userId, simId)), { waitMs });
+}
+
+/**
+ * 手動 run（POST /api/strategy/sims/{id}/run）：鎖內重讀後執行；盤中與其他執行共用同一份短效快照。
+ * 前一個執行（例如 13:00 自動檢查）還沒做完就等它做完，再以它寫回後的持股現金判斷（不會重複買同一檔）；等超過 waitMs 丟 SimBusyError（API 回 409）。
+ * 前 SIM_RECHECK_GAP_MIN 分鐘內剛有檢查時照樣執行，但在說明前面加提醒。
+ */
+export async function runSimManual(userId: string, simId: string, opts: { waitMs?: number; deadline?: number } = {}): Promise<RunResult & { recentCheck?: string }> {
+  return withFreshSim(simId, userId, "手動執行", opts.waitMs ?? 60_000, async (sim) => {
+    const mode = manualRunMode(sim);
+    const today = taipeiToday();
+    const last = lastCheckMinute(sim.checkLog, today);
+    const nowMin = taipeiMinuteOfDay();
+    const recent = mode === "intraday" && last != null && nowMin - last < SIM_RECHECK_GAP_MIN ? sim.checkLog.filter((c) => c.day === today && minuteOfHm(c.at) === last).at(-1) : undefined;
+    const res = await runSim(sim, { mode, slot: "manual", cache: mode === "intraday" ? sharedIntradayCache() : undefined, deadline: opts.deadline });
+    if (!recent) return res;
+    const tip = `提醒：${recent.at} 剛做過${slotLabel(recent.slot)}檢查（不到 ${SIM_RECHECK_GAP_MIN} 分鐘），這次以那次寫回後的持股現金重新判斷`;
+    return { ...res, recentCheck: tip, note: `${tip}。${res.note}` };
+  });
 }
 
 /** 沒有交易：只記下這次沒交易的原因（不改 LastRunDay，資料出來後的下一次排程還會再跑） */

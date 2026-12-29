@@ -287,6 +287,18 @@ export async function listAllAutoSims(): Promise<SimView[]> {
   return rows.map(toSim).filter((s) => s.autoTrade);
 }
 
+/**
+ * 拿到模擬倉鎖之後用：丟掉本實例的 Sims 讀取暫存再讀，確保看到別的執行剛寫回的持股、現金與檢查紀錄（FBceffd94）。
+ * userId 給 null＝排程（不限帳號）。
+ */
+export async function getSimFresh(userId: string | null, id: string): Promise<SimView> {
+  getStore().forget?.("Sims");
+  const [rows] = (await getStore().batch([{ op: "read", table: "Sims" }])) as Row[][];
+  const r = rows.find((x) => x.ID === id && (userId == null || x.UserId === userId));
+  if (!r) throw new StrategyError("找不到這個模擬倉", 404);
+  return toSim(r);
+}
+
 export async function getSim(userId: string, id: string): Promise<SimView> {
   const s = (await listSims(userId)).find((x) => x.id === id);
   if (!s) throw new StrategyError("找不到這個模擬倉", 404);
@@ -388,10 +400,18 @@ export interface SimTradeView {
   pnl: number | null;
   source: "auto" | "manual";
   reason: string;
+  /** 寫入這筆的執行編號與時點（2026-12-29 起；舊資料空白）：同一次執行的交易 runId 相同，稽核重複用 */
+  runId?: string;
+  slot?: string;
+  /** 作廢原因（例如 "dup:..."＝併發重複記帳）；有值的交易不進績效、勝率、交易列表統計，資料保留可還原 */
+  void?: string;
 }
 
 export interface SimHistory {
+  /** 有效交易（不含作廢的）；績效、勝率、連虧等統計一律用這份 */
   trades: SimTradeView[];
+  /** 作廢的交易（稽核用，不進任何統計） */
+  voidedTrades?: SimTradeView[];
   nav: Array<{ day: string; equity: number; cash: number; indexClose: number | null }>;
 }
 
@@ -405,11 +425,17 @@ export async function listSimHistories(userIds: string[]): Promise<Map<string, S
   const of = (id: string) => out.get(id) ?? out.set(id, { trades: [], nav: [] }).get(id)!;
   for (const r of trades) {
     if (!userIds.includes(r.UserId)) continue;
-    of(r.SimId).trades.push({
+    const t: SimTradeView = {
       id: r.ID, day: r.Day, at: r.At, side: r.Side === "sell" ? "sell" : "buy", market: r.Market === "US" ? "US" : "TW",
       symbol: r.Symbol, name: r.Name, shares: Number(r.Shares), price: Number(r.Price), fee: Number(r.Fee),
       pnl: r.Pnl === "" || r.Pnl == null ? null : Number(r.Pnl), source: r.Source === "manual" ? "manual" : "auto", reason: r.Reason ?? "",
-    });
+      ...(r.RunId ? { runId: r.RunId } : {}),
+      ...(r.Slot ? { slot: r.Slot } : {}),
+    };
+    if (r.Void) {
+      const h = of(r.SimId);
+      (h.voidedTrades ??= []).push({ ...t, void: r.Void });
+    } else of(r.SimId).trades.push(t);
   }
   for (const r of nav) {
     if (!userIds.includes(r.UserId)) continue;
@@ -417,6 +443,7 @@ export async function listSimHistories(userIds: string[]): Promise<Map<string, S
   }
   for (const h of out.values()) {
     h.trades.reverse();
+    h.voidedTrades?.reverse();
     h.nav.sort((x, y) => x.day.localeCompare(y.day));
   }
   return out;
@@ -426,12 +453,15 @@ export async function listSimHistory(userId: string, simId: string): Promise<Sim
   return (await listSimHistories([userId])).get(simId) ?? { trades: [], nav: [] };
 }
 
-/** 交易後寫回：模擬倉狀態＋新增交易紀錄＋當天淨值（同一天重跑會覆蓋那天的淨值）。 */
+/**
+ * 交易後寫回：模擬倉狀態＋新增交易紀錄＋當天淨值（同一天重跑會覆蓋那天的淨值）。
+ * 呼叫端必須持有這個模擬倉的鎖（simLock.ts withStrategySimLock），並以鎖內重讀的 sim 計算，否則會互相覆蓋（FBceffd94）。
+ */
 export async function persistSimResult(
   sim: SimView,
   next: { cash: number; positions: SimPosition[]; equity: number },
   trades: Array<Omit<SimTradeView, "id" | "at">>,
-  opts: { day: string; runNote?: string; markRun?: boolean; indexClose?: number | null; checkLog?: SimCheck[] },
+  opts: { day: string; runNote?: string; markRun?: boolean; indexClose?: number | null; checkLog?: SimCheck[]; runId?: string; slot?: string },
 ): Promise<void> {
   const now = taipeiNow();
   const returnPct = returnPctOf(next.equity, sim.initialCash).toFixed(2);
@@ -453,7 +483,7 @@ export async function persistSimResult(
       row: {
         ID: newId("TR"), SimId: sim.id, Account: sim.account, Day: t.day, At: now, Side: t.side, Market: t.market, Symbol: t.symbol, Name: t.name,
         Shares: String(t.shares), Price: String(t.price), Fee: String(t.fee), Pnl: t.pnl == null ? "" : String(t.pnl), Source: t.source,
-        Reason: t.reason.slice(0, 300), UserId: sim.userId,
+        Reason: t.reason.slice(0, 300), UserId: sim.userId, RunId: opts.runId ?? "", Slot: opts.slot ?? "",
       },
     })),
     ...(opts.markRun
@@ -470,6 +500,19 @@ export async function persistSimResult(
         ]
       : []),
   ]);
+}
+
+/** 只寫檢查紀錄（＋最近執行說明），不動持股現金（例如重點時點沿用前一次檢查）。呼叫端要持有模擬倉鎖。 */
+export async function saveSimCheckLog(sim: SimView, checkLog: SimCheck[], runNote?: string): Promise<void> {
+  const patch: Row = { CheckLog: JSON.stringify(checkLog.slice(-SIM_CHECK_LOG_KEEP)), UpdatedAt: taipeiNow() };
+  if (runNote) patch.LastRunNote = runNote;
+  await getStore().batch([{ op: "update", table: "Sims", key: sim.id, patch }]);
+}
+
+/** 把交易標記作廢（不刪資料；reason 空字串＝還原）。void-dup-sim-trades 腳本用。 */
+export async function setSimTradesVoid(ids: string[], reason: string): Promise<void> {
+  if (ids.length === 0) return;
+  await getStore().batch(ids.map((id) => ({ op: "update" as const, table: "SimTrades" as const, key: id, patch: { Void: reason } })));
 }
 
 // ============================================================

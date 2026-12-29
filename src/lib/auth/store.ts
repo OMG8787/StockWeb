@@ -95,6 +95,8 @@ export const isReadOp = (o: StoreOp) => o.op === "read" || o.op === "readKeys";
 export interface TableStore {
   readonly kind: "gas" | "file" | "memory" | "redis";
   batch(ops: StoreOp[]): Promise<unknown[]>;
+  /** 丟掉這張表在本實例的讀取暫存（下一次 read 一定讀資料庫最新的；例如拿到模擬倉鎖後重讀）。沒有暫存的儲存不用實作 */
+  forget?(table: TableName): void;
 }
 
 export class StoreUnavailableError extends Error {
@@ -155,6 +157,10 @@ class GasStore implements TableStore {
   /** 從 Apps Script 回應學到的協定版本（0＝還不知道／舊版） */
   private protocol = 0;
   constructor(private url: string, private secret: string) {}
+
+  forget(table: TableName): void {
+    this.cache.delete(table);
+  }
 
   async batch(ops: StoreOp[]): Promise<unknown[]> {
     const now = Date.now();

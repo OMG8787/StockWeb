@@ -182,7 +182,7 @@ export async function GET(req: NextRequest) {
       { label: "smart lists", run: () => runSmartListsDue() },
       // 伺服器警示：盤中每 5 分鐘、法人與融資資料公布後各一次檢查使用者設的規則（serverAlerts.ts；時段外立刻略過、不碰資料庫）
       { label: "server alerts", run: () => runServerAlertsDue() },
-      // 策略庫「盤中型」模擬倉：10:00／11:30／13:00 用即時價檢查並記錄（simIntraday.ts；窗口外立刻略過）
+      // 策略庫「盤中型」模擬倉：08:30 盤前觀察（不成交）、09:00～13:25 每 10 分鐘連續檢查、10:00／11:30／13:00 重點時點（simIntraday.ts、simSlots.ts；時段外立刻略過）
       { label: "strategy sims intraday", run: () => runIntradaySimChecks() },
       // 跨指數連動預測帳本（linkageForecastJob.ts）：台北 08:00～08:25 一天一次——先計分到期的系統與 Muse 預測，再寫今天的系統預測
       // （連動＋類股輪動）；其他時間立刻略過、不碰 Redis。

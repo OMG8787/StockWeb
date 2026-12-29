@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { listAllAutoSims } from "@/lib/strategy/store";
-import { DataCache, runSim, type RunResult } from "@/lib/strategy/runner";
+import { DataCache, runSim, withFreshSim, type RunResult } from "@/lib/strategy/runner";
 import { searchStocks } from "@/lib/data";
 
 /**
@@ -38,7 +38,12 @@ export async function GET(req: NextRequest) {
     try {
       // 每個模擬倉抓資料的期限＝整體剩餘時間，留 30 秒寫回
       // 盤中型模擬倉（schedule＝intraday）已在盤中三個時點交易過，收盤只結算淨值
-      results.push(await runSim(sim, { cache, deadline: started + BUDGET_MS - 30_000, mode: sim.schedule === "intraday" ? "settle" : "close" }));
+      // 跟盤中檢查、手動 run 同一把鎖，鎖內重讀最新狀態（FBceffd94）；拿不到鎖最多等 20 秒，仍拿不到就留給下一次排程
+      results.push(
+        await withFreshSim(sim.id, null, "收盤結算", 20_000, (fresh) =>
+          runSim(fresh, { cache, deadline: started + BUDGET_MS - 30_000, mode: fresh.schedule === "intraday" ? "settle" : "close" }),
+        ),
+      );
     } catch (err) {
       results.push({ simId: sim.id, error: (err as Error).message });
     }
