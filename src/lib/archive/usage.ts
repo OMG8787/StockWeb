@@ -1,4 +1,4 @@
-import { redis } from "@/lib/data/kv";
+import { kvBackend, redis } from "@/lib/data/kv";
 import { archiveStatus, type ArchiveStatus } from "./gasClient";
 
 /**
@@ -8,6 +8,8 @@ import { archiveStatus, type ArchiveStatus } from "./gasClient";
 export const UPSTASH_FREE_LIMITS = { maxDataBytes: 250 * 1024 * 1024, commandsPerMonth: 500_000 } as const;
 
 export interface RedisUsage {
+  /** 主資料庫是哪一個（2026-12-28 起是 turso） */
+  backend?: "turso" | "redis";
   enabled: boolean;
   keys: number | null;
   usedBytes: number | null;
@@ -37,7 +39,38 @@ async function restInfo(): Promise<string | null> {
   }
 }
 
+/**
+ * Turso 免費方案上限（官方定價頁 https://turso.tech/pricing ，2026-12-29 查證）：儲存 5 GB、每月讀 5 億列、寫 1,000 萬列。
+ * 2026-12-28 起主資料庫是 Turso（kv.ts kvBackend＝turso）；每月讀寫列數只有 Turso 後台看得到。
+ */
+export const TURSO_FREE_LIMITS = { maxDataBytes: 5 * 1024 ** 3, rowsReadPerMonth: 500_000_000, rowsWrittenPerMonth: 10_000_000 } as const;
+
+async function readTursoUsage(): Promise<RedisUsage> {
+  const base = { limitBytes: TURSO_FREE_LIMITS.maxDataBytes, commandsPerMonthLimit: TURSO_FREE_LIMITS.rowsWrittenPerMonth };
+  const url = process.env.TURSO_DATABASE_URL!;
+  const authToken = process.env.TURSO_AUTH_TOKEN;
+  try {
+    const mod = url.startsWith("file:") ? await import("@libsql/client") : await import("@libsql/client/http");
+    const c = mod.createClient({ url, ...(authToken ? { authToken } : {}) });
+    const [kv, pages] = await c.batch(["SELECT count(*) AS n FROM kv", "SELECT page_count * page_size AS b FROM pragma_page_count(), pragma_page_size()"], "read");
+    const keys = Number(kv.rows[0]?.n ?? NaN);
+    const usedBytes = Number(pages.rows[0]?.b ?? NaN);
+    const ok = Number.isFinite(usedBytes);
+    return {
+      backend: "turso",
+      enabled: true,
+      keys: Number.isFinite(keys) ? keys : null,
+      usedBytes: ok ? usedBytes : null,
+      percent: ok ? Math.round((usedBytes / base.limitBytes) * 10000) / 100 : null,
+      ...base,
+    };
+  } catch (err) {
+    return { backend: "turso", enabled: true, keys: null, usedBytes: null, percent: null, ...base, note: `讀不到 Turso 用量：${(err as Error).message}` };
+  }
+}
+
 export async function readRedisUsage(): Promise<RedisUsage> {
+  if (kvBackend === "turso") return readTursoUsage();
   const base = { limitBytes: UPSTASH_FREE_LIMITS.maxDataBytes, commandsPerMonthLimit: UPSTASH_FREE_LIMITS.commandsPerMonth };
   const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
   if (!redis || !url) return { enabled: false, keys: null, usedBytes: null, percent: null, ...base, note: "沒有連接 Upstash Redis（本機開發或使用 Vercel Runtime Cache）" };
@@ -49,6 +82,7 @@ export async function readRedisUsage(): Promise<RedisUsage> {
   }
   const usedBytes = parseUsedMemory(await restInfo());
   return {
+    backend: "redis",
     enabled: true,
     keys,
     usedBytes,
