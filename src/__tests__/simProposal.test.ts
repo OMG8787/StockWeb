@@ -135,6 +135,11 @@ describe("送出提案、Muse 路線執行、採用", () => {
     const { SIM_SLOTS } = await import("@/lib/simPortfolio/rules");
     const r = await runConservativePortfolio({ profile: "muse", now: new Date(`${DAY}T03:05:00Z`), slot: SIM_SLOTS.find((x) => x.id === "1100") });
     expect(r.status).toBe("skipped");
+    // 盤前與連續檢查（不指定時點，跟排程一樣自己挑）也一樣略過
+    for (const hm of ["00:35", "01:15", "04:45"]) {
+      const t = await runConservativePortfolio({ profile: "muse", now: new Date(`2026-12-29T${hm}:00Z`) });
+      expect(t.reason).toBe("還沒有 Muse 提案");
+    }
     expect(writes.length).toBe(0);
   });
 

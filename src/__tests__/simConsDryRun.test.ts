@@ -39,7 +39,8 @@ const LIST = [
   { symbol: "2317", name: "鴻海" },
   { symbol: "2454", name: "聯發科" },
 ];
-const px = (s: string) => (s === "00632R" ? 5 : s === "00631L" ? 20 : s === "0050" ? 100 : 102);
+let stockPx = 102;
+const px = (s: string) => (s === "00632R" ? 5 : s === "00631L" ? 20 : s === "0050" ? 100 : stockPx);
 const quote = (s: string) => ({ symbol: s, price: px(s), prevClose: px(s), open: px(s), high: px(s), low: px(s), change: 0, changePercent: 0 });
 
 vi.mock("@/lib/data", () => ({
@@ -98,5 +99,41 @@ describe("保守派 dry-run（記憶體 store）", () => {
     expect(cost).toBeGreaterThan(80_000);
     expect(cost).toBeLessThan(110_000);
     expect(writes.every((p) => p === "conservative")).toBe(true);
+  }, 20_000);
+
+  it("隔天：08:30 盤前只產名單不成交；09:00 第一次 tick 跑每日規則並寫 state；之後沒交易只寫摘要；跌破停損的 tick 即時賣出", async () => {
+    const { runConservativePortfolio } = await import("@/lib/simPortfolio/runConservative");
+    const D2 = "2026-12-29";
+    const at = (hm: string) => new Date(`${D2}T${hm}:00+08:00`);
+    const before = store.get("conservative") as SimState;
+    writes.length = 0;
+    const pre = await runConservativePortfolio({ now: at("08:35") });
+    expect(pre.status).toBe("done");
+    let st = store.get("conservative") as SimState;
+    expect(st.premarket?.day).toBe(D2);
+    expect(st.premarket?.holdings).toHaveLength(3);
+    expect(st.trades.length).toBe(before.trades.length);
+    expect(st.cash).toBe(before.cash);
+    expect(st.cons?.dailyDay).toBe(before.cons?.dailyDay); // 盤前不消耗每日規則
+
+    const t1 = await runConservativePortfolio({ now: at("09:03") });
+    expect(t1).toMatchObject({ status: "done", slot: "0900" });
+    st = store.get("conservative") as SimState;
+    expect(st.cons?.dailyDay).toBe(D2);
+    expect(writes).toHaveLength(2);
+
+    const t2 = await runConservativePortfolio({ now: at("09:13") });
+    expect(t2).toMatchObject({ status: "done", slot: "0910" });
+    expect(writes).toHaveLength(2); // 沒交易、每日規則已跑過：不寫 state
+    expect((ticks.get("conservative") as { count: number }).count).toBe(2);
+
+    stockPx = 90;
+    const t3 = await runConservativePortfolio({ now: at("09:23") });
+    expect(t3).toMatchObject({ status: "done", slot: "0920" });
+    st = store.get("conservative") as SimState;
+    expect(st.holdings).toHaveLength(0);
+    expect(st.trades.slice(0, 3).every((t) => t.side === "sell" && t.slot === "0920")).toBe(true);
+    expect(Object.keys(st.cons?.stopOut ?? {})).toHaveLength(3);
+    stockPx = 102;
   }, 20_000);
 });
