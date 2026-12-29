@@ -451,6 +451,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
 
+### 2026-12-29 19:50：每日布告欄清單加「需要注意＋今日大事件」、改快照直接吐
+- 使用者：「整理每日清單、整理需要注意、整理大事件，然後定時會派AI打API來拿資料，此API進來後就直接吐資料」。alerts＝清單上（AI 三派、今日建議、小奧模擬倉）的處置／注意股（getStockRiskFlags）＋今天利空或股價背離的新聞；events＝今天寫入、importance≥4 的新聞（最多 10 則）；text 這兩段排最前。market-loop 每輪排程跑完存快照（Turso `daily-board:snapshot:v1`），API 直接讀（盤中超過 15 分、其他時段超過 12 小時才現算），小奧段落即時讀。catalog 35643c6c46da。
+- 驗證：tsc、eslint、vitest 1444（新增 3 個）；本機暫存資料庫快照寫 274ms、讀 1ms。
+
 ### 2026-12-29 19:30：今日建議名單改存 Turso 兩邊共用
 - 排程搬 GitHub 後名單只在 Vercel Runtime Cache，GitHub 看不到、各算一份（時間差可能不同、重複吃 CPU）。新增 lib/data/durable.ts（`readDurable／writeDurable`，Turso、大值 gzip；歷年回測也改用它），`getActionList()` 先讀 `action-list-shared:v11:*`，10 分鐘內直接用，否則現算並寫回；上一份名單存檔、每日布告欄清單的 peek 也走 Turso。
 - 驗證：tsc、eslint、vitest 1441 全過；本機暫存 Turso 檔實測 43K 字元大筆（壓縮）／小筆／不存在三種讀寫正確。

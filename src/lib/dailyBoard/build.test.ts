@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SimPortfolioView } from "@/lib/simPortfolio/view";
-import { buildDailyBoard, dailyBoardText, mergePositions, type BoardInput } from "./build";
+import { BOARD_EVENT_MIN_IMPORTANCE, buildDailyBoard, dailyBoardText, mergePositions, type BoardInput } from "./build";
+import type { NewsView } from "@/lib/agentApi/newsStore";
 
 const view = (over: Partial<SimPortfolioView> = {}) =>
   ({
@@ -99,5 +100,55 @@ describe("每日布告欄清單", () => {
     const text = dailyBoardText(buildDailyBoard(input({ sim: null })));
     expect(text).not.toMatch(/^\s*\||\*\*|^#|---/m);
     expect(text).toContain("■ 小奧的模擬倉\n資料讀取失敗");
+  });
+
+  describe("需要注意＋今日大事件", () => {
+    const news = (over: Partial<NewsView>): NewsView =>
+      ({ title: "新聞", url: "https://x", source: "媒體", publishedAt: "", summary: "", symbols: [], sentiment: "neutral", importance: 3, tags: [], channel: "news", id: "N1", at: "2026-12-29 09:00", account: "m", name: "m", check: null, corroboration: null, ...over }) as NewsView;
+
+    it("清單上的處置／注意股與利空、背離新聞列進需要注意，並寫出在哪些清單", () => {
+      const b = buildDailyBoard(
+        input({
+          riskFlags: new Map([
+            ["2330", { symbol: "2330", disposal: { startDate: "2026-12-30", endDate: "2027-01-12", measuresText: "", round: 1, upcoming: true } }],
+            ["2454", { symbol: "2454", attention: { date: "2026-12-29", reason: "最近六個營業日累積週轉率過高" } }],
+            ["1101", { symbol: "1101", attention: { date: "2026-12-29", reason: "不在清單上" } }],
+          ]),
+          news: [
+            news({ title: "聯發科利空", symbols: ["2454"], sentiment: "negative" }),
+            news({ title: "台積電大漲但消息利空", symbols: ["2330"], sentiment: "negative", check: { checkedAt: "", flags: [], verdict: "背離", symbols: [{ symbol: "2330", verdict: "背離", reason: "方向相反" }] } as unknown as NewsView["check"] }),
+            news({ title: "昨天的利空", symbols: ["2454"], sentiment: "negative", at: "2026-12-28 20:00" }),
+          ],
+        }),
+      );
+      expect(b.alerts.map((a) => `${a.kind}:${a.symbol}`)).toEqual(["處置:2330", "注意:2454", "利空新聞:2454", "消息背離:2330"]);
+      expect(b.alerts[0].where).toEqual(["積極派", "今日建議"]);
+      expect(b.alerts[1].where).toEqual(["小奧模擬倉"]);
+      const text = dailyBoardText(b);
+      expect(text).toContain("■ 需要注意\n・【處置】台積電(2330)（積極派、今日建議）\n　即將處置 2026-12-30～2027-01-12");
+      expect(text).not.toContain("昨天的利空");
+      expect(text.indexOf("■ 需要注意")).toBeLessThan(text.indexOf("■ AI模擬組合"));
+    });
+
+    it("大事件只列今天、重要性門檻以上、不含社群，重要性高的在前", () => {
+      const b = buildDailyBoard(
+        input({
+          news: [
+            news({ title: "低重要", importance: BOARD_EVENT_MIN_IMPORTANCE - 1 }),
+            news({ title: "次重要", importance: 4, at: "2026-12-29 10:00", sentiment: "positive" }),
+            news({ title: "最重要", importance: 5, at: "2026-12-29 08:00", symbols: ["2330"] }),
+            news({ title: "社群", importance: 5, channel: "social" as NewsView["channel"] }),
+          ],
+        }),
+      );
+      expect(b.events.map((e) => e.title)).toEqual(["最重要", "次重要"]);
+      expect(dailyBoardText(b)).toContain("■ 今日大事件\n・最重要（中性｜2330）\n・次重要（利多）");
+    });
+
+    it("沒資料時寫說明；處置資料抓不到要標示", () => {
+      const text = dailyBoardText(buildDailyBoard(input({ riskFlags: null, news: [] })));
+      expect(text).toContain("■ 需要注意\n處置／注意股資料暫時抓不到\n清單上的股票目前沒有處置、注意或利空消息");
+      expect(text).toContain(`今天還沒有重要性 ${BOARD_EVENT_MIN_IMPORTANCE} 以上的新聞`);
+    });
   });
 });

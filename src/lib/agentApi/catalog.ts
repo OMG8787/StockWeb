@@ -445,12 +445,12 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     extraPerm: [PERM.SCOREBOARD, PERM.API],
   },
   {
-    group: G[5], method: "GET", path: "/api/agent/daily-board", title: "每日布告欄清單：AI 模擬組合三派、今日建議、小奧模擬倉到當下的買賣與持股（可直接貼群組的純文字）",
+    group: G[5], method: "GET", path: "/api/agent/daily-board", title: "每日布告欄清單：需要注意、今日大事件、AI 模擬組合三派、今日建議、小奧模擬倉到當下的買賣與持股（可直接貼群組的純文字）",
     query: "format（json 預設｜text＝text/plain 純文字）",
     example: "/api/agent/daily-board?format=text",
     returns:
-      "date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）",
-    note: "每次呼叫產生到當下為止的最新清單（60 秒內重複呼叫回同一份）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。",
+      "date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）",
+    note: "排程每 5 分鐘（盤前到收盤後）先算好存快照，呼叫時直接回快照、不必等（盤中快照超過 15 分鐘、其他時段超過 12 小時才現算）；time＝快照時間，小奧最新名單段落一律即時。需要注意＝清單上的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）中的處置股、注意股，以及今天寫入的新聞裡標利空或股價背離的；今日大事件＝今天 POST /api/agent/news 寫入、importance≥4 的新聞（寫新聞時把重要性標準確，大事件段落才會準）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。",
     extraPerm: [PERM.API],
   },
   {
@@ -528,6 +528,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "35643c6c46da",
+    items: [
+      "GET /api/agent/daily-board 擴充成「需要注意＋今日大事件＋原有清單」：alerts（清單上的處置股、注意股、今天利空或股價背離的新聞，附出現在哪些清單）、events（今天寫入、importance≥4 的新聞）；format=text 這兩段排在最前面。改成排程每 5 分鐘預先算好快照、呼叫直接回，定時來抓不用等。大事件取自 POST /api/agent/news，請把 importance 標準確。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "8b5787d9f5a9",

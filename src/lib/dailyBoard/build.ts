@@ -7,10 +7,17 @@ import type { SimProfileId } from "@/lib/simPortfolio/profiles";
 import type { SimPortfolioView } from "@/lib/simPortfolio/view";
 import { valueSim } from "@/lib/strategy/simValue";
 import type { SimPosition } from "@/lib/strategy/engine";
+import type { StockRiskFlag } from "@/lib/data/events/types";
+import type { NewsView } from "@/lib/agentApi/newsStore";
+import { NEWS_SENTIMENT_LABEL } from "@/lib/agentApi/newsCheck";
 
 /**
  * 每日布告欄清單（純函式）：把三種來源（AI 模擬組合三派、今日建議、小奧模擬倉）組成結構化資料，再轉成可直接貼 LINE 的純文字。
  * 這裡只整理呼叫端讀到的資料，價格、損益、評等、名單一律沿用既有來源，不另算一套。
+ * 2026-12-29 起另有兩段（使用者：「整理每日清單、整理需要注意、整理大事件」）：
+ * - 需要注意（alerts）：清單上出現的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）裡，處置股、注意股（證交所／櫃買公告，
+ *   events/getStockRiskFlags），以及今天寫入的新聞裡標利空、或程式比對為「消息與股價背離」的。
+ * - 大事件（events）：今天寫入（POST /api/agent/news）的新聞，重要性 ≥ BOARD_EVENT_MIN_IMPORTANCE，重要性高、時間新的在前。
  */
 
 /** 清單上的路線名稱（使用者指定：Muse 提案路線一律寫「AI提議」）。 */
@@ -72,6 +79,33 @@ export interface BoardSimSection {
   holdings: BoardHolding[];
 }
 
+/** 需要注意的一檔（同一檔多個原因各一筆）。where＝在哪些清單上出現。 */
+export interface BoardAlert {
+  symbol: string;
+  name: string;
+  kind: "處置" | "注意" | "利空新聞" | "消息背離";
+  text: string;
+  where: string[];
+}
+
+export interface BoardEvent {
+  title: string;
+  source: string;
+  /** 寫入時間（台北） */
+  at: string;
+  importance: number;
+  sentiment: string;
+  symbols: string[];
+  /** 程式比對股價的結果（一致／背離／無法比對／中性）；還沒比對是 null */
+  verdict: string | null;
+  url: string;
+}
+
+/** 大事件只列重要性 ≥ 這個值的新聞（新聞寫入規格的重要性 1～5，5 最重要） */
+export const BOARD_EVENT_MIN_IMPORTANCE = 4;
+/** 大事件最多列幾則（LINE 一則訊息不要太長） */
+export const BOARD_EVENT_MAX = 10;
+
 export interface DailyBoard {
   date: string;
   time: string;
@@ -80,6 +114,12 @@ export interface DailyBoard {
   ai: BoardAiSection[];
   recommend: BoardPickSection;
   sim: BoardSimSection;
+  /** 需要注意（處置／注意股、利空或背離新聞） */
+  alerts: BoardAlert[];
+  /** 處置／注意股資料抓不到或不完整時的說明 */
+  alertsNote?: string;
+  /** 今日大事件（重要新聞） */
+  events: BoardEvent[];
   /** 小奧自己寫入的最新名單段落（POST /api/agent/daily-board/note）；沒寫過＝null */
   museNote: MuseNote | null;
 }
@@ -104,6 +144,12 @@ export interface BoardInput {
   sim: SimInput | null;
   /** 小奧寫入的段落（沒有或讀取失敗＝null／省略） */
   museNote?: MuseNote | null;
+  /** 清單股票的處置／注意旗標（只有被列的才在 Map 裡）；null＝抓不到；省略＝沒查 */
+  riskFlags?: Map<string, StockRiskFlag> | null;
+  /** 處置／注意股資料不完整（上市或上櫃有一邊抓不到） */
+  riskPartial?: boolean;
+  /** 今天寫入的新聞（listNews，新到舊）；null＝讀取失敗 */
+  news?: NewsView[] | null;
 }
 
 const PHASE_LABEL: Record<DailyBoard["phase"], string> = {
@@ -196,18 +242,87 @@ export function buildPickSection(action: BoardInput["action"], prices: Map<strin
   };
 }
 
+/** 清單上出現的股票：代號（大寫）→ 名稱與出現在哪些清單（需要注意段落與查處置／注意股都用這支）。 */
+export function boardWatchList(b: Pick<DailyBoard, "ai" | "recommend" | "sim">): Map<string, { name: string; where: string[] }> {
+  const out = new Map<string, { name: string; where: string[] }>();
+  const add = (s: { symbol: string; name: string }, where: string) => {
+    const key = s.symbol.toUpperCase();
+    const cur = out.get(key) ?? { name: s.name, where: [] };
+    if (!cur.where.includes(where)) cur.where.push(where);
+    out.set(key, cur);
+  };
+  for (const a of b.ai) for (const s of [...a.holdings, ...a.pending, ...a.trades]) add(s, a.label);
+  for (const p of b.recommend.picks) add(p, b.recommend.title);
+  for (const s of [...b.sim.holdings, ...b.sim.trades]) add(s, "小奧模擬倉");
+  return out;
+}
+
+export function buildAlerts(
+  watch: Map<string, { name: string; where: string[] }>,
+  riskFlags: Map<string, StockRiskFlag> | null | undefined,
+  news: NewsView[] | null | undefined,
+  day: string,
+): BoardAlert[] {
+  const out: BoardAlert[] = [];
+  for (const [symbol, w] of watch) {
+    const f = riskFlags?.get(symbol);
+    if (f?.disposal) {
+      const d = f.disposal;
+      out.push({ symbol, name: w.name, kind: "處置", text: `${d.upcoming ? "即將處置" : "處置中"} ${d.startDate}～${d.endDate}`, where: w.where });
+    }
+    if (f?.attention) out.push({ symbol, name: w.name, kind: "注意", text: `${f.attention.date} 列注意股：${f.attention.reason.slice(0, 60)}`, where: w.where });
+  }
+  for (const n of news ?? []) {
+    if (n.at.slice(0, 10) !== day || n.channel === "social") continue;
+    for (const raw of n.symbols) {
+      const symbol = raw.toUpperCase();
+      const w = watch.get(symbol);
+      if (!w) continue;
+      const c = n.check?.symbols.find((x) => x.symbol.toUpperCase() === symbol);
+      if (c?.verdict === "背離") out.push({ symbol, name: w.name, kind: "消息背離", text: `${n.title}（${c.reason ?? "消息與股價方向相反"}）`, where: w.where });
+      else if (n.sentiment === "negative") out.push({ symbol, name: w.name, kind: "利空新聞", text: n.title, where: w.where });
+    }
+  }
+  return out;
+}
+
+export function buildEvents(news: NewsView[] | null | undefined, day: string): BoardEvent[] {
+  return (news ?? [])
+    .filter((n) => n.at.slice(0, 10) === day && n.channel !== "social" && n.importance >= BOARD_EVENT_MIN_IMPORTANCE)
+    .sort((a, b) => b.importance - a.importance || b.at.localeCompare(a.at))
+    .slice(0, BOARD_EVENT_MAX)
+    .map((n) => ({
+      title: n.title,
+      source: n.source,
+      at: n.at,
+      importance: n.importance,
+      sentiment: NEWS_SENTIMENT_LABEL[n.sentiment] ?? n.sentiment,
+      symbols: n.symbols,
+      verdict: n.check?.verdict ?? null,
+      url: n.url,
+    }));
+}
+
 export function buildDailyBoard(input: BoardInput): DailyBoard {
   const day = taipeiDayKey(input.now);
   const phase = boardPhase(input.now);
   const holiday = twHolidayNameOn(day);
+  const ai = input.ai.map((a) => buildAiSection(a, day));
+  const recommend = buildPickSection(input.action, input.pickPrices);
+  const sim = buildSimSection(input.sim, day);
+  const alertsNote =
+    input.riskFlags === null ? "處置／注意股資料暫時抓不到" : input.riskPartial ? "處置／注意股資料不完整（上市或上櫃有一邊暫時抓不到）" : undefined;
   return {
     date: day,
     time: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(input.now),
     phase,
     phaseLabel: holiday ? `休市（${holiday}，最近一個交易日收盤）` : PHASE_LABEL[phase],
-    ai: input.ai.map((a) => buildAiSection(a, day)),
-    recommend: buildPickSection(input.action, input.pickPrices),
-    sim: buildSimSection(input.sim, day),
+    ai,
+    recommend,
+    sim,
+    alerts: buildAlerts(boardWatchList({ ai, recommend, sim }), input.riskFlags, input.news, day),
+    ...(alertsNote ? { alertsNote } : {}),
+    events: buildEvents(input.news, day),
     museNote: input.museNote ?? null,
   };
 }
@@ -238,6 +353,18 @@ function holdingLines(holdings: BoardHolding[]): string[] {
 export function dailyBoardText(b: DailyBoard): string {
   const [y, m, d] = b.date.split("-").map(Number);
   const out: string[] = [`【每日布告欄清單】${m}/${d}（${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}）`, `截至 ${b.time}｜${b.phaseLabel}`];
+
+  out.push("", "■ 需要注意");
+  if (b.alertsNote) out.push(b.alertsNote);
+  if (!b.alerts?.length) out.push("清單上的股票目前沒有處置、注意或利空消息");
+  for (const a of b.alerts ?? []) out.push(`・【${a.kind}】${stock(a)}（${a.where.join("、")}）`, `　${a.text}`);
+
+  out.push("", "■ 今日大事件");
+  if (!b.events?.length) out.push(`今天還沒有重要性 ${BOARD_EVENT_MIN_IMPORTANCE} 以上的新聞`);
+  for (const e of b.events ?? []) {
+    const tag = [e.sentiment, e.verdict === "背離" ? "股價背離" : null].filter(Boolean).join("、");
+    out.push(`・${e.title}（${tag}${e.symbols.length ? `｜${e.symbols.slice(0, 4).join("、")}` : ""}）`);
+  }
   for (const s of b.ai) {
     out.push("", `■ AI模擬組合｜${s.label}`);
     if (s.note) {

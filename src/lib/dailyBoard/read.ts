@@ -6,8 +6,12 @@ import { SIM_PROFILE_IDS } from "@/lib/simPortfolio/profiles";
 import { getSimPortfolioView } from "@/lib/simPortfolio/view";
 import { livePrices } from "@/lib/strategy/simLive";
 import { listSimHistories, listSims } from "@/lib/strategy/store";
-import { buildDailyBoard, type BoardInput, type DailyBoard, type SimInput } from "./build";
+import { boardWatchList, buildDailyBoard, type BoardInput, type DailyBoard, type SimInput } from "./build";
 import { readMuseNote } from "./note";
+import { getRiskLists, getStockRiskFlags } from "@/lib/data/events";
+import { listNews } from "@/lib/agentApi/newsStore";
+import { readDurable, writeDurable } from "@/lib/data/durable";
+import { getTwTradingPhase, taipeiDayKey } from "@/lib/pollingSchedule";
 
 /** 每日布告欄清單的讀取層：只讀既有來源，不重算名單、不呼叫 AI、不寫入任何模擬組合或模擬倉資料。 */
 
@@ -46,9 +50,12 @@ async function readAction(now: Date): Promise<{ action: BoardInput["action"]; pi
   return { action: { ...peek, title }, pickPrices };
 }
 
+/** 今天的新聞最多讀幾則（大事件與需要注意都從這裡挑） */
+const NEWS_READ_LIMIT = 200;
+
 async function compute(): Promise<DailyBoard> {
   const now = new Date();
-  const [ai, action, sim, museNote] = await Promise.all([
+  const [ai, action, sim, museNote, news] = await Promise.all([
     // tradeLimit 只要夠涵蓋當天的成交；帶了它就不讀封存依據
     Promise.all(SIM_PROFILE_IDS.map(async (profile) => ({ profile, view: await getSimPortfolioView({ profile, tradeLimit: 100 }).catch(() => null) }))),
     readAction(now).catch(() => ({ action: null, pickPrices: new Map<string, number>() })),
@@ -57,8 +64,57 @@ async function compute(): Promise<DailyBoard> {
       return null;
     }),
     readMuseNote().catch(() => null),
+    listNews({ since: taipeiDayKey(now), channel: "news", limit: NEWS_READ_LIMIT })
+      .then((r) => r.items)
+      .catch(() => null),
   ]);
-  return buildDailyBoard({ now, ai, ...action, sim, museNote });
+  const input: BoardInput = { now, ai, ...action, sim, museNote, news };
+  // 先組一次拿到清單上的股票，再查這些股票的處置／注意旗標（只查清單上的，不掃全市場）。
+  const symbols = [...boardWatchList(buildDailyBoard(input)).keys()];
+  const [riskFlags, riskPartial] = await Promise.all([
+    symbols.length ? getStockRiskFlags(symbols).catch(() => null) : Promise.resolve(new Map()),
+    getRiskLists().then((r) => r.partial).catch(() => false),
+  ]);
+  return buildDailyBoard({ ...input, riskFlags, riskPartial });
+}
+
+/**
+ * 快照（2026-12-29 使用者：「定時會派AI打API來拿資料，此API進來後就直接吐資料」）：GitHub Actions 每一輪排程跑完
+ * （scripts/jobs/market-loop.ts）就算一份存 Turso，API 來了直接讀，不用現場等報價、也幾乎不耗 Vercel CPU。
+ * 快照太舊（GitHub 沒在跑）就退回現算。小奧寫入的段落另外即時讀，不受快照時間影響。
+ */
+const SNAPSHOT_KEY = "daily-board:snapshot:v1";
+const SNAPSHOT_KEEP_MS = 26 * 60 * 60_000;
+/** 盤前到收盤（資料會變）快照最多用多久：排程每 5 分鐘更新，留兩輪緩衝 */
+export const SNAPSHOT_MAX_AGE_ACTIVE_MS = 15 * 60_000;
+/** 其他時段（收盤後、夜間、週末）資料幾乎不動，排程在 18:45、22:00、23:00 還會更新 */
+export const SNAPSHOT_MAX_AGE_QUIET_MS = 12 * 60 * 60_000;
+
+interface Snapshot {
+  at: string;
+  board: DailyBoard;
+}
+
+export function snapshotMaxAgeMs(now: Date): number {
+  const p = getTwTradingPhase(now);
+  return p === "pre-open" || p === "intraday" ? SNAPSHOT_MAX_AGE_ACTIVE_MS : SNAPSHOT_MAX_AGE_QUIET_MS;
+}
+
+/** 排程呼叫：現算一份並存快照。回傳簡短狀態（不含內容，GitHub 紀錄是公開的）。 */
+export async function refreshDailyBoardSnapshot(): Promise<string> {
+  const board = await compute();
+  await writeDurable<Snapshot>(SNAPSHOT_KEY, { at: new Date().toISOString(), board }, SNAPSHOT_KEEP_MS);
+  return "ok";
+}
+
+async function readOrCompute(): Promise<DailyBoard> {
+  const now = new Date();
+  const snap = await readDurable<Snapshot>(SNAPSHOT_KEY).catch(() => undefined);
+  const age = snap ? now.getTime() - Date.parse(snap.at) : Infinity;
+  if (snap && age >= 0 && age < snapshotMaxAgeMs(now) && snap.board.date === taipeiDayKey(now)) {
+    return { ...snap.board, museNote: await readMuseNote().catch(() => snap.board.museNote ?? null) };
+  }
+  return compute();
 }
 
 let cache: { at: number; board: Promise<DailyBoard> } | null = null;
@@ -70,7 +126,7 @@ export function invalidateDailyBoard(): void {
 
 export function readDailyBoard(): Promise<DailyBoard> {
   if (cache && Date.now() - cache.at < DAILY_BOARD_CACHE_MS) return cache.board;
-  const entry = { at: Date.now(), board: compute() };
+  const entry = { at: Date.now(), board: readOrCompute() };
   cache = entry;
   entry.board.catch(() => {
     if (cache === entry) cache = null;

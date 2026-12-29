@@ -12,6 +12,7 @@
  */
 import { SCHEDULED_JOBS } from "@/lib/cronJobs";
 import { runClosingSims } from "@/lib/strategy/simClose";
+import { refreshDailyBoardSnapshot } from "@/lib/dailyBoard/read";
 
 const TICK_MS = 5 * 60_000;
 /** 一班最長跑多久（GitHub 單一工作上限 6 小時，留 10 分鐘給安裝與收尾） */
@@ -50,6 +51,11 @@ async function runTick(): Promise<void> {
   const { minutes } = taipei();
   if (!results) console.log(`[${hm(minutes)}] 這一輪超過 ${TICK_WAIT_MS / 60_000} 分鐘還沒全部完成，留在背景繼續`);
   else console.log(`[${hm(minutes)}] ${results.map((r) => (r.status === "fulfilled" ? r.value : `✗ ${short(r.reason)}`)).join("｜")}（${Date.now() - t0}ms）`);
+  // 每日布告欄清單快照：排程工作跑完才算，讓 API 讀到的是這一輪交易後的狀態（lib/dailyBoard/read.ts）
+  const s = Date.now();
+  await refreshDailyBoardSnapshot()
+    .then(() => console.log(`daily board snapshot ✓ ${Date.now() - s}ms`))
+    .catch((e) => console.log(`daily board snapshot ✗ ${short(e)}`));
 }
 
 let closingDoneDay = "";
