@@ -75,7 +75,7 @@ Google 登入（選用）、全站密碼保護（`SITE_PASSWORD`）、全站 SEO
   網路/工具限制，不要照抄這段。
 
 ## 常見雷區索引（遇到類似症狀，先搜尋這裡，再決定要不要重新除錯）
-- **GitHub Actions 定時排程沒觸發或晚好幾小時**（雙榜停在一半、每日歸檔晚 3～8 小時）→ GitHub 整點附近負載高會延遲甚至丟掉排程（官方文件），`*/30` 三小時零次；cron 改非整點分鐘＋多放備援，急用就 `gh workflow run`。12/29「GitHub 排程避開整點」
+- **GitHub Actions 定時排程沒觸發或晚好幾小時**（雙榜停在一半、每日歸檔晚 3～8 小時）→ GitHub 整點附近負載高會延遲甚至丟掉排程（官方文件），`*/30` 三小時零次；主要改由 cron-job.org 打 workflow_dispatch（12/29 設好 4 個工作），GitHub cron 留備援，急用就 `gh workflow run`。12/29「GitHub 排程避開整點」
 - **Vercel 寄「Function Storage limit reached」**：Hobby 部署保存空間 10 GB，超量會刪舊部署、可能擋新部署（不收費）；已用 ignoreCommand 讓只改文件的推送不部署。2026-12-29 工作日誌「Vercel Function Storage 用滿」。
 
 - 個股籌碼面「查無今日三大法人」、法人／融資／本益比／營收只有上櫃（或只有上市）有資料 → 上市或上櫃一邊抓失敗，舊 mergeTwMaps 把缺半邊的表當正常快取 1 小時；已改 cachedTwMergedMap（一邊失敗或空表只存 5 分鐘），新的全市場上市＋上櫃表一律走它 → 2026-12-29「cachedTwMergedMap」
@@ -219,7 +219,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 20:05 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
 **▶ 下次接手先做（12/29 20:25 更新）**
-0. 12/29 20:25 完成：FB901fe1ed（獲利警告但大漲提示＋公告時間軸 `8290309` `795b978`）、FBc40228e6（雙榜 60/60 算完）都已標完成、布告欄 BP6d8ea48a 已公告。⚠️ **GitHub 定時排程不可靠**：heavy-jobs `*/30` 三小時零次、每日歸檔晚 3～8 小時 → `89da753` 改非整點並給 market-jobs 早班加 07:37～12:40 多個備援。**12/30 07:40 起先看 market-jobs 有沒有準時起跑，沒有就 `gh workflow run market-jobs.yml` 手動觸發**；長期解法待使用者決定（cron-job.org 改打 GitHub workflow_dispatch，需要 GitHub 權杖）。
+0. 12/29 20:25 完成：FB901fe1ed（獲利警告但大漲提示＋公告時間軸 `8290309` `795b978`）、FBc40228e6（雙榜 60/60 算完）都已標完成、布告欄 BP6d8ea48a 已公告。⚠️ **GitHub 定時排程不可靠**：heavy-jobs `*/30` 三小時零次、每日歸檔晚 3～8 小時 → `89da753` 改非整點並給 market-jobs 早班加 07:37～12:40 多個備援。**12/30 07:40 起先看 market-jobs 有沒有準時起跑，沒有就 `gh workflow run market-jobs.yml` 手動觸發**；✅ 12/29 22:55 使用者已設好 cron-job.org 觸發 GitHub（fine-grained 權杖 cron-job-dispatch：只限 StockWeb、Actions 讀寫、永不過期；POST /repos/OMG8787/StockWeb/actions/workflows/<檔>/dispatches，body {"ref":"claude/relaxed-curie-c69kp0"}）：重工作 heavy-jobs.yml `13,43 * * * *`（Test run 204、GitHub 14:43:44Z 實際觸發）、早班 market-jobs.yml `50 7 * * 1-5`、午班 `40 13 * * 1-5`、夜間警示 `5 22,23 * * 1-5`，時區 Asia/Taipei；舊「股情雷達 台股時段」維持停用。GitHub 自己的 cron 保留當備援（concurrency 只跑一班）。注意：GitHub 回應標 API 版本 2022-11-28 Sunset 2028-03-10，之前要加 X-GitHub-Api-Version 新版標頭。改分支名稱時 cron-job.org 4 個工作的 body 都要改。
 1. 12/29 晚上做完、已上線（皆 push、全套 1445 通過）：①今日建議名單改存 Turso 兩邊共用（`32a474e`，`action-list-shared:v11:*`、lib/data/durable.ts）；②每日布告欄清單加「需要注意＋今日大事件」、改 GitHub 每輪排程後存快照 `daily-board:snapshot:v1`、API 直接回（`ceab483`，catalog 35643c6c46da，布告欄已公告）；③處置／注意股原因去 HTML（`9685272`）。使用者 12/29 原話：「整理每日清單、整理需要注意、整理大事件，然後定時會派AI打API來拿資料，此API進來後就直接吐資料」；決定權限維持「API 串接／服務金鑰」，沒有改成免登入。
 2. ✅ 雙榜已算完（手動觸發），FBc40228e6 已標完成；權重自動調整仍在長期待辦。
 3. 12/30 07:50 起：看 GitHub market-jobs 紀錄（08:00 連動、08:30 盤前、09:00／09:30 tick、每輪 `daily board snapshot ✓`）；盤中確認 Vercel 不再自己算今日建議名單（Active CPU 目標 stock-web 每天 ≲3 分，撐到約 1/23）；驗證並處理 FB18150143（九倉覆蓋率跳動）、FB2f01b670（成交量來源 0 檔）、FB3721c721。
