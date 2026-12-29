@@ -73,6 +73,14 @@ describe("每日布告欄清單", () => {
     expect(dailyBoardText(buildDailyBoard(input()))).toMatch(/・台積電\(2330\) 建議買進（把握.）\n　買點 1,030～1,050｜現 1,060｜出場 990/);
   });
 
+  it("小奧寫入的段落接在模擬倉後、免責聲明前，標班次與台北更新時間；沒寫過就不出現（FBab8f87）", () => {
+    expect(dailyBoardText(buildDailyBoard(input()))).not.toContain("小奧最新名單");
+    const b = buildDailyBoard(input({ museNote: { text: "雙榜前五：A、B\n建議：觀望", slot: "08:30", updatedAt: "2026-12-29T00:31:00Z", by: "Austin" } }));
+    expect(b.museNote?.slot).toBe("08:30");
+    const text = dailyBoardText(b);
+    expect(text).toContain("■ 小奧最新名單（08:30 班，更新 12/29 08:31）\n雙榜前五：A、B\n建議：觀望\n\n模擬交易與程式評等");
+    expect(text.indexOf("■ 小奧的模擬倉")).toBeLessThan(text.indexOf("■ 小奧最新名單"));
+  });
   it("盤中與收盤標示、台北日期時間", () => {
     expect(dailyBoardText(buildDailyBoard(input()))).toContain("【每日布告欄清單】12/29（二）\n截至 10:30｜盤中即時、數字會變");
     expect(dailyBoardText(buildDailyBoard(input({ now: new Date("2026-12-29T07:00:00Z") })))).toContain("截至 15:00｜收盤");

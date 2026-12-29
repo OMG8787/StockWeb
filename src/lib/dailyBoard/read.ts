@@ -7,6 +7,7 @@ import { getSimPortfolioView } from "@/lib/simPortfolio/view";
 import { livePrices } from "@/lib/strategy/simLive";
 import { listSimHistories, listSims } from "@/lib/strategy/store";
 import { buildDailyBoard, type BoardInput, type DailyBoard, type SimInput } from "./build";
+import { readMuseNote } from "./note";
 
 /** 每日布告欄清單的讀取層：只讀既有來源，不重算名單、不呼叫 AI、不寫入任何模擬組合或模擬倉資料。 */
 
@@ -47,7 +48,7 @@ async function readAction(now: Date): Promise<{ action: BoardInput["action"]; pi
 
 async function compute(): Promise<DailyBoard> {
   const now = new Date();
-  const [ai, action, sim] = await Promise.all([
+  const [ai, action, sim, museNote] = await Promise.all([
     // tradeLimit 只要夠涵蓋當天的成交；帶了它就不讀封存依據
     Promise.all(SIM_PROFILE_IDS.map(async (profile) => ({ profile, view: await getSimPortfolioView({ profile, tradeLimit: 100 }).catch(() => null) }))),
     readAction(now).catch(() => ({ action: null, pickPrices: new Map<string, number>() })),
@@ -55,11 +56,17 @@ async function compute(): Promise<DailyBoard> {
       console.warn("[daily-board] 模擬倉讀取失敗", (e as Error).message);
       return null;
     }),
+    readMuseNote().catch(() => null),
   ]);
-  return buildDailyBoard({ now, ai, ...action, sim });
+  return buildDailyBoard({ now, ai, ...action, sim, museNote });
 }
 
 let cache: { at: number; board: Promise<DailyBoard> } | null = null;
+
+/** 小奧剛寫入段落時清掉本實例的 60 秒快取，讓接著的 GET 立刻看得到（其他實例最晚 60 秒後更新） */
+export function invalidateDailyBoard(): void {
+  cache = null;
+}
 
 export function readDailyBoard(): Promise<DailyBoard> {
   if (cache && Date.now() - cache.at < DAILY_BOARD_CACHE_MS) return cache.board;

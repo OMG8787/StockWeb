@@ -1,4 +1,5 @@
 import type { ActionListPeek } from "@/lib/ai/actionBrief";
+import type { MuseNote } from "./note";
 import { ratingConfidence } from "@/lib/ai/siteRating";
 import { twHolidayNameOn } from "@/lib/marketStatus";
 import { getTwTradingPhase, taipeiDayKey } from "@/lib/pollingSchedule";
@@ -79,6 +80,8 @@ export interface DailyBoard {
   ai: BoardAiSection[];
   recommend: BoardPickSection;
   sim: BoardSimSection;
+  /** 小奧自己寫入的最新名單段落（POST /api/agent/daily-board/note）；沒寫過＝null */
+  museNote: MuseNote | null;
 }
 
 export type AiInput = { profile: SimProfileId; view: SimPortfolioView | null };
@@ -99,6 +102,8 @@ export interface BoardInput {
   pickPrices: Map<string, number>;
   /** null＝讀取失敗 */
   sim: SimInput | null;
+  /** 小奧寫入的段落（沒有或讀取失敗＝null／省略） */
+  museNote?: MuseNote | null;
 }
 
 const PHASE_LABEL: Record<DailyBoard["phase"], string> = {
@@ -203,6 +208,7 @@ export function buildDailyBoard(input: BoardInput): DailyBoard {
     ai: input.ai.map((a) => buildAiSection(a, day)),
     recommend: buildPickSection(input.action, input.pickPrices),
     sim: buildSimSection(input.sim, day),
+    museNote: input.museNote ?? null,
   };
 }
 
@@ -260,6 +266,16 @@ export function dailyBoardText(b: DailyBoard): string {
   out.push("", "■ 小奧的模擬倉");
   if (b.sim.note) out.push(b.sim.note);
   else out.push(...tradeLines(b.sim.trades), ...holdingLines(b.sim.holdings));
+
+  if (b.museNote) {
+    const t = new Date(b.museNote.updatedAt);
+    const when = Number.isNaN(t.getTime())
+      ? b.museNote.updatedAt
+      : new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+          .format(t)
+          .replace(", ", " ");
+    out.push("", `■ 小奧最新名單（${b.museNote.slot ? `${b.museNote.slot} 班，` : ""}更新 ${when}）`, b.museNote.text);
+  }
 
   out.push("", "模擬交易與程式評等，僅供參考，不是投資建議。");
   return out.join("\n");

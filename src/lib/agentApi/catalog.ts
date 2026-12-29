@@ -453,6 +453,14 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     note: "每次呼叫產生到當下為止的最新清單（60 秒內重複呼叫回同一份）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。",
     extraPerm: [PERM.API],
   },
+  {
+    group: G[5], method: "POST", path: "/api/agent/daily-board/note", title: "寫入每日布告欄的「小奧最新名單」段落（覆寫最新一份；GET 同路徑讀目前這份）",
+    body: "{ text（必填，4000 字內，純文字、可換行）, slot?（班次標記，20 字內，例如 \"08:30\"、\"20:30\"） }",
+    example: '{ "slot": "08:30", "text": "雙榜前五：…\n建議操作：…" }',
+    returns: "{ ok, note{ text、slot、updatedAt（ISO）、by（寫入帳號） } }；GET 回 { note }（沒寫過＝null）",
+    note: "寫入後 GET /api/agent/daily-board?format=text 會在系統清單最後、免責聲明前接一段「■ 小奧最新名單（slot 班，更新 M/D HH:MM）」＋text；format=json 多 museNote 欄位；/admin 布告欄頂端同步顯示。只保留最新一份，舊的直接覆蓋；同一台伺服器立刻生效，其他台最晚 60 秒。LINE 端只抓 daily-board 一支即可（FBab8f87）。",
+    extraPerm: [PERM.API],
+  },
   { group: G[5], method: "GET", path: "/api/watchlist/advice", title: "關注股的操作建議（買／賣／續抱／不買）", query: "items=TW:2330:1,US:AAPL:0（第三段 1＝有持股）" },
 
   // ───────── AI 問答與 AI 模擬組合 ─────────
@@ -520,6 +528,14 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "8b5787d9f5a9",
+    items: [
+      "新增 POST /api/agent/daily-board/note（FBab8f87）：小奧寫入「小奧最新名單」段落 { text, slot? }，GET /api/agent/daily-board 的 format=text 會接在系統清單後面（標示班次與更新時間）、json 多 museNote 欄位；LINE 端只抓 daily-board 一支即可。",
+      "排程工作（AI 模擬組合三派、盤中型與收盤型模擬倉、學習、警示、雙榜、策略自動歷年回測）改由 GitHub Actions 執行（省 Vercel 免費 CPU），時點與規則不變；API 不變。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "87ea4e261a90",
