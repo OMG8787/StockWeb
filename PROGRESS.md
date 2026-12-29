@@ -464,6 +464,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
 
+### 2026-12-29 23:55：資料庫用量頁改查 Turso；LINE 推播由使用者自己的排程打 API
+- `df35cbb` `9d1e7ee`：/account「🗄 資料庫用量與備份」主資料庫改顯示 Turso（鍵數、容量 page_count×page_size、免費 5 GB／每月寫 1,000 萬列，turso.tech/pricing 查證）；本機唯讀實測 118 鍵、2.2 MB；全套 1452 通過。DbStatusPanel 第 52 行 eslint set-state-in-effect 是舊有錯誤。
+- LINE：使用者原話「直接開放API即可，我會用網路排程去打」，群組 5 人以下 → 我們不做 webhook／推播，只提供 GET /api/agent/daily-board?format=text（23:51 實抓 3,189 字，LINE 單則上限 5,000 字）。LINE 輕用量 200 則／月、推播按群組人數扣、Reply 不扣、用完不收費（tw.linebiz.com 2026 方案公告、developers.line.biz pricing）。
+
 ### 2026-12-29 20:25：獲利警告但大漲提示＋公告時間軸；GitHub 排程修正
 - FB901fe1ed（`8290309` `795b978`）：newsCheck 加 NEWS_EARNINGS_WARNING_PATTERN，利空的獲利警告類消息股價卻大漲達背離時，flags 加提示、check.symbols 附 pricedIn／timeline；GET /api/agent/news?symbol=&timeline=天數 合併寫入的新聞、台股重大訊息、媒體新聞（港美股依代號或公司名過濾）；每日布告欄的背離也會註明。驗證：新增 9 項單元測試、全套 1450 通過、tsc、eslint；正式站實打 0631.HK、2330 時間軸正常（只剩相關的 2 筆／36 筆）。旗標本身沒在正式站寫測試新聞，避免污染資料。
 - 雙榜停在 37/60：GitHub `*/30` 排程三小時沒觸發（官方文件：整點附近負載高會延遲或丟掉）→ 手動 dispatch 算完 60/60；`89da753` cron 改非整點、market-jobs 早班加備援。
