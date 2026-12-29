@@ -216,6 +216,8 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 13:35 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
+**雙榜 ✅ 完成（`50fb57d` `ee2ac86`，全套 1434、build）**：src/lib/dualBoard（core／store／job／report），warm-cache 每 5 分 runDualBoardDue：交易日 16:50 建池（成交值前 200∪今日建議∪小奧各倉候選，上限 320）、每輪 20 檔、約 1 小時算完，可延到隔天 08:00，盤中不跑；museScore＝策略 ST46af0f9d756a4c（正式庫已確認存在）由 evaluateStrategy 算、權重版本＝設定雜湊；systemScore＝getStockRating 支持數−不支持數；缺資料列 missing 不當 0。API GET /api/agent/dual-board（?view=score 計分）、頁面 /scoreboard/dual；計分存 dualboard:sums:v1。**12/29 18:00 後驗證第一次雙榜**（看 warm-cache dual board 訊息、API 回 30 檔與分歧）。權重自動調整未做（建議做法見 agent 報告：±0.5 變體、日K可回測條件用 regimeVariants 版本庫、其餘用真實紀錄、t≥2 才換版）。
+**每日布告欄清單 agent 派出（14:50，Sonnet，限時 90 分）**：GET /api/agent/daily-board?format=text|json、/admin 布告欄頂端區塊、三派（積極派／保守派／AI提議）＋今日建議＋小奧模擬倉合併不寫倉名，純讀既有來源。
 **使用者 12/29 15:40 新需求：每日布告欄清單（雙榜 agent 完成後派工）**：原話「我要多一個"每日布告欄清單"，他要將今天推薦交易的數量、均價、現價等資訊做成LIST，之後也會做成API，讓其他排程例行來抓此文字，之後要推給LINE群組」。使用者選：來源＝AI 模擬組合三派（「要寫積極派、保守派、AI提議」，Muse 提案顯示為「AI提議」）＋今日建議名單＋小奧的模擬倉（「模擬倉不用寫倉名」）；時間＝「盤中會隨時修改，API進來就是抓最新布告欄」（每次呼叫即時產生）。規劃：GET API 回純文字（LINE 用）＋JSON，/admin 布告欄頂端顯示同一份；推 LINE 之後再做（先查 LINE 免費方案）。
 
 **使用者 12/29 15:15 交代（雙榜 agent 完成後做）**：「都完成後把操作方法跟API使用以及修改或新增的東西寫到布告欄中」→ 雙榜完成並驗證後，用 `board.py post 公告` 發一則總整理：今天所有修改／新增（依市況回測與版本庫、模擬倉撞單鎖與作廢、盤中隨時交易兩套、覆蓋率快照、成交量備援、即時估值、列表排序與持股浮窗、港股代號、連動預測、雙榜），每項寫畫面操作方法＋API 用法（路徑、參數、回應欄位）。
