@@ -217,6 +217,8 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 16:40 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
+**⚠️ 12/29 16:45 發現：cron-job.org 只有一個排程「股情雷達 台股時段」，只在約 08:00～14:55 每 5 分觸發（使用者截圖：最後 14:55、下次隔天 08:00）**，所以夜間／週末本來就沒觸發，降 CPU 不能靠改 cron 時段。代價：雙榜（16:50 建池）、法人警示（16:00～18:30）、融資警示（21:30～23:30）都不會被觸發＝雙榜從沒跑過。待使用者決定加開 16:00～18:30 每 10 分的排程 B（和 22:00、23:00 各一次的 C），或把雙榜改到 14:40 盤後在現有時段內算。CPU 暴增仍待使用者展開 stock-web 用量看是哪支。
+
 **Vercel Active CPU 降頻 ✅（`4ae75b2`，12/29 16:30）**：30 天 4 小時用到 98%（stock-web 2h37m＝66.5%、eggbot 1h18m＝33.1%；stock-web 12/23 起每天 15～30 分，之前約 3 分）。改：盤中連續檢查 10→30 分（SIM_TICK_MINUTES、SIM_CONTINUOUS_INTERVAL_MIN）、雙榜池 320→100（前 60＋每倉 20）、不預熱美股、慢速預熱 30 分→每小時；盤前 0830 不算進連續檢查間隔。待辦：①使用者自己改 cron-job.org 夜間／週末觸發頻率（建議只在 07:30–15:00、16:45–18:30、美股盤中每 5 分，其餘每小時）；②12/30 起每天看 Vercel Active CPU，stock-web 目標每天 <5 分（4h/30 天＝每天 8 分，eggbot 約佔 2.6 分）；③查 12/23～12/28 暴增原因（疑似當天大量部署後的冷啟動＋新功能盤中檢查）。布告欄 BPb2ff51d1350b43ca 已公告（含每日布告欄清單 API 給 LINE 用法）。12/30 驗證時「每 10 分連續檢查」改看每 30 分。
 
 **雙榜 ✅ 完成（`50fb57d` `ee2ac86`，全套 1434、build）**：src/lib/dualBoard（core／store／job／report），warm-cache 每 5 分 runDualBoardDue：交易日 16:50 建池（成交值前 200∪今日建議∪小奧各倉候選，上限 320）、每輪 20 檔、約 1 小時算完，可延到隔天 08:00，盤中不跑；museScore＝策略 ST46af0f9d756a4c（正式庫已確認存在）由 evaluateStrategy 算、權重版本＝設定雜湊；systemScore＝getStockRating 支持數−不支持數；缺資料列 missing 不當 0。API GET /api/agent/dual-board（?view=score 計分）、頁面 /scoreboard/dual；計分存 dualboard:sums:v1。**12/29 18:00 後驗證第一次雙榜**（看 warm-cache dual board 訊息、API 回 30 檔與分歧）。權重自動調整未做（建議做法見 agent 報告：±0.5 變體、日K可回測條件用 regimeVariants 版本庫、其餘用真實紀錄、t≥2 才換版）。
