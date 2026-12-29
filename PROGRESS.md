@@ -215,7 +215,9 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - **上櫃股收盤後價格跳回昨收** → 前一晚的快取寬限 3 天被沿用；加「最近一次開盤」下限 staleFloorMs。→ 2026-12-23，PROGRESS-ARCHIVE.md 搜尋「staleFloorMs」。
 - **期貨／美元指數的日期出現週日、預測計分用到盤中價、週一收盤被蓋掉** → 美東 18:00 開的夜盤屬於下一個交易日；用 markets.ts tradingDateKey（=F 與 DX-Y.NYB），不要直接用 exchangeDateKey。→ 2026-12-28，回報 FB7f120a42d9274286、commit `66f97cb`。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 16:40 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 18:00 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+
+**🚧 排程搬 GitHub Actions（本機已 commit `fe0d339` `529123e`，尚未 push——等使用者同意設 GitHub Secrets）**：使用者 12/29 原話「先從回測跟雙榜開始搬到 GitHub」「把用量全都搬到github，下個月再開始平均比例分配」「我先關閉了1/1再次開啟即可」（cron-job.org「股情雷達 台股時段」`*/5 8-14 * * 1-5` 已被使用者停用到 1/1）。內容：lib/offload.ts 開關 HEAVY_JOBS_ON_VERCEL（預設關）；lib/cronJobs.ts 排程清單唯一來源；lib/strategy/simClose.ts 收盤型模擬倉；歷年回測結果改存 Turso（原本在 Runtime Cache，被淘汰就整批重算＝疑似 CPU 元兇之一）；workflows heavy-jobs.yml（每 30 分：回測＋雙榜）、market-jobs.yml（07:50 早班／13:40 午班每 5 分一輪，含備援觸發；22:00、23:00 單輪）。驗證：本機空資料庫試跑 heavy.ts（回測寫入讀回、二次補 0 個）、market-loop.ts --once（10 項＋收盤結算全跑）；eslint、vitest 1440、build 通過。**下一步**：①使用者同意後 `gh secret set TURSO_DATABASE_URL／TURSO_AUTH_TOKEN`（從 .env.local，不印值）；AI／FRED 金鑰需使用者自己從 Vercel 複製（可選）②push（一次部署）③手動 dispatch 兩個 workflow 各一次看紀錄④12/30 盤中看 GitHub 紀錄＋Vercel CPU⑤cron-job.org 1/1 開回來時只剩快取預熱，評估要不要改每 15 分或乾脆不開。
 
 **⚠️ 12/29 16:45 發現：cron-job.org 只有一個排程「股情雷達 台股時段」，只在約 08:00～14:55 每 5 分觸發（使用者截圖：最後 14:55、下次隔天 08:00）**，所以夜間／週末本來就沒觸發，降 CPU 不能靠改 cron 時段。代價：雙榜（16:50 建池）、法人警示（16:00～18:30）、融資警示（21:30～23:30）都不會被觸發＝雙榜從沒跑過。待使用者決定加開 16:00～18:30 每 10 分的排程 B（和 22:00、23:00 各一次的 C），或把雙榜改到 14:40 盤後在現有時段內算。CPU 暴增仍待使用者展開 stock-web 用量看是哪支。
 
