@@ -281,6 +281,24 @@ export async function listSims(userId: string): Promise<SimView[]> {
   return (await readMine("Sims", userId)).map(toSim);
 }
 
+/** 排程用（GitHub Actions 補跑歷年回測，scripts/jobs/heavy.ts）：所有帳號的策略與指標，依帳號分組 */
+export async function listAllStrategyGroups(): Promise<Array<{ userId: string; strategies: StrategyView[]; indicators: IndicatorView[] }>> {
+  const [srows, irows] = (await getStore().batch([
+    { op: "read", table: "Strategies" },
+    { op: "read", table: "Indicators" },
+  ])) as Row[][];
+  const users = [...new Set(srows.map((r) => r.UserId))];
+  return users.map((userId) => {
+    const inds = irows.filter((r) => r.UserId === userId);
+    const valid = new Set(inds.map((r) => r.ID));
+    return {
+      userId: String(userId),
+      strategies: srows.filter((r) => r.UserId === userId).map((r) => toStrategy(r, valid)),
+      indicators: inds.map(toIndicator).filter((x): x is IndicatorView => x !== null),
+    };
+  });
+}
+
 /** 排程用：所有帳號開著自動交易的模擬倉 */
 export async function listAllAutoSims(): Promise<SimView[]> {
   const [rows] = (await getStore().batch([{ op: "read", table: "Sims" }])) as Row[][];

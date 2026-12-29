@@ -1,0 +1,46 @@
+name: 重工作（歷年回測、雙榜）
+
+# 2026-12-29 起：Vercel Hobby 30 天 Active CPU 用到 98%（4 小時上限，超過整個團隊停用），
+# 把策略自動歷年回測與雙榜搬到這裡跑（公開 repo 的標準機器免費、不扣額度）。
+# 直接呼叫網站同一套程式（scripts/jobs/heavy.ts），讀寫同一個 Turso 資料庫；Vercel 端預設不再跑（src/lib/offload.ts）。
+# 排程每 30 分鐘：歷年回測補跑還沒有結果的策略；雙榜自己判斷時段（交易日 16:50 起建池、算到完）。
+# GitHub 的定時排程尖峰時可能延遲或略過，這兩項都不趕時間，延遲沒關係。
+# 公開 repo 的執行紀錄所有人看得到：腳本只印筆數與狀態；資料庫帳密放 Secrets（紀錄裡自動遮蔽）。
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "要跑哪一項（history｜dual-board｜all）"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+
+# 同一時間只跑一個，上一個沒跑完就排隊（不取消，避免算到一半中斷）
+concurrency:
+  group: heavy-jobs
+  cancel-in-progress: false
+
+jobs:
+  heavy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: 執行
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          AUTH_STORE: redis
+          JOB: ${{ github.event.inputs.job || 'all' }}
+        run: |
+          if [ -z "${TURSO_DATABASE_URL:-}" ]; then echo "::error::GitHub Secrets 沒有 TURSO_DATABASE_URL／TURSO_AUTH_TOKEN"; exit 1; fi
+          npx tsx --conditions=react-server scripts/jobs/heavy.ts "$JOB"

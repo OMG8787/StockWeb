@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { handle, body } from "@/lib/strategy/http";
 import { createFromTemplate } from "@/lib/strategy/templateCreate";
 import { runMissingHistory } from "@/lib/strategy/historyTest";
+import { HEAVY_JOBS_ON_VERCEL } from "@/lib/offload";
 import { listIndicators, listStrategies } from "@/lib/strategy/store";
 import { STRATEGY_TEMPLATES } from "@/lib/strategy/templates";
 
@@ -18,7 +19,7 @@ export const GET = () =>
 export const POST = (req: NextRequest) =>
   handle(req, async (o) => {
     const made = await createFromTemplate(o, String((await body<{ templateId?: unknown }>(req)).templateId ?? ""));
-    after(async () => {
+    if (HEAVY_JOBS_ON_VERCEL) after(async () => {
       const [strategies, indicators] = await Promise.all([listStrategies(o.userId), listIndicators(o.userId)]);
       await runMissingHistory(strategies.filter((s) => s.id === made.strategyId), indicators);
     });

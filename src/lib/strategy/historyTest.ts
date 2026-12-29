@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { mapWithConcurrency, peekCached, writeCached } from "@/lib/data/cache";
+import { redis as durable } from "@/lib/data/kv";
 import type { Candle } from "@/lib/data/types";
 import { backtestWarning, backtestWindow, runBacktestInBackground, unsupportedIndicators, type BacktestSegment, type BacktestSeries } from "./backtest";
 import { getBacktestCandles, loadBacktestSeries } from "./backtestData";
@@ -97,7 +98,7 @@ const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(r1(n))}%`;
 export function describeHistory(stored: Stored | undefined, unsupported: string[]): HistoryView {
   const none = (status: HistoryStatus, text: string, result: HistoryResult | null = null): HistoryView => ({ status, beatsBoth: false, text, result });
   if (unsupported.length) return none("unsupported", `未驗證：用到沒有逐日歷史的條件（${unsupported.slice(0, 2).join("、")}${unsupported.length > 2 ? ` 等 ${unsupported.length} 項` : ""}），無法回測，請用模擬倉累積成績`);
-  if (!stored) return none("untested", "未驗證：還沒跑歷年回測，系統會自動排入");
+  if (!stored) return none("untested", "未驗證：還沒跑歷年回測，系統會自動排入（排程每 30 分鐘補跑一次）");
   if (stored.state === "running") return none("untested", "未驗證：歷年回測進行中，通常幾分鐘內完成");
   if (stored.state === "failed") return none("untested", `未驗證：歷年回測沒有跑成功（${stored.error}），稍後會自動重試`);
   const r = stored.result;
@@ -112,10 +113,23 @@ export function describeHistory(stored: Stored | undefined, unsupported: string[
   };
 }
 
+/**
+ * 歷年回測結果存 Turso（2026-12-29 起）。之前走 cache.ts 的通用快取＝Vercel Runtime Cache：GitHub Actions 寫不到，
+ * 而且快取被淘汰後 Vercel 會整批重算（吃 Active CPU）。一個策略一列、60 天過期，寫入量很小。沒有資料庫時退回通用快取（本機）。
+ */
+async function readStored(key: string): Promise<Stored | undefined> {
+  if (!durable) return peekCached<Stored>(key);
+  return (await durable.get<Stored>(key)) ?? undefined;
+}
+async function writeStored(key: string, value: Stored, ttlMs: number): Promise<void> {
+  if (!durable) return writeCached<Stored>(key, value, ttlMs);
+  await durable.set(key, value, { ex: Math.max(1, Math.round(ttlMs / 1000)) });
+}
+
 export async function readHistory(cfg: StrategyConfig, indicators: UserIndicator[]): Promise<HistoryView> {
   const unsupported = unsupportedIndicators(cfg, indicators);
   if (unsupported.length) return describeHistory(undefined, unsupported);
-  return describeHistory(await peekCached<Stored>(historyKey(cfg, indicators)).catch(() => undefined), []);
+  return describeHistory(await readStored(historyKey(cfg, indicators)).catch(() => undefined), []);
 }
 
 /** 依日K算一次歷年回測（純計算的部分，有測試） */
@@ -171,23 +185,27 @@ export async function computeHistory(cfg: StrategyConfig, indicators: UserIndica
   return historyFromSeries(cfg, indicators, series, bench);
 }
 
-/** 補跑還沒有結果的策略（放在 after() 裡，不拖慢回應）；一次最多 HISTORY_MAX_PER_REQUEST 個 */
-export async function runMissingHistory(strategies: Array<{ config: StrategyConfig }>, indicators: UserIndicator[]): Promise<number> {
+/**
+ * 補跑還沒有結果的策略；一次最多 opts.max 個（預設 HISTORY_MAX_PER_REQUEST）。
+ * 2026-12-29 起平常由 GitHub Actions（scripts/jobs/heavy.ts）呼叫；Vercel 端只在 HEAVY_JOBS_ON_VERCEL=1 時放在 after() 裡跑。
+ */
+export async function runMissingHistory(strategies: Array<{ config: StrategyConfig }>, indicators: UserIndicator[], opts: { max?: number } = {}): Promise<number> {
+  const max = opts.max ?? HISTORY_MAX_PER_REQUEST;
   const todo = new Map(strategies.filter((s) => !unsupportedIndicators(s.config, indicators).length).map((s) => [historyKey(s.config, indicators), s.config]));
-  const stored = new Map(await mapWithConcurrency([...todo.keys()], 10, async (k) => [k, await peekCached<Stored>(k)] as const));
+  const stored = new Map(await mapWithConcurrency([...todo.keys()], 10, async (k) => [k, await readStored(k)] as const));
   // 已經有一批在跑就等它跑完，不要每次開頁面都再疊一批
   if ([...stored.values()].some((s) => s?.state === "running")) return 0;
   let ran = 0;
   for (const [key, config] of todo) {
-    if (ran >= HISTORY_MAX_PER_REQUEST) break;
+    if (ran >= max) break;
     if (stored.get(key)) continue;
     ran++;
-    await writeCached<Stored>(key, { state: "running" }, RUNNING_TTL_MS);
+    await writeStored(key, { state: "running" }, RUNNING_TTL_MS);
     try {
-      await writeCached<Stored>(key, { state: "done", result: await computeHistory(config, indicators) }, RESULT_TTL_MS);
+      await writeStored(key, { state: "done", result: await computeHistory(config, indicators) }, RESULT_TTL_MS);
     } catch (err) {
       console.error("[strategy-history] failed:", err);
-      await writeCached<Stored>(key, { state: "failed", error: err instanceof Error ? err.message : "計算失敗" }, FAILED_TTL_MS);
+      await writeStored(key, { state: "failed", error: err instanceof Error ? err.message : "計算失敗" }, FAILED_TTL_MS);
     }
   }
   return ran;
