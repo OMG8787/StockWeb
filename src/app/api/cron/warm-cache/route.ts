@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { runSmartListsDue } from "@/lib/strategy/smartList";
 import { runServerAlertsDue } from "@/lib/strategy/serverAlerts";
 import { runRecLedgerDaily } from "@/lib/ai/recLedger";
+import { runDualBoardDue } from "@/lib/dualBoard/job";
 import { runIntradaySimChecks } from "@/lib/strategy/simIntraday";
 import {
   getChips,
@@ -178,6 +179,9 @@ export async function GET(req: NextRequest) {
       // 其餘時間不打 Redis 直接略過。14:35 那次另寫一段 AI 檢討（一天一次 lite 呼叫）。
       // 推薦紀錄（歷史回顧）：交易日 14:40 後一天一次——記 0050 收盤、技術訊號共振股進出、補每筆紀錄的收盤價（recLedger.ts）
       { label: "rec ledger daily", run: () => runRecLedgerDaily() },
+      // 小奧加權評分 × 本站評等雙榜（lib/dualBoard/job.ts）：交易日 16:50 建股票池、之後每次算一批，沒算完延續到隔天 08:00；
+      // 其餘時間（含盤中）立刻略過、不碰資料庫。全程程式計算，不呼叫 AI。
+      { label: "dual board", run: () => runDualBoardDue() },
       // 我的智能清單：每個帳號自己設定的兩個時間到了就依策略掃描全市場（smartList.ts；沒到時間立刻略過）
       { label: "smart lists", run: () => runSmartListsDue() },
       // 伺服器警示：盤中每 5 分鐘、法人與融資資料公布後各一次檢查使用者設的規則（serverAlerts.ts；時段外立刻略過、不碰資料庫）

@@ -28,6 +28,8 @@ import { readConfirmBase, writeConfirmState } from "./ratingConfirmStore";
 
 /** 跟今日建議同樣 10 分鐘（ACTION_BRIEF_TTL_MS）。 */
 export const STOCK_RATING_TTL_MS = 10 * 60_000;
+/** 評等快取版本（規則改了就換，說明見 getStockRatingCached 的版本註解）；雙榜紀錄記這個當「系統評等版本」（dualBoard/core.ts）。 */
+export const STOCK_RATING_CACHE_VERSION = "v10";
 /** 抓不到資料（null）只快取 60 秒，不讓一次上游失敗卡住 10 分鐘。 */
 const STOCK_RATING_DEGRADED_TTL_MS = 60_000;
 
@@ -166,7 +168,7 @@ function getStockRatingCached(symbol: string, market?: Market): Promise<StockRat
     // v4：2026-10-05 果斷二分（不再有等回檔，偏高時附單一拉回加碼價）、弱市況提示、先不要買給改判條件。
     // v3：2026-10-05 擴大回測後：技術面不支持一票否決、急漲改為風險提示不改結論（siteRating.ts）。
     // v2：2026-10-05 加追高防護（chaseGuards.ts）、等回檔字樣改「現價不買，等回到 A～B」。
-    `stock-rating:v10:${sym}:${taipeiDayKey()}`,
+    `stock-rating:${STOCK_RATING_CACHE_VERSION}:${sym}:${taipeiDayKey()}`,
     STOCK_RATING_TTL_MS,
     STOCK_RATING_DEGRADED_TTL_MS,
     () => loadStockRating(sym, market)
