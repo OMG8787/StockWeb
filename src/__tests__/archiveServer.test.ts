@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 vi.mock("@/lib/data/kv", async () => {
   const { RuntimeKv } = await import("@/lib/data/runtimeKv");
-  return { kvEnabled: true, redis: new RuntimeKv() };
+  return { kvEnabled: true, kvBackend: "runtime-cache", redis: new RuntimeKv() };
 });
 
 const { encodeSession } = await import("@/lib/auth/sessionCookie");
