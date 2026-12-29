@@ -20,6 +20,15 @@ export function detectMarket(symbolInput: string): Market {
  * on the page. Safe to call on an already-decoded plain symbol like
  * "2330"/"AAPL" too: decodeURIComponent is a no-op without a "%" in it.
  */
+/**
+ * 港股代號統一成 Yahoo 用的寫法：去掉多餘前導零、補到 4 位（01347.HK→1347.HK、00700.HK→0700.HK、09988.HK→9988.HK）。
+ * 港交所常寫 5 位數，報價來源只認 4 位（2026-12-29 小奧回報 FB90525e45）。非港股代號原樣回傳。
+ */
+export function normalizeHkSymbol(symbol: string): string {
+  const m = /^(\d{1,6})\.HK$/i.exec(symbol);
+  return m ? `${m[1].replace(/^0+/, "").padStart(4, "0")}.HK` : symbol;
+}
+
 export function normalizeSymbol(symbolInput: string): string {
   let decoded = symbolInput;
   try {
@@ -36,7 +45,7 @@ export function normalizeSymbol(symbolInput: string): string {
   // a perfectly findable stock.
   const byName = findSymbolByName(trimmed);
   if (byName) return byName.symbol;
-  return trimmed.toUpperCase().replace(/\.(TW|TWO|US)$/i, "");
+  return normalizeHkSymbol(trimmed.toUpperCase().replace(/\.(TW|TWO|US)$/i, ""));
 }
 
 /**

@@ -78,6 +78,27 @@ export function publishedAfterQuote(publishedAt: string, q: NewsQuoteSnap | null
   return day != null && taipeiDay(pub) > day;
 }
 
+/** check.flags 的兩種「沒有報價」前綴（篩選用 isNoQuoteFlag，不要各自比字串）。 */
+export const NEWS_FLAG_BAD_FORMAT = "格式不支援";
+export const NEWS_FLAG_NO_QUOTE = "暫時抓不到報價";
+/** 舊資料的前綴是「查無代號或暫時抓不到報價」。 */
+export function isNoQuoteFlag(flag: string): boolean {
+  return flag.startsWith(NEWS_FLAG_BAD_FORMAT) || flag.startsWith(NEWS_FLAG_NO_QUOTE) || flag.startsWith("查無代號");
+}
+
+/** 各市場的 symbols 寫法（API 文件與 flags 共用）。 */
+export const NEWS_SYMBOL_FORMAT_TEXT = "台股 4～6 碼代號（如 2330、00631L）、美股 ticker（如 NVDA）、港股 4 碼.HK（如 1347.HK；5 位寫法自動去前導零）、日股 4 碼.T（如 6857.T）、韓股 6 碼.KS／.KQ（如 005930.KS）、陸股 6 碼.SS／.SZ";
+
+/** 代號寫法本身就抓不到報價時回原因，寫法沒問題回 null。knownTw＝台股清單查得到嗎（清單沒載入回 undefined）。 */
+export function symbolFormatIssue(symbol: string, knownTw?: (s: string) => boolean | undefined): string | null {
+  if (!/^[A-Z0-9^=.\-]{1,16}$/i.test(symbol)) return "含中文、空白或其他符號，查不到對應代號";
+  const suffix: Record<string, RegExp> = { HK: /^\d{4,5}$/, T: /^\d{3}[0-9A-Z]$/, KS: /^\d{6}$/, KQ: /^\d{6}$/, SS: /^\d{6}$/, SZ: /^\d{6}$/ };
+  const m = /^(.+)\.([A-Z]+)$/i.exec(symbol);
+  if (m && suffix[m[2].toUpperCase()]) return suffix[m[2].toUpperCase()].test(m[1]) ? null : `.${m[2].toUpperCase()} 前面的位數不對`;
+  if (/^\d+[A-Z]?$/i.test(symbol) && (!/^\d{4,6}[A-Z]?$/i.test(symbol) || knownTw?.(symbol) === false)) return "純數字代號只認台股清單內的代號；港股、日股、韓股要加 .HK／.T／.KS";
+  return null;
+}
+
 export type NewsVerdict = "一致" | "背離" | "無法比對" | "中性";
 
 export interface NewsSymbolCheck {
@@ -135,6 +156,7 @@ export function checkNews(
   },
   quotes: Map<string, NewsQuoteSnap | null>,
   now = new Date(),
+  knownTw?: (s: string) => boolean | undefined,
 ): NewsCheck {
   const flags: string[] = [];
   const digest = isDigestNews(item);
@@ -151,7 +173,10 @@ export function checkNews(
       : after
         ? { verdict: "無法比對" as const, reason: "消息在最近一次成交之後才發布，待下一個交易時段驗證" }
         : judgeSymbol(sentiment, q);
-    if (!q) flags.push(`查無代號或暫時抓不到報價：${sym}`);
+    if (!q) {
+      const bad = symbolFormatIssue(sym, knownTw);
+      flags.push(bad ? `${NEWS_FLAG_BAD_FORMAT}：${sym}（${bad}）` : `${NEWS_FLAG_NO_QUOTE}：${sym}（來源這次沒給報價；代號不存在也會這樣）`);
+    }
     else if (digest) {
       // 已在上面加一則整體說明
     } else if (after) flags.push(`${q.name}(${sym}) 消息在最近一次成交之後才發布，${dayLabel(q)} ${fmtPct(q.changePercent)} 是消息公布前的走勢，待下一個交易時段驗證`);

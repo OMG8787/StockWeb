@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkNews, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
+import { normalizeSymbol } from "@/lib/data/symbols";
+import { checkNews, isNoQuoteFlag, symbolFormatIssue, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
+import { parseNewsInput } from "./newsStore";
 
 const q = (changePercent: number): NewsQuoteSnap => ({ symbol: "2330", name: "台積電", price: 1000, changePercent });
 const now = new Date("2026-12-22T03:00:00Z");
@@ -76,5 +78,29 @@ describe("2026-12-26 FB6a2816：週報與成交後發布", () => {
     expect(r.symbols[0].verdict).toBe("背離");
     expect(r.symbols[0].reason).toContain("12/24 單日 -3.04%");
     expect(r.flags.some((f) => f.includes("12/24 單日 -3.04%"))).toBe(true);
+  });
+});
+
+describe("港股代號正規化與沒有報價的兩種原因（FB90525e45）", () => {
+  it("01347.HK 與 1347.HK 是同一代號；symbolSentiments 的鍵也正規化", () => {
+    expect(normalizeSymbol("01347.HK")).toBe("1347.HK");
+    expect(normalizeSymbol("1347.hk")).toBe("1347.HK");
+    expect(normalizeSymbol("00700.HK")).toBe("0700.HK");
+    expect(normalizeSymbol("09988.HK")).toBe("9988.HK");
+    expect(normalizeSymbol("00005.HK")).toBe("0005.HK");
+    expect(normalizeSymbol("80737.HK")).toBe("80737.HK");
+    const n = parseNewsInput({ title: "t", publishedAt: "2026-12-29T09:00:00+08:00", symbols: ["01347.HK", "1347.HK"], symbolSentiments: { "01347.HK": "negative" } }, 0);
+    expect(n.symbols).toEqual(["1347.HK"]);
+    expect(n.symbolSentiments).toEqual({ "1347.HK": "negative" });
+  });
+  it("寫法不對標「格式不支援」，寫法沒問題但沒報價標「暫時抓不到報價」，兩種都會被新聞牆排除", () => {
+    for (const ok of ["2330", "00631L", "NVDA", "BRK-B", "1347.HK", "6857.T", "005930.KS", "000001.SS"]) expect(symbolFormatIssue(ok)).toBeNull();
+    for (const bad of ["台積電公司", "123456789", "12345.T", "5930.KS"]) expect(symbolFormatIssue(bad)).not.toBeNull();
+    const knownTw = (s: string) => s === "2330";
+    const r = checkNews({ sentiment: "positive", publishedAt: "2026-12-22T09:00:00+08:00", symbols: ["005930", "005930.KS"] }, new Map(), now, knownTw);
+    expect(r.flags[0].startsWith("格式不支援：005930（")).toBe(true);
+    expect(r.flags[1].startsWith("暫時抓不到報價：005930.KS")).toBe(true);
+    expect(r.flags.every(isNoQuoteFlag)).toBe(true);
+    expect(isNoQuoteFlag("查無代號或暫時抓不到報價：9999")).toBe(true);
   });
 });

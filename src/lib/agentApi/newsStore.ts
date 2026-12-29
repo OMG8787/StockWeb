@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { taipeiNow } from "@/lib/auth/accounts";
 import { getStore, type Row } from "@/lib/auth/store";
 import { detectMarket, getQuotesBatch, normalizeSymbol } from "@/lib/data";
-import { NEWS_SENTIMENTS, checkNews, type NewsCheck, type NewsQuoteSnap, type NewsSentiment } from "./newsCheck";
+import { normalizeHkSymbol } from "@/lib/data/symbols";
+import { findInUniverse } from "@/lib/data/universe";
+import { NEWS_SENTIMENTS, checkNews, isNoQuoteFlag, type NewsCheck, type NewsQuoteSnap, type NewsSentiment } from "./newsCheck";
 import { corroborate, type Corroboration, type CorroborationCandidate } from "./newsCorroborate";
 import { fetchStockNewsSources } from "@/lib/data/newsSources";
 import { cached } from "@/lib/data/cache";
@@ -166,6 +168,12 @@ function parseJson<T>(v: string | undefined): T | null {
   }
 }
 
+const hkKeys = <T>(o: Record<string, T> | null): Record<string, T> | undefined =>
+  o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [normalizeHkSymbol(k), v])) : undefined;
+
+/** 台股清單查得到嗎（checkNews 分辨「格式不支援」用；清單沒載入時 quoteSnaps 查台股前已 warm，查美股時不判斷）。 */
+const knownTw = (s: string): boolean | undefined => (findInUniverse("2330", "TW") ? !!findInUniverse(s, "TW") : undefined);
+
 /** 一列 → 畫面格式；舊資料沒有 Channel／Platform 等欄位時給預設值（相容）。 */
 export function toView(r: Row): NewsView {
   const check = parseJson<NewsCheck>(r.Check);
@@ -180,7 +188,8 @@ export function toView(r: Row): NewsView {
     source: r.Source ?? "",
     publishedAt: r.PublishedAt ?? "",
     summary: r.Summary ?? "",
-    symbols: (r.Symbols ?? "").split(",").filter(Boolean),
+    // 舊資料可能存著 5 位寫法的港股代號，讀出來時一併正規化（查詢、篩選才對得起來）
+    symbols: (r.Symbols ?? "").split(",").filter(Boolean).map(normalizeHkSymbol),
     sentiment: ((NEWS_SENTIMENTS as readonly string[]).includes(r.Sentiment ?? "") ? r.Sentiment : "neutral") as NewsSentiment,
     importance: Number(r.Importance) || 3,
     tags: (r.Tags ?? "").split(",").filter(Boolean),
@@ -190,7 +199,7 @@ export function toView(r: Row): NewsView {
     ...(r.Engagement !== undefined && r.Engagement !== "" && Number.isFinite(eng) ? { engagement: eng } : {}),
     account: r.Account ?? "",
     name: r.Name ?? "",
-    ...(r.SymbolSentiments ? { symbolSentiments: parseJson<Partial<Record<string, NewsSentiment>>>(r.SymbolSentiments) ?? undefined } : {}),
+    ...(r.SymbolSentiments ? { symbolSentiments: hkKeys(parseJson<Partial<Record<string, NewsSentiment>>>(r.SymbolSentiments)) } : {}),
     ...(r.Batch ? { batchId: r.Batch } : {}),
     ...(r.Slot ? { slot: r.Slot } : {}),
     check,
@@ -280,7 +289,7 @@ export async function addNews(
     Account: who.account,
     Name: who.name,
     UserId: who.uid,
-    Check: JSON.stringify(checkNews(n, quotes, now)),
+    Check: JSON.stringify(checkNews(n, quotes, now, knownTw)),
     Channel: n.channel,
     Platform: n.platform ?? "",
     Author: n.author ?? "",
@@ -349,7 +358,7 @@ export async function listNews(q: NewsQuery): Promise<{ items: NewsView[]; summa
 }
 
 /**
- * 網站與 AI 參考用的 Muse 寫入項目（唯一入口）：排除「查無代號」與舊聞（超過 72 小時）的項目，新到舊。
+ * 網站與 AI 參考用的 Muse 寫入項目（唯一入口）：排除沒有報價（格式不支援／抓不到）與舊聞（超過 72 小時）的項目，新到舊。
  * 新聞牆、AI 參考資料都呼叫這一個，判斷不會各自漂移。
  */
 /**
@@ -376,7 +385,7 @@ export function listUsableAgentNews(q: { symbol?: string; limit?: number } = {})
 async function loadUsableAgentNews(q: { symbol?: string; limit?: number }): Promise<NewsView[]> {
   const { items } = await listNews({ symbol: q.symbol, limit: 500 });
   return items
-    .filter((n) => !(n.check?.flags ?? []).some((f) => f.startsWith("查無代號") || f.startsWith("舊聞")))
+    .filter((n) => !(n.check?.flags ?? []).some((f) => isNoQuoteFlag(f) || f.startsWith("舊聞")))
     .filter((n) => {
       const t = Date.parse(n.publishedAt);
       return Number.isFinite(t) && Date.now() - t <= 72 * 3_600_000;
