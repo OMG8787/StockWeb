@@ -157,3 +157,11 @@ describe("措施文字", () => {
     expect(parseDisposalMeasures("約每5分鐘撮合一次，收取全部之買進價金或賣出證券")).toEqual({ matchIntervalMin: 5, prepay: "all" });
   });
 });
+
+describe("plainText（官方公告原因去 HTML）", () => {
+  it("去掉 font 標籤與實體、壓縮空白", async () => {
+    const { plainText } = await import("@/lib/data/events/parse");
+    expect(plainText("週轉率為23.51%<font color='#FF0000'>，且</font>&nbsp;  成交量")).toBe("週轉率為23.51%，且 成交量");
+    expect(plainText(undefined)).toBe("");
+  });
+});

@@ -55,18 +55,18 @@ async function orNull<T>(label: string, load: () => Promise<T>): Promise<T | nul
   }
 }
 
-/** 處置股原始清單（上市＋上櫃，含近 40 天公告；有效期間由呼叫端用 activeDisposals 篩）。 */
+/** 處置股原始清單（上市＋上櫃，含近 40 天公告；有效期間由呼叫端用 activeDisposals 篩）。v2（2026-12-29）：原因欄去 HTML 標籤（parse.ts plainText）。 */
 export async function fetchDisposalsRaw(): Promise<{ twse: DisposalStock[] | null; tpex: DisposalStock[] | null }> {
   const today = taipeiTodayIso();
   const [twse, tpex] = await Promise.all([
-    cachedWithDegradedNullTtl(`events:twse-punish:${compact(today)}:v1`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
+    cachedWithDegradedNullTtl(`events:twse-punish:${compact(today)}:v2`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
       orNull("證交所處置股", async () =>
         parseTwsePunish(
           await twseJson(`https://www.twse.com.tw/rwd/zh/announcement/punish?response=json&startDate=${compact(addDays(today, -40))}&endDate=${compact(today)}`)
         )
       )
     ),
-    cachedWithDegradedNullTtl(`events:tpex-disposal:v1`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
+    cachedWithDegradedNullTtl(`events:tpex-disposal:v2`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
       orNull("櫃買處置股", async () => parseTpexDisposal(await fetchTpexJson("https://www.tpex.org.tw/openapi/v1/tpex_disposal_information", 10_000)))
     ),
   ]);
@@ -77,7 +77,7 @@ export async function fetchDisposalsRaw(): Promise<{ twse: DisposalStock[] | nul
 export async function fetchAttention(): Promise<{ twse: AttentionStock[] | null; tpex: AttentionStock[] | null }> {
   const today = taipeiTodayIso();
   const [twse, tpex] = await Promise.all([
-    cachedWithDegradedNullTtl(`events:twse-notice:${compact(today)}:v1`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
+    cachedWithDegradedNullTtl(`events:twse-notice:${compact(today)}:v2`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
       orNull("證交所注意股", async () =>
         latestAttention(
           parseTwseNotice(
@@ -86,7 +86,7 @@ export async function fetchAttention(): Promise<{ twse: AttentionStock[] | null;
         )
       )
     ),
-    cachedWithDegradedNullTtl(`events:tpex-warning:v1`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
+    cachedWithDegradedNullTtl(`events:tpex-warning:v2`, ANNOUNCE_TTL_MS, DEGRADED_TTL_MS, () =>
       orNull("櫃買注意股", async () => latestAttention(parseTpexWarning(await fetchTpexJson("https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_information", 10_000))))
     ),
   ]);

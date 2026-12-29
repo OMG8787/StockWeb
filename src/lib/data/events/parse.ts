@@ -23,6 +23,21 @@ import type {
   TwBoard,
 } from "./types";
 
+/**
+ * 官方公告文字轉純文字：證交所注意股原因會夾 HTML（例如 `<font color='#FF0000'>`），直接顯示在頁面、API、每日布告欄都會出現標籤
+ * （2026-12-29 每日布告欄實測）。去掉標籤、常見實體、多餘空白。
+ */
+export function plainText(v: unknown): string {
+  return String(v ?? "")
+    .replace(/<[^>]*>?/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -134,7 +149,7 @@ export function parseTwsePunish(json: TwseTableResponse): DisposalStock[] {
       announcedDate: announced,
       startDate: period[0],
       endDate: period[1],
-      reason: String(r[5] ?? "").trim(),
+      reason: plainText(r[5]),
       ...(roundMatch ? { round: ROUND_CN[roundMatch[1]] } : {}),
       measures,
       measuresText: disposalMeasuresText(measures),
@@ -169,7 +184,7 @@ export function parseTpexDisposal(rows: TpexDisposalRow[]): DisposalStock[] {
       announcedDate: announced,
       startDate: period[0],
       endDate: period[1],
-      reason: (r.DispositionReasons ?? "").trim(),
+      reason: plainText(r.DispositionReasons),
       measures,
       measuresText: disposalMeasuresText(measures),
     });
@@ -206,7 +221,7 @@ export function parseTwseNotice(json: TwseTableResponse): AttentionStock[] {
       name: String(r[2] ?? "").trim(),
       board: "TWSE",
       date,
-      reason: String(r[4] ?? "").trim(),
+      reason: plainText(r[4]),
       ...(Number.isFinite(count) && count > 0 ? { count } : {}),
     });
   }
@@ -228,7 +243,7 @@ export function parseTpexWarning(rows: TpexWarningRow[]): AttentionStock[] {
     const code = (r.SecuritiesCompanyCode ?? "").trim();
     const date = rocToIso(r.Date);
     if (!code || !date) continue;
-    out.push({ symbol: code, name: (r.CompanyName ?? "").trim(), board: "TPEx", date, reason: (r.TradingInformation ?? "").trim() });
+    out.push({ symbol: code, name: (r.CompanyName ?? "").trim(), board: "TPEx", date, reason: plainText(r.TradingInformation) });
   }
   return out;
 }
