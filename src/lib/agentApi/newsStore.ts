@@ -414,8 +414,27 @@ export function parseTimelineDays(raw: string | null): number | null {
   return Number.isFinite(n) && n > 0 ? Math.min(n, NEWS_TIMELINE_MAX_DAYS) : NEWS_TIMELINE_DAYS;
 }
 
-/** 把已寫入的新聞與外部來源合成一條時間軸（純函式，新到舊、同標題去重）。 */
-export function mergeTimeline(agent: NewsView[], external: Array<{ title: string; pubDate: string; source?: string; link?: string; authority?: string }>, sinceMs: number): NewsTimelineEntry[] {
+/**
+ * 外部媒體新聞跟這檔有沒有關係：台股來源本來就依代號抓（全部算）；其他市場用公司名搜尋會混進 ETF 持股頁、
+ * 同名不同公司（0631.HK 三一重裝 vs 6031.HK 三一重工），只留標題提到代號或公司名前三個字的。
+ */
+export function timelineRelevance(symbol: string, name: string | undefined, market: string): (title: string) => boolean {
+  if (market === "TW") return () => true;
+  const code = symbol.replace(/\.[A-Z]+$/i, "");
+  const keys = [symbol, code.length >= 4 ? code : "", code.replace(/^0+/, "") + (symbol.includes(".") ? symbol.slice(symbol.indexOf(".")) : ""),
+    (name ?? "").split(/\s+/).slice(0, symbol.includes(".") ? 3 : 1).join(" ")]
+    .map((k) => k.trim().toLowerCase())
+    .filter((k) => k.length >= 3);
+  return (title) => keys.some((k) => title.toLowerCase().includes(k));
+}
+
+/** 把已寫入的新聞與外部來源合成一條時間軸（純函式，新到舊、同標題去重）；relevant 只套用在外部來源。 */
+export function mergeTimeline(
+  agent: NewsView[],
+  external: Array<{ title: string; pubDate: string; source?: string; link?: string; authority?: string }>,
+  sinceMs: number,
+  relevant: (title: string) => boolean = () => true,
+): NewsTimelineEntry[] {
   const out: NewsTimelineEntry[] = [];
   const seen = new Set<string>();
   const key = (t: string) => t.replace(/\s+/g, "").toLowerCase();
@@ -426,7 +445,7 @@ export function mergeTimeline(agent: NewsView[], external: Array<{ title: string
     out.push(e);
   };
   for (const n of agent) push({ date: n.publishedAt, title: n.title, kind: "agent", source: n.source, ...(n.url ? { url: n.url } : {}), sentiment: n.sentiment, ...(n.check ? { verdict: n.check.verdict } : {}) });
-  for (const x of external) push({ date: x.pubDate, title: x.title, kind: x.authority === "official" ? "official" : "media", ...(x.source ? { source: x.source } : {}), ...(x.link ? { url: x.link } : {}) });
+  for (const x of external) if (x.authority === "official" || relevant(x.title)) push({ date: x.pubDate, title: x.title, kind: x.authority === "official" ? "official" : "media", ...(x.source ? { source: x.source } : {}), ...(x.link ? { url: x.link } : {}) });
   return out.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 }
 
@@ -436,7 +455,7 @@ export function mergeTimeline(agent: NewsView[], external: Array<{ title: string
  */
 export function newsTimeline(symbolInput: string, days = NEWS_TIMELINE_DAYS): Promise<{ symbol: string; days: number; since: string; items: NewsTimelineEntry[]; note: string }> {
   const symbol = normalizeSymbol(symbolInput);
-  return cached(`agent-news-timeline:v1:${symbol}:${days}`, 10 * 60_000, async () => {
+  return cached(`agent-news-timeline:v2:${symbol}:${days}`, 10 * 60_000, async () => {
     const sinceMs = Date.now() - days * 86_400_000;
     const market = detectMarket(symbol);
     const [{ items: agent }, quote] = await Promise.all([listNews({ symbol, limit: 500 }), quoteSnaps([symbol]).then((m) => m.get(symbol) ?? null)]);
@@ -446,7 +465,7 @@ export function newsTimeline(symbolInput: string, days = NEWS_TIMELINE_DAYS): Pr
       symbol,
       days,
       since: new Date(sinceMs).toISOString().slice(0, 10),
-      items: mergeTimeline(agent, ext.items, sinceMs),
+      items: mergeTimeline(agent, ext.items, sinceMs, timelineRelevance(symbol, quote?.name, market)),
       note: market === "TW" ? "含公開資訊觀測站重大訊息（official）、媒體新聞（media）與寫入的新聞（agent）" : "港股、美股等沒有免費的官方公告來源，只有媒體新聞（media）與寫入的新聞（agent）；官方公告請另查交易所網站",
     };
   });

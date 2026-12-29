@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSymbol } from "@/lib/data/symbols";
 import { checkNews, isEarningsWarningNews, isNoQuoteFlag, newsTimelinePath, symbolFormatIssue, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
-import { mergeTimeline, parseNewsInput, parseTimelineDays } from "./newsStore";
+import { mergeTimeline, parseNewsInput, parseTimelineDays, timelineRelevance } from "./newsStore";
 
 const q = (changePercent: number): NewsQuoteSnap => ({ symbol: "2330", name: "台積電", price: 1000, changePercent });
 const now = new Date("2026-12-22T03:00:00Z");
@@ -155,5 +155,21 @@ describe("公告時間軸", () => {
     expect(t.map((e) => e.kind)).toEqual(["agent", "official"]);
     expect(t[0].verdict).toBe("背離");
     expect(t[1].title).toBe("光伏業務凍結並提列減值");
+  });
+});
+
+describe("timelineRelevance（港股混入 ETF 持股頁與同名公司）", () => {
+  it("0631.HK 只留提到代號或公司名前三字的", () => {
+    const ok = timelineRelevance("0631.HK", "Sany Heavy Equipment International Holdings Company Limited", "US");
+    expect(ok("Sany Heavy Equipment International Holdings (0631.HK) profit warning")).toBe(true);
+    expect(ok("三一國際 631.HK 盈警")).toBe(true);
+    expect(ok("Sany Heavy Industry Co.,Ltd (6031.HK) completes placing")).toBe(false);
+    expect(ok("嘉實中證滬深300 ESG領先指數ETF - 持股 - ETF")).toBe(false);
+  });
+  it("美股用 ticker 或公司名第一個字；台股全部保留", () => {
+    const us = timelineRelevance("NVDA", "NVIDIA Corporation", "US");
+    expect(us("Nvidia beats estimates")).toBe(true);
+    expect(us("Apple launches iPhone")).toBe(false);
+    expect(timelineRelevance("2330", "台積電", "TW")("任何標題")).toBe(true);
   });
 });
