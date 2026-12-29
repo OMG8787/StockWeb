@@ -30,17 +30,19 @@ describe("盤中型模擬倉時程（2026-12-29：08:30 起推薦、盤中隨時
     expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "08:40"))).toBeNull();
     expect(planSimCheck([], D, tpe(D, "13:26"))).toBeNull();
   });
-  it("09:00 起連續檢查，距上次檢查滿 10 分鐘才再檢查（手動也算）", () => {
+  it("09:00 起連續檢查，距上次檢查滿 30 分鐘才再檢查（手動也算）", () => {
     expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "09:00"))).toEqual({ kind: "continuous" });
     expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:10"))).toBeNull();
-    expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:15"))).toEqual({ kind: "continuous" });
+    expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:34"))).toBeNull();
+    expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:35"))).toEqual({ kind: "continuous" });
     expect(planSimCheck([c("manual", "09:12")], D, tpe(D, "09:15"))).toBeNull();
   });
   it("重點時點：今天沒做過就一定做；前 2 分鐘內剛檢查過就沿用、不重複決策", () => {
     expect(planSimCheck([c("summary", "09:58")], D, tpe(D, "10:00"))).toMatchObject({ kind: "key", slot: { id: "1000" }, reuseFrom: null });
     expect(planSimCheck([c("manual", "12:59")], D, tpe(D, "13:00"))).toMatchObject({ kind: "key", slot: { id: "1300" }, reuseFrom: "12:59" });
-    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:05"))).toBeNull(); // 做過了，連續檢查也還沒滿 10 分鐘
-    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:10"))).toEqual({ kind: "continuous" });
+    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:05"))).toBeNull(); // 做過了，連續檢查也還沒滿 30 分鐘
+    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:20"))).toBeNull();
+    expect(planSimCheck([c("1000", "10:00")], D, tpe(D, "10:30"))).toEqual({ kind: "continuous" });
   });
   it("沒交易的連續檢查合併成每日一筆摘要（次數、首末時間），有交易或異常的另列", () => {
     let log: SimCheck[] = [c("0830", "08:31")];

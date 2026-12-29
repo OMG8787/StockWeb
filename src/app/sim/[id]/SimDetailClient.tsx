@@ -354,7 +354,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
         <section className="space-y-2">
           <h2 className="font-semibold">盤中檢查紀錄（{sim.checkLog.length}）</h2>
           <p className="text-xs text-(--text-muted)">
-            盤前 08:30 依前一日收盤列出今日觀察名單（不成交）；09:00～13:25 每 10 分鐘用即時價連續檢查、有買點就成交（有交易或異常才各記一筆，其餘合併成每日「連續檢查摘要」）；10:00、11:30、13:00 重點時點每次都記一筆；手動執行也記一筆。收盤後 16:40 只結算淨值、不再交易。只保留最近 {SIM_CHECK_LOG_KEEP} 筆。
+            盤前 08:30 依前一日收盤列出今日觀察名單（不成交）；09:00～13:25 每 30 分鐘用即時價連續檢查、有買點就成交（有交易或異常才各記一筆，其餘合併成每日「連續檢查摘要」）；10:00、11:30、13:00 重點時點每次都記一筆；手動執行也記一筆。收盤後 16:40 只結算淨值、不再交易。只保留最近 {SIM_CHECK_LOG_KEEP} 筆。
           </p>
           {sim.checkLog.length === 0 ? (
             <p className="text-sm text-(--text-muted)">還沒有檢查紀錄（下一個交易日 08:30 盤前檢查起開始）。</p>

@@ -119,19 +119,20 @@ beforeEach(() => {
 });
 
 describe("時點挑選（rules.ts 唯一來源）", () => {
-  it("08:30 盤前、09:00～13:24 每 10 分鐘一格、重點時點優先、13:25 起與週末不檢查", () => {
+  it("08:30 盤前、09:00～13:24 每 30 分鐘一格、重點時點優先、13:25 起與週末不檢查", () => {
     expect(currentSimSlot(tpe("08:29"))).toBeNull();
     expect(currentSimSlot(tpe("08:30"))?.kind).toBe("premarket");
     expect(currentSimSlot(tpe("08:59"))?.id).toBe("0830");
     expect(simTickAt(tpe("08:59"))).toBeNull();
     expect(simTickAt(tpe("09:00"))?.id).toBe("0900");
     expect(simTickAt(tpe("09:09"))?.id).toBe("0900");
-    expect(simTickAt(tpe("09:10"))?.id).toBe("0910");
-    expect(simTickAt(tpe("13:24"))?.id).toBe("1320");
+    expect(simTickAt(tpe("09:29"))?.id).toBe("0900");
+    expect(simTickAt(tpe("10:00"))?.id).toBe("1000");
+    expect(simTickAt(tpe("13:24"))?.id).toBe("1300");
     expect(simTickAt(tpe("13:25"))).toBeNull();
     expect(simTickAt(tpe("10:00", "2027-01-02"))).toBeNull(); // 週六
     expect(simSlotCandidates(tpe("09:35")).map((s) => `${s.kind}:${s.id}`)).toEqual(["continuous:0930", "tick:0930"]);
-    expect(simSlotCandidates(tpe("09:20")).map((s) => `${s.kind}:${s.id}`)).toEqual(["tick:0920"]);
+    expect(simSlotCandidates(tpe("09:20")).map((s) => `${s.kind}:${s.id}`)).toEqual(["tick:0900"]);
     expect(simSlotCandidates(tpe("14:40")).map((s) => s.id)).toEqual(["1435"]);
     expect(canDecideHoliday(tpe("09:14"))).toBe(false);
     expect(canDecideHoliday(tpe("09:15"))).toBe(true);
@@ -142,13 +143,13 @@ describe("時點挑選（rules.ts 唯一來源）", () => {
     let t: SimTickSummary = nextTickSummary(null, { day: DAY, now: tpe("09:02"), slot: t0900, note: "a", tradeCount: 1 });
     expect(t).toMatchObject({ last: "0900", count: 1, trades: 1 });
     expect(tickDone(t, DAY, "0900")).toBe(true);
-    expect(tickDone(t, DAY, "0910")).toBe(false);
+    expect(tickDone(t, DAY, "1000")).toBe(false);
     expect(tickDone(t, "2026-12-30", "0900")).toBe(false); // 跨日重來
     t = nextTickSummary(t, { day: DAY, now: tpe("09:31"), slot: currentSimSlot(tpe("09:31"))!, note: "focus", tradeCount: 0 });
     expect(t).toMatchObject({ last: "0930", count: 1 });
     expect(tickDone(t, DAY, "0930")).toBe(true);
     const h = nextTickSummary(null, { day: DAY, now: tpe("09:20"), slot: simTickAt(tpe("09:20"))!, note: "休市", tradeCount: 0, holiday: true });
-    expect(tickDone(h, DAY, "1320")).toBe(true);
+    expect(tickDone(h, DAY, "1300")).toBe(true);
   });
 });
 
@@ -215,14 +216,14 @@ describe("積極派執行流程（記憶體 store）", () => {
     store.set("aggressive", seed());
     px.set("2330", 89);
     const r = await runSimPortfolio({ now: tpe("09:12") });
-    expect(r).toMatchObject({ status: "done", slot: "0910" });
+    expect(r).toMatchObject({ status: "done", slot: "0900" });
     let st = store.get("aggressive") as SimState;
     expect(st.holdings).toHaveLength(0);
-    expect(st.trades[0]).toMatchObject({ side: "sell", slot: "0910", status: "filled" });
+    expect(st.trades[0]).toMatchObject({ side: "sell", slot: "0900", status: "filled" });
     expect(archived).toHaveLength(1);
     expect(archived[0].decision.kind).toBe("tick");
     expect(archived[0].daily).toBeUndefined();
-    expect((ticks.get("aggressive") as SimTickSummary).last).toBe("0910");
+    expect((ticks.get("aggressive") as SimTickSummary).last).toBe("0900");
 
     stateWrites.length = 0;
     tickWrites.length = 0;
@@ -230,9 +231,9 @@ describe("積極派執行流程（記憶體 store）", () => {
     expect(stateWrites).toHaveLength(0);
     expect(tickWrites).toHaveLength(0);
 
-    // 下一格：空手、沒有候選 → 只寫摘要
-    const q = await runSimPortfolio({ now: tpe("09:21") });
-    expect(q).toMatchObject({ status: "done", slot: "0920" });
+    // 下一格（每 30 分鐘一格；09:30 是重點時點，這裡直接指定 10:00 的 tick）：空手、沒有候選 → 只寫摘要
+    const q = await runSimPortfolio({ now: tpe("10:01"), slot: simTickAt(tpe("10:01")) });
+    expect(q).toMatchObject({ status: "done", slot: "1000" });
     expect(stateWrites).toHaveLength(0);
     expect(tickWrites).toEqual(["aggressive"]);
     expect(archived).toHaveLength(1);
@@ -258,7 +259,7 @@ describe("積極派執行流程（記憶體 store）", () => {
     expect(archived.at(-1)?.daily).toBeDefined();
     // 重點時點做完，同一格的 tick 不再跑；下一格才跑
     expect((await runSimPortfolio({ now: tpe("09:36") })).status).toBe("skipped");
-    expect((await runSimPortfolio({ now: tpe("09:41") })).slot).toBe("0940");
+    expect((await runSimPortfolio({ now: tpe("10:01") })).slot).toBe("1000");
   });
 
   it("tick：有空位就買名單候選（只讀空位＋2 檔的評等）", async () => {

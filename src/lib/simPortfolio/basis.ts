@@ -74,7 +74,7 @@ export function buildBasis(h: SimHolding, price: number, trades: readonly SimArc
     latest,
     stillValid: !broken && !weak,
     stillValidNote: broken
-      ? `現價 ${price} 已到出場價 ${h.stopPrice}，盤中連續檢查（每 10 分鐘）會賣出`
+      ? `現價 ${price} 已到出場價 ${h.stopPrice}，盤中連續檢查（每 30 分鐘）會賣出`
       : weak
         ? `評等已轉為「${label}」`
         : `仍成立：評等「${label || "—"}」${h.stopPrice != null ? `，現價 ${price} 在出場價 ${h.stopPrice} 之上` : ""}`,

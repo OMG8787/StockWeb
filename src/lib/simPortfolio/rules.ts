@@ -96,10 +96,10 @@ export const SIM_SLOTS: readonly SimSlotDef[] = [
   { id: "1435", start: 14 * 60 + 35, end: 23 * 60 + 59, kind: "fixed-settle", label: "14:35 盤後成交結算", fill: "當日收盤價（零股以收盤價近似）" },
 ];
 
-/** 連續檢查：09:00 起、13:24 止（13:25 起是收盤集合競價），每 10 分鐘一格。 */
+/** 連續檢查：09:00 起、13:24 止（13:25 起是收盤集合競價），每 30 分鐘一格。 */
 export const SIM_TICK_START = 9 * 60;
 export const SIM_TICK_END = 13 * 60 + 24;
-export const SIM_TICK_MINUTES = 10;
+export const SIM_TICK_MINUTES = 30;
 /** 畫面與文件用的連續檢查說明（跟上面三個常數同一份來源）。 */
 export const SIM_TICK_LABEL = `盤中 09:00～13:25 每 ${SIM_TICK_MINUTES} 分鐘連續檢查`;
 export const SIM_TICK_FILL = `${LIVE_FILL}；只做停損／停利等價格觸發的出場與新買進（評等轉弱的賣出、加碼只在重點時點）`;
@@ -125,7 +125,7 @@ export function currentSimSlot(now: Date = new Date()): SimSlotDef | null {
   return SIM_SLOTS.find((s) => m >= s.start && m <= s.end) ?? null;
 }
 
-/** 現在所在的連續檢查格子（09:00～13:24，每 10 分鐘一格，id＝格子開始時間 "HHM0"；週末與時段外回 null）。 */
+/** 現在所在的連續檢查格子（09:00～13:24，每 30 分鐘一格，id＝格子開始時間 "HHMM"；週末與時段外回 null）。 */
 export function simTickAt(now: Date = new Date()): SimSlotDef | null {
   if (isWeekend(now)) return null;
   const m = taipeiMinutes(now);
@@ -668,7 +668,7 @@ export function rejectedKeys(state: SimState, day: string): Set<string> {
 }
 
 /**
- * 連續檢查每 10 分鐘會重試同一筆單（例如漲停鎖死買不到）：當天已記過同一檔同方向未成交的，這次的未成交不再記進交易紀錄
+ * 連續檢查每 30 分鐘會重試同一筆單（例如漲停鎖死買不到）：當天已記過同一檔同方向未成交的，這次的未成交不再記進交易紀錄
  * （從 state.trades 拿掉，避免一天洗出二十幾筆一樣的紀錄）。回傳要保留（第一次出現）的未成交。會修改 state。
  */
 export function dropRepeatRejected(state: SimState, rejected: SimTrade[], seen: Set<string>): SimTrade[] {

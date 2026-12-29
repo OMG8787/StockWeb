@@ -122,17 +122,19 @@ describe("保守派 dry-run（記憶體 store）", () => {
     expect(st.cons?.dailyDay).toBe(D2);
     expect(writes).toHaveLength(2);
 
-    const t2 = await runConservativePortfolio({ now: at("09:13") });
-    expect(t2).toMatchObject({ status: "done", slot: "0910" });
+    // 每 30 分鐘一格；09:30 是重點時點，這裡直接指定 10:00／10:30 的 tick
+    const { simTickAt } = await import("@/lib/simPortfolio/rules");
+    const t2 = await runConservativePortfolio({ now: at("10:03"), slot: simTickAt(at("10:03")) });
+    expect(t2).toMatchObject({ status: "done", slot: "1000" });
     expect(writes).toHaveLength(2); // 沒交易、每日規則已跑過：不寫 state
     expect((ticks.get("conservative") as { count: number }).count).toBe(2);
 
     stockPx = 90;
-    const t3 = await runConservativePortfolio({ now: at("09:23") });
-    expect(t3).toMatchObject({ status: "done", slot: "0920" });
+    const t3 = await runConservativePortfolio({ now: at("10:33"), slot: simTickAt(at("10:33")) });
+    expect(t3).toMatchObject({ status: "done", slot: "1030" });
     st = store.get("conservative") as SimState;
     expect(st.holdings).toHaveLength(0);
-    expect(st.trades.slice(0, 3).every((t) => t.side === "sell" && t.slot === "0920")).toBe(true);
+    expect(st.trades.slice(0, 3).every((t) => t.side === "sell" && t.slot === "1030")).toBe(true);
     expect(Object.keys(st.cons?.stopOut ?? {})).toHaveLength(3);
     stockPx = 102;
   }, 20_000);

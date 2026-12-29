@@ -8,7 +8,7 @@ import type { SimRatingSnapshot } from "./archive";
 import type { ConsState } from "./rulesConservative";
 
 /**
- * 連續檢查的 tick 代號（2026-12-29 起；09:00～13:25 每 10 分鐘一個，例如 "0910"、"1320"），規則見 rules.ts simTickAt。
+ * 連續檢查的 tick 代號（2026-12-29 起；09:00～13:25 每 30 分鐘一個，例如 "0930"、"1300"），規則見 rules.ts simTickAt。
  * 0930／1100／1230 剛好也是 tick 的格子，跟重點時點同一個代號（同一格只做一次）。
  */
 export type SimTickId = `${"09" | "10" | "11" | "12" | "13"}${"0" | "1" | "2" | "3" | "4" | "5"}0`;

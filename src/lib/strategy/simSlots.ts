@@ -36,7 +36,7 @@ export const SIM_PREOPEN_WINDOW = { start: 8 * 60 + 30, end: 8 * 60 + 59 } as co
 /** 連續檢查窗口（09:00～13:25；13:25 之後是收盤集合競價，不再下單） */
 export const SIM_CONTINUOUS_WINDOW = { start: 9 * 60, end: 13 * 60 + 25 } as const;
 /** 連續檢查間隔（分鐘）：外部排程每 5 分鐘觸發一次，距離上一次檢查（任何時點、含手動）滿這麼久才再檢查 */
-export const SIM_CONTINUOUS_INTERVAL_MIN = 10;
+export const SIM_CONTINUOUS_INTERVAL_MIN = 30;
 /**
  * 同一個模擬倉兩次檢查至少相隔幾分鐘才重新決策：自動檢查（含重點時點）若前面這段時間內剛有檢查（手動或自動）做完，
  * 就沿用那次的結果、不重複決策（FBceffd94：12:59 手動檢查後 13:00 自動班次又加碼一檔，兩次間隔不到 1 分鐘、候選池相同）。
@@ -133,7 +133,8 @@ export function planSimCheck(checkLog: SimCheck[], day: string, now: Date = new 
   if (!phase) return null;
   if (phase === "preopen") return slotDone(checkLog, day, "0830") ? null : { kind: "preopen" };
   const m = taipeiMinuteOfDay(now);
-  const last = lastCheckMinute(checkLog, day);
+  // 盤前 0830 不算「上次檢查」：否則間隔 30 分鐘時 09:00 第一次連續檢查會被延後（08:30 到 09:00 未滿 30 分鐘）。
+  const last = lastCheckMinute(checkLog.filter((c) => c.slot !== "0830"), day);
   const key = currentCheckSlot(now);
   if (key && !slotDone(checkLog, day, key.id)) {
     const recent = last != null && m - last < SIM_RECHECK_GAP_MIN;

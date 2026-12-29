@@ -62,7 +62,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
               ? "這個環境沒有設定資料庫，模擬投資組合未啟用。"
               : muse && !data.proposal
                 ? "目前沒有提案，影子組合暫停。"
-                : "還沒開始，下一個重點時點（09:30、11:00、12:30）自動建倉；之後盤中 09:00～13:25 每 10 分鐘連續檢查。"}
+                : "還沒開始，下一個重點時點（09:30、11:00、12:30）自動建倉；之後盤中 09:00～13:25 每 30 分鐘連續檢查。"}
           </p>
         </section>
       ) : (
@@ -96,7 +96,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
               <p className="mt-1 text-[12px] text-(--text-muted)">
                 {data.tick.holiday
                   ? "今天非交易日，盤中不檢查。"
-                  : `今天連續檢查 ${data.tick.count} 次（盤中每 10 分鐘；成交與未成交 ${data.tick.trades} 筆），最近一次 ${fmtTime(data.tick.lastAt)}｜${data.tick.note}`}
+                  : `今天連續檢查 ${data.tick.count} 次（盤中每 30 分鐘；成交與未成交 ${data.tick.trades} 筆），最近一次 ${fmtTime(data.tick.lastAt)}｜${data.tick.note}`}
               </p>
             )}
           </section>
@@ -125,7 +125,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
             <section className={card}>
               <h2 className="font-semibold">最近一次決策{data.lastDecision ? `（${fmtTime(data.lastDecision.at)}）` : ""}</h2>
               {!data.lastDecision ? (
-                <p className="mt-2 text-sm text-(--text-muted)">重點時點 09:30、11:00、12:30 判斷後會列出每一檔買或不買的原因（盤中每 10 分鐘的連續檢查只在有交易時記在交易紀錄）。</p>
+                <p className="mt-2 text-sm text-(--text-muted)">重點時點 09:30、11:00、12:30 判斷後會列出每一檔買或不買的原因（盤中每 30 分鐘的連續檢查只在有交易時記在交易紀錄）。</p>
               ) : (
                 <div className="mt-2 space-y-3 text-[13px] leading-relaxed text-(--text-secondary)">
                   {data.lastDecision.notes.length > 0 && (
@@ -279,7 +279,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
           </li>
           {!cons && <li>
             持有中：重點時點（09:30、11:00、12:30）重讀本站評等並套上成本（停利）——「建議出場」全賣、「建議減碼」先賣一半（只減一次）、「可分批加碼」每次最多加 {r.addPositionPct}%、單檔上限{" "}
-            {r.maxPositionPct}%。盤中每 10 分鐘的連續檢查只看價格：現價跌破「持有中出場價」就全部賣出、停利紀律（買進後曾賺 8% 以上又跌回成本以下）先賣一半；有空位就依名單買進。評等轉弱的賣出只在重點時點判斷，避免評等盤中忽上忽下造成來回交易。當天買的不因評等當天賣（停損除外）、當天賣的不買回。
+            {r.maxPositionPct}%。盤中每 30 分鐘的連續檢查只看價格：現價跌破「持有中出場價」就全部賣出、停利紀律（買進後曾賺 8% 以上又跌回成本以下）先賣一半；有空位就依名單買進。評等轉弱的賣出只在重點時點判斷，避免評等盤中忽上忽下造成來回交易。當天買的不因評等當天賣（停損除外）、當天賣的不買回。
           </li>}
           <li>
             成本：手續費買賣各 {r.buyFeeRate}%、賣出證交稅 {r.sellTaxRate}%（ETF 0.1%），逐項無條件捨去到元；股數以 1 股為單位（整張以外用零股），未計滑價與最低手續費。

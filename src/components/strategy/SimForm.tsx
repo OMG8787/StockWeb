@@ -101,7 +101,7 @@ export default function SimForm({
           <span>交易時機</span>
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as "close" | "intraday")} className={`${inputCls} !w-auto`} disabled={!autoTrade}>
             <option value="close">每個交易日收盤後（16:40，以收盤價成交）</option>
-            <option value="intraday">盤中：盤前 08:30 列觀察名單（不成交）、09:00～13:25 每 10 分鐘連續檢查（有買點就以即時價成交）、10:00／11:30／13:00 重點檢查</option>
+            <option value="intraday">盤中：盤前 08:30 列觀察名單（不成交）、09:00～13:25 每 30 分鐘連續檢查（有買點就以即時價成交）、10:00／11:30／13:00 重點檢查</option>
           </select>
         </label>
       </div>

@@ -52,7 +52,7 @@ import type { SimPremarketPlan, SimSlotId, SimState, SimTickSummary, SimTrade } 
  * AI 模擬投資組合的執行（有 I/O）。由 /api/cron/warm-cache（cron-job.org 每 5 分鐘）順帶呼叫，
  * 不在執行時點時零 Redis 指令直接略過；也可手動打 /api/cron/sim-portfolio。
  * 買賣規則、成交判斷全在 rules.ts（純函式）；這裡只負責抓評等／報價／盤口、套用、存檔。
- * 時點（rules.ts SIM_SLOTS／simTickAt，三條路線共用）：08:30 盤前名單（不成交）；09:00～13:25 每 10 分鐘連續檢查（停損、停利紀律、新買進）；
+ * 時點（rules.ts SIM_SLOTS／simTickAt，三條路線共用）：08:30 盤前名單（不成交）；09:00～13:25 每 30 分鐘連續檢查（停損、停利紀律、新買進）；
  * 09:30、11:00、12:30 重點時點完整執行（評等轉弱減碼／出場、加碼、決策封存）；14:35 起結算（舊版 13:35 盤後定價委託若有留單，
  * 以收盤價成交、時間記 14:30）並寫 AI 檢討。
  */

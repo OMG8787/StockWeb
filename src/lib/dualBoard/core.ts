@@ -14,12 +14,12 @@ import type { StockRatingResult } from "@/lib/ai/stockRating";
  *  - 系統分數＝getStockRating() 的結果（siteRating.ts），這裡只整理欄位、不重算。
  */
 
-/** 股票池：全市場成交值前幾名。不是小奧提的 400：Vercel Active CPU 已超標、證交所對連續請求會限流（428／503），先 200，量測後再調。 */
-export const DUAL_BOARD_POOL_TOP_N = 200;
+/** 股票池：全市場成交值前幾名。不是小奧提的 400：Vercel Active CPU 已超標、證交所對連續請求會限流（428／503），先 200；2026-12-29 Active CPU 30 天用到 98%，再縮為 60（池子上限 100），用量降下來再加回去。 */
+export const DUAL_BOARD_POOL_TOP_N = 60;
 /** 每個小奧模擬倉最多帶幾檔進股票池（來源可能是「全市場」這種上千檔的篩選） */
-export const DUAL_BOARD_SIM_SOURCE_CAP = 60;
+export const DUAL_BOARD_SIM_SOURCE_CAP = 20;
 /** 股票池總上限（成交值前 N ∪ 今日建議 ∪ 小奧模擬倉；超過時依加入順序截斷） */
-export const DUAL_BOARD_POOL_MAX = 320;
+export const DUAL_BOARD_POOL_MAX = 100;
 /** 雙榜各取前幾名（API、計分都用這個） */
 export const DUAL_BOARD_TOP = 30;
 /** 計分的持有交易日數 */

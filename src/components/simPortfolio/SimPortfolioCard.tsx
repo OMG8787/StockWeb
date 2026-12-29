@@ -37,7 +37,7 @@ export default function SimPortfolioCard() {
       ) : !data.started || !perf ? (
         <p className="mt-2 text-sm text-(--text-secondary)">
           {data.profileSummary ? <span className="mb-1 block text-[12px] text-(--text-muted)">{data.profileLabel}：{data.profileSummary}</span> : null}
-          {!data.enabled ? "這個環境沒有設定資料庫，模擬投資組合未啟用。" : data.profile === "muse" && !data.proposal ? "目前沒有提案，影子組合暫停。" : "下一個重點時點（09:30／11:00／12:30）開始自動建倉，之後盤中每 10 分鐘連續檢查。"}
+          {!data.enabled ? "這個環境沒有設定資料庫，模擬投資組合未啟用。" : data.profile === "muse" && !data.proposal ? "目前沒有提案，影子組合暫停。" : "下一個重點時點（09:30／11:00／12:30）開始自動建倉，之後盤中每 30 分鐘連續檢查。"}
         </p>
       ) : (
         <>

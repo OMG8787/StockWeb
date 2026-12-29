@@ -128,27 +128,26 @@ export async function GET(req: NextRequest) {
   try {
     // 預熱項目分層（2026-10-08 使用者：不重要的資料不用每次都取，這樣才能 5 分鐘一次又不耗盡 Redis 免費額度）：
     //  - fast（每次）：行情表、指數、台指期夜盤——數字盤中每幾十秒就變，TTL 短。
-    //  - slow（每 30 分鐘才跑一次，或 ?full=1 強制）：技術篩選、概念篩選、訊號共振、市場歷史、籌碼比例、
+    //  - slow（每小時才跑一次，或 ?full=1 強制）：技術篩選、概念篩選、訊號共振、市場歷史、籌碼比例、
     //    快報／新聞（AI）、基本面／籌碼／財報／公告整包——變動慢、重算貴；平常沒人看就讓「過期先回舊資料、
     //    背景更新」（swrPolicy）兜底，不必每 5 分鐘都翻一遍。
     //  - 市場別：台股盤中只更新台股項目、美股盤中只更新美股項目；兩邊都休市時兩邊的 slow 項目照常 30 分鐘一次。
     //  - 永遠執行：學習工作與 AI 模擬組合（自己會判斷時點，沒到時間幾乎不碰 Redis）。
     const full = req.nextUrl.searchParams.get("full") === "1";
-    const slowDue = full || new Date().getUTCMinutes() % 30 < 5;
+    // 2026-12-29 Vercel Active CPU 30 天用到 98%：slow 層由每 30 分鐘改為每小時一次（整點後第一次觸發）。
+    const slowDue = full || new Date().getUTCMinutes() < 5;
     const twOpen = getMarketStatus("TW") === "open";
     const usOpen = getMarketStatus("US") === "open";
     const twActive = full || twOpen || !usOpen;
     const usActive = full || usOpen || !twOpen;
     type Entry = { label: string; run: () => Promise<unknown>; market?: "TW" | "US"; slow?: boolean };
     const entries: Entry[] = [
+      // 2026-12-29 起不預熱美股（搜尋、訊號共振、技術篩選）：省 Vercel Active CPU；有人查時才即時計算（swrPolicy 照常）。
       { label: "search TW", market: "TW", run: () => searchStocks({ market: "TW", sortBy: "changePercent", sortDir: "desc" }) },
-      { label: "search US", market: "US", run: () => searchStocks({ market: "US", sortBy: "changePercent", sortDir: "desc" }) },
       { label: "multi-signal TW", market: "TW", slow: true, run: () => getMultiSignalStocks("TW") },
-      { label: "multi-signal US", market: "US", slow: true, run: () => getMultiSignalStocks("US") },
       // AI 問答「多重技術指標篩選」用的全市場指標快照（成交金額前120/60檔各抓一次3個月K線）——這是這支 cron 裡
       // 最昂貴的一項，正是為什麼要在背景預熱：使用者問「有沒有MACD跟KD都黃金交叉的股票」時直接讀快取。
       { label: "technical screen TW", market: "TW", slow: true, run: () => getTechnicalScreen("TW") },
-      { label: "technical screen US", market: "US", slow: true, run: () => getTechnicalScreen("US") },
       // 概念篩選（抗壓性、上漲趨勢…，2026-10-07）：沿用技術篩選同一份母體與 K 線快取（同 key 單飛，不會重抓）。
       { label: "concept screen TW", market: "TW", slow: true, run: () => getConceptScreen() },
       { label: "indices", run: () => getIndices() },
@@ -175,7 +174,7 @@ export async function GET(req: NextRequest) {
       // AI 學習循環的每日工作（評等紀錄算獎勵、更新權重／相似案例／成績看板）：盤中與當天已做完時立刻略過，
       // 實際只有收盤後第一次預熱會跑（一天一次，見 learning/learningStore.ts）。
       { label: "learning (daily)", run: () => runLearningUpdate().then((r) => `${r.status}${r.reason ? `：${r.reason}` : ""}`) },
-      // AI 模擬投資組合（lib/simPortfolio）：08:30 盤前名單（不成交）、09:00～13:25 每 10 分鐘連續檢查、09:30／11:00／12:30 重點時點與 14:35 結算，當天該時點還沒做過才執行（冪等＋鎖；連續檢查沒成交只寫小摘要），
+      // AI 模擬投資組合（lib/simPortfolio）：08:30 盤前名單（不成交）、09:00～13:25 每 30 分鐘連續檢查、09:30／11:00／12:30 重點時點與 14:35 結算，當天該時點還沒做過才執行（冪等＋鎖；連續檢查沒成交只寫小摘要），
       // 其餘時間不打 Redis 直接略過。14:35 那次另寫一段 AI 檢討（一天一次 lite 呼叫）。
       // 推薦紀錄（歷史回顧）：交易日 14:40 後一天一次——記 0050 收盤、技術訊號共振股進出、補每筆紀錄的收盤價（recLedger.ts）
       { label: "rec ledger daily", run: () => runRecLedgerDaily() },
@@ -186,7 +185,7 @@ export async function GET(req: NextRequest) {
       { label: "smart lists", run: () => runSmartListsDue() },
       // 伺服器警示：盤中每 5 分鐘、法人與融資資料公布後各一次檢查使用者設的規則（serverAlerts.ts；時段外立刻略過、不碰資料庫）
       { label: "server alerts", run: () => runServerAlertsDue() },
-      // 策略庫「盤中型」模擬倉：08:30 盤前觀察（不成交）、09:00～13:25 每 10 分鐘連續檢查、10:00／11:30／13:00 重點時點（simIntraday.ts、simSlots.ts；時段外立刻略過）
+      // 策略庫「盤中型」模擬倉：08:30 盤前觀察（不成交）、09:00～13:25 每 30 分鐘連續檢查、10:00／11:30／13:00 重點時點（simIntraday.ts、simSlots.ts；時段外立刻略過）
       { label: "strategy sims intraday", run: () => runIntradaySimChecks() },
       // 跨指數連動預測帳本（linkageForecastJob.ts）：台北 08:00～08:25 一天一次——先計分到期的系統與 Muse 預測，再寫今天的系統預測
       // （連動＋類股輪動）；其他時間立刻略過、不碰 Redis。

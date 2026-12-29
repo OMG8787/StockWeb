@@ -38,7 +38,7 @@ export function AiHoldingsTable({ rows }: { rows: AiHoldRow[] }) {
   const quotes = useTwQuotes(rows.map((r) => r.symbol));
   const risk = useStockRiskFlags(rows.map((r) => r.symbol));
   if (rows.length === 0) {
-    return <p className="py-8 text-center text-sm text-(--text-muted)">AI 模擬組合目前沒有持股（交易日 08:30 列盤前名單，09:00～13:25 盤中每 10 分鐘檢查、有空位就依本站評等自動買進）。</p>;
+    return <p className="py-8 text-center text-sm text-(--text-muted)">AI 模擬組合目前沒有持股（交易日 08:30 列盤前名單，09:00～13:25 盤中每 30 分鐘檢查、有空位就依本站評等自動買進）。</p>;
   }
   return (
     <div className="overflow-x-auto">

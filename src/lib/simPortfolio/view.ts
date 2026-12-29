@@ -157,14 +157,14 @@ function consRules(C: ConsParams, label: string): SimPortfolioView["rules"] {
 function consNotes(C: ConsParams, label: string): string[] {
   return [
   `候選：AI 建議清單前 ${C.candidateCount} 檔（不套用「大盤跌破季線暫停」），排序改成接近一年高點優先；排除離一年高點跌超過 ${C.drop52wPct}%、近 ${C.instLookback} 日法人 ${C.instBuyDays} 天以上買超股價卻跌 ${C.instDivergeDropPct}% 以上的；加權 60 日報酬為負時只買把握程度高（連續 3 天建議買進）的。`,
-  `買價：掛前一日低點，盤中每 10 分鐘檢查、碰到才買；開盤比前一日收盤跌 ${C.openDropPct}% 以上直接買；到 12:30 重點時點仍沒碰到就用當時價格買。`,
+  `買價：掛前一日低點，盤中每 30 分鐘檢查、碰到才買；開盤比前一日收盤跌 ${C.openDropPct}% 以上直接買；到 12:30 重點時點仍沒碰到就用當時價格買。`,
   `停損：買價 − ${C.atrMultiple} 倍 ATR${C.atrDays}（近 ${C.atrDays} 日平均真實波幅），買進後固定；停損賣出後 ${C.cooldownDays} 個交易日內不買回。`,
   `評等轉弱不賣；停利紀律：買進後最高賺 ${C.takeProfitPeakPct}% 以上又跌回成本以下，先賣一半（一次）。獲利保護線：最高賺 ${C.protectTriggerPct}% 以上後，跌破「成本＋最高獲利的 ${C.protectKeep * 100}%」全賣。`,
   `期限：持有 ${C.expiryDays} 個交易日；每週最後一個交易日仍在名單就從那時起再算 ${C.expiryDays} 天（一段最多 ${C.maxSegmentDays} 天）。到期仍在名單續抱；不在名單時，加權在 20 日均線之上最多再抱 ${C.graceDays} 天（期間跌破就賣），否則賣出。`,
   `大盤：前一日加權收盤低於 20 日均線不買新股、不加碼；60 日報酬低於 ${C.weakRet60Pct}% 且低於 250 日均線時，新部位只買 ${C.quarterFactor} 倍。`,
   `急跌避險：加權 20 日跌超過 ${-C.crashRet20Pct}% 時持股壓到 ${C.crashKeepPositions} 檔（先賣報酬最差的），賣出的錢買 ${C.inverseEtf}；3 日反彈 ${C.reboundPct}% 以上或 20 日報酬回到 ${C.crashRet20Pct}% 以上就賣掉。`,
   `急漲加碼：加權 20 日漲超過 ${C.surgeRet20Pct}%、站上 20 日均線且 20 日線不低於 60 日線時，閒置現金保留一檔新部位，其餘買 ${C.leverEtf}；條件消失或跌破 10 日均線就賣。避險與槓桿 ETF 不占 ${C.maxPositions} 檔名額，證交稅 0.1%。`,
-  "08:30 盤前列出今日預計動作（不成交）；09:00～13:25 每 10 分鐘連續檢查：停損、保護線、停利紀律、掛價買進即時執行，當天第一次執行時跑每日規則（期限、急跌、急漲）；09:30、11:00、12:30 重點時點另外檢視加碼並留下逐檔決策；14:35 只記收盤淨值，不寫 AI 檢討。",
+  "08:30 盤前列出今日預計動作（不成交）；09:00～13:25 每 30 分鐘連續檢查：停損、保護線、停利紀律、掛價買進即時執行，當天第一次執行時跑每日規則（期限、急跌、急漲）；09:30、11:00、12:30 重點時點另外檢視加碼並留下逐檔決策；14:35 只記收盤淨值，不寫 AI 檢討。",
     ...(label === SIM_PROFILES.muse.label ? ["Muse 提案＝保守派同一套規則，只有上面的數字換成提案的參數；跟現行保守派不同的參數列在「提案內容」。"] : []),
   ];
 }

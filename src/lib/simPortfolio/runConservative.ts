@@ -49,7 +49,7 @@ import type { SimPremarketPlan, SimState } from "./types";
 
 /**
  * 保守派 AI 模擬組合的執行（有 I/O）。跟積極派（run.ts）同一個排程（/api/cron/warm-cache 每 5 分鐘）、同樣的時點（rules.ts SIM_SLOTS／simTickAt）：
- * 08:30 盤前名單（不成交）；09:00～13:25 每 10 分鐘連續檢查（停損、保護線、停利紀律、掛價買進；當天第一次執行時跑每日規則）；
+ * 08:30 盤前名單（不成交）；09:00～13:25 每 30 分鐘連續檢查（停損、保護線、停利紀律、掛價買進；當天第一次執行時跑每日規則）；
  * 09:30、11:00、12:30 重點時點完整執行（含加碼、決策紀錄；12:30 掛價沒碰到用現價買）；14:35 起只記收盤淨值（保守派沒有盤後委託、不寫 AI 檢討）。
  * 規則全在 rulesConservative.ts（純函式）；成交判斷、費用、績效用 rules.ts 同一套。
  *
@@ -396,7 +396,7 @@ async function runContinuous(
       fallbackOf: (sym) => ({ price: prices.get(sym) ?? 0, changePercent: quoteOf.get(sym)?.changePercent ?? 0 }),
       ctx: { at: ctx.at, day, slot: ctx.slot.id, index: ctx.index },
     });
-    // 連續檢查每 10 分鐘重試：同一檔同方向未成交一天只記第一次
+    // 連續檢查每 30 分鐘重試：同一檔同方向未成交一天只記第一次
     const rejected = mode === "tick" ? dropRepeatRejected(state, res.rejected, seen) : res.rejected;
     tradeCount = res.filled.length + rejected.length;
     for (const t of res.filled) {

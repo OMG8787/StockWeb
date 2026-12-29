@@ -25,7 +25,7 @@ const LOCK_KEY: Record<SimProfileId, string> = {
 };
 
 /**
- * 連續檢查摘要（2026-12-29 盤中隨時交易）：09:00～13:25 每 10 分鐘一個 tick，沒有交易時只寫這個小 key（幾百位元組），
+ * 連續檢查摘要（2026-12-29 盤中隨時交易）：09:00～13:25 每 30 分鐘一個 tick，沒有交易時只寫這個小 key（幾百位元組），
  * 不重寫整份 state（交易紀錄最多 400 筆，整份大很多）。
  */
 const TICK_KEY: Record<SimProfileId, string> = {
