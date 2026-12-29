@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSymbol } from "@/lib/data/symbols";
-import { checkNews, isNoQuoteFlag, symbolFormatIssue, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
-import { parseNewsInput } from "./newsStore";
+import { checkNews, isEarningsWarningNews, isNoQuoteFlag, newsTimelinePath, symbolFormatIssue, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
+import { mergeTimeline, parseNewsInput, parseTimelineDays } from "./newsStore";
 
 const q = (changePercent: number): NewsQuoteSnap => ({ symbol: "2330", name: "台積電", price: 1000, changePercent });
 const now = new Date("2026-12-22T03:00:00Z");
@@ -102,5 +102,58 @@ describe("港股代號正規化與沒有報價的兩種原因（FB90525e45）", 
     expect(r.flags[1].startsWith("暫時抓不到報價：005930.KS")).toBe(true);
     expect(r.flags.every(isNoQuoteFlag)).toBe(true);
     expect(isNoQuoteFlag("查無代號或暫時抓不到報價：9999")).toBe(true);
+  });
+});
+
+describe("獲利警告但股價大漲（2026-12-29 FB901fe1ed）", () => {
+  const hk: NewsQuoteSnap = { symbol: "0631.HK", name: "三一國際", price: 9.15, changePercent: 13.3, tradeDate: "2026-12-29" };
+  const base = { sentiment: "negative" as const, publishedAt: "2026-12-29T04:52:00Z", symbols: ["0631.HK"] };
+  const at = new Date("2026-12-29T07:00:00Z");
+  it("獲利警告＋大漲：背離、pricedIn、附時間軸網址", () => {
+    const r = checkNews({ ...base, title: "三一國際獲利警告 淨利恐跌85%至98%" }, new Map([["0631.HK", hk]]), at);
+    expect(r.verdict).toBe("背離");
+    expect(r.symbols[0].pricedIn).toBe(true);
+    expect(r.symbols[0].timeline).toBe(newsTimelinePath("0631.HK"));
+    expect(r.flags).toHaveLength(1);
+    expect(r.flags[0]).toContain("獲利警告但股價大漲");
+    expect(r.flags[0]).toContain("/api/agent/news?symbol=0631.HK&timeline=30");
+  });
+  it("摘要或 tags 提到淨利大減也算；一般利空大漲維持原本的背離提示", () => {
+    expect(isEarningsWarningNews({ title: "三一國際公告", summary: "預期全年淨利下滑85%至98%" })).toBe(true);
+    expect(isEarningsWarningNews({ title: "X", tags: ["盈警"] })).toBe(true);
+    expect(isEarningsWarningNews({ title: "美國對中國加徵關稅" })).toBe(false);
+    const r = checkNews({ ...base, title: "美國對中國加徵關稅" }, new Map([["0631.HK", hk]]), at);
+    expect(r.symbols[0].pricedIn).toBeUndefined();
+    expect(r.flags[0]).toContain("背離，可能已反映或消息有誤");
+  });
+  it("獲利警告但股價下跌（一致）或漲幅不到門檻：不加提示", () => {
+    const down = checkNews({ ...base, title: "獲利警告" }, new Map([["0631.HK", { ...hk, changePercent: -5 }]]), at);
+    expect(down.verdict).toBe("一致");
+    expect(down.symbols[0].pricedIn).toBeUndefined();
+    const small = checkNews({ ...base, title: "獲利警告" }, new Map([["0631.HK", { ...hk, changePercent: 2 }]]), at);
+    expect(small.flags).toHaveLength(0);
+  });
+});
+
+describe("公告時間軸", () => {
+  it("parseTimelineDays：沒給＝null、亂寫用預設、超過上限截斷", () => {
+    expect(parseTimelineDays(null)).toBeNull();
+    expect(parseTimelineDays("")).toBe(30);
+    expect(parseTimelineDays("abc")).toBe(30);
+    expect(parseTimelineDays("7")).toBe(7);
+    expect(parseTimelineDays("365")).toBe(90);
+  });
+  it("mergeTimeline：只留期間內、同標題去重、新到舊、分 agent／official／media", () => {
+    const since = Date.parse("2026-12-01T00:00:00Z");
+    const agent = [{ title: "三一國際獲利警告", publishedAt: "2026-12-29T04:52:00Z", source: "工商時報", url: "https://a", sentiment: "negative", check: { verdict: "背離" } }] as unknown as Parameters<typeof mergeTimeline>[0];
+    const ext = [
+      { title: "三一國際 獲利警告", pubDate: "2026-12-29T05:00:00Z", source: "鉅亨", authority: "media" },
+      { title: "光伏業務凍結並提列減值", pubDate: "2026-12-10T08:00:00Z", source: "公告", authority: "official" },
+      { title: "去年舊聞", pubDate: "2026-10-01T00:00:00Z", authority: "media" },
+    ];
+    const t = mergeTimeline(agent, ext, since);
+    expect(t.map((e) => e.kind)).toEqual(["agent", "official"]);
+    expect(t[0].verdict).toBe("背離");
+    expect(t[1].title).toBe("光伏業務凍結並提列減值");
   });
 });

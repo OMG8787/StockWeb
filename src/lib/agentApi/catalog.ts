@@ -103,13 +103,13 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
     extraPerm: [PERM.NEWS],
-    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）",
-    returns: "items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）",
+    query: "symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）；timeline=天數（搭配 symbol，預設 30、最多 90）改回這檔的公告時間軸",
+    returns: "items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）；timeline 模式回 { symbol, days, since, items: [{ date, title, kind: agent|official|media, source, url, sentiment?, verdict? }]（新到舊）, note }，台股含公開資訊觀測站重大訊息，港美股只有媒體新聞與寫入的新聞",
   },
   {
     group: G[2], method: "POST", path: "/api/agent/research", title: "寫入研究資料：市場快照（每天 8 個時點）、歷史事件、研究結論（一次最多 20 筆，只增不刪）",
@@ -528,6 +528,14 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "7eb32c2e4ce3",
+    items: [
+      "POST /api/agent/news：利空的獲利警告類消息（獲利警告、盈警、預虧、淨利大減等）股價卻大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔附 pricedIn: true 與 timeline 網址。",
+      "GET /api/agent/news?symbol=0631.HK&timeline=30：某檔近 N 日（預設 30、最多 90）公告時間軸，合併寫入的新聞、台股重大訊息與媒體新聞，新到舊。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "35643c6c46da",

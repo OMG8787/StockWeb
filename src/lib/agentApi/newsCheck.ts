@@ -99,6 +99,24 @@ export function symbolFormatIssue(symbol: string, knownTw?: (s: string) => boole
   return null;
 }
 
+/**
+ * 獲利警告類消息（盈警、預虧、淨利大減）。2026-12-29 小奧回報 FB901fe1ed：三一國際（0631.HK）獲利警告淨利恐跌 85～98%，
+ * 股價反漲 13.3%——利空常在先前公告（減值、停產）時已反映，警告本身成了利空出盡。這種背離要提示「可能已提前反映」並附時間軸。
+ */
+export const NEWS_EARNINGS_WARNING_PATTERN = /獲利警告|盈利警告|盈警|預虧|預計虧損|虧損擴大|轉虧|(淨利|獲利|盈利|純益|EPS).{0,10}(大跌|跌|減|下滑|衰退|腰斬)|profit warning/i;
+
+export function isEarningsWarningNews(item: { title?: string; summary?: string; tags?: string[] }): boolean {
+  return NEWS_EARNINGS_WARNING_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
+}
+
+/** 公告時間軸預設天數（GET /api/agent/news?symbol=…&timeline=天數）。 */
+export const NEWS_TIMELINE_DAYS = 30;
+export const NEWS_TIMELINE_MAX_DAYS = 90;
+/** 公告時間軸的網址（flags 與 check.symbols[].timeline 共用，唯一來源）。 */
+export function newsTimelinePath(symbol: string, days = NEWS_TIMELINE_DAYS): string {
+  return `/api/agent/news?symbol=${encodeURIComponent(symbol)}&timeline=${days}`;
+}
+
 export type NewsVerdict = "一致" | "背離" | "無法比對" | "中性";
 
 export interface NewsSymbolCheck {
@@ -112,6 +130,10 @@ export interface NewsSymbolCheck {
   verdict: NewsVerdict;
   /** 為什麼這樣判（一句話；2026-12-24 起每檔都有） */
   reason?: string;
+  /** 獲利警告但股價大漲＝可能利空已提前反映（2026-12-29 FB901fe1ed）；只在這種背離時出現。 */
+  pricedIn?: true;
+  /** 近 30 日公告時間軸的網址（只在 pricedIn 時附）。 */
+  timeline?: string;
 }
 
 export interface NewsCheck {
@@ -152,6 +174,7 @@ export function checkNews(
     symbols: string[];
     symbolSentiments?: Partial<Record<string, NewsSentiment>>;
     title?: string;
+    summary?: string;
     tags?: string[];
   },
   quotes: Map<string, NewsQuoteSnap | null>,
@@ -160,6 +183,7 @@ export function checkNews(
 ): NewsCheck {
   const flags: string[] = [];
   const digest = isDigestNews(item);
+  const warning = isEarningsWarningNews(item);
   if (digest) flags.push("彙整型消息（週報／月報）：時間尺度跟單日漲跌不同，不用單日漲跌判一致或背離；要驗證請比對同期間漲跌");
   // 同一則新聞、同一個交易日的代號一律套同一個「是否在成交之後才發布」判斷（FB6a2816：不能一檔待驗證、另一檔背離）
   const afterDays = new Set(item.symbols.map((sym) => quotes.get(sym) ?? null).filter((q) => publishedAfterQuote(item.publishedAt, q)).map((q) => quoteDay(q)));
@@ -173,6 +197,7 @@ export function checkNews(
       : after
         ? { verdict: "無法比對" as const, reason: "消息在最近一次成交之後才發布，待下一個交易時段驗證" }
         : judgeSymbol(sentiment, q);
+    let pricedIn = false;
     if (!q) {
       const bad = symbolFormatIssue(sym, knownTw);
       flags.push(bad ? `${NEWS_FLAG_BAD_FORMAT}：${sym}（${bad}）` : `${NEWS_FLAG_NO_QUOTE}：${sym}（來源這次沒給報價；代號不存在也會這樣）`);
@@ -180,11 +205,17 @@ export function checkNews(
     else if (digest) {
       // 已在上面加一則整體說明
     } else if (after) flags.push(`${q.name}(${sym}) 消息在最近一次成交之後才發布，${dayLabel(q)} ${fmtPct(q.changePercent)} 是消息公布前的走勢，待下一個交易時段驗證`);
-    else if (verdict === "背離") {
+    else if (verdict === "背離" && sentiment === "negative" && warning && q.changePercent > 0) {
+      pricedIn = true;
+      flags.push(
+        `獲利警告但股價大漲：${q.name}(${sym}) ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。可能利空已提前反映（先前已公告減值、停產或預警，警告本身成了利空出盡），或市場看好切割虧損業務、同族群反彈帶動；請對照近 ${NEWS_TIMELINE_DAYS} 日公告時間軸 GET ${newsTimelinePath(sym)}`,
+      );
+    } else if (verdict === "背離") {
       flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }
+    const extra = pricedIn ? { pricedIn: true as const, timeline: newsTimelinePath(sym) } : {};
     return q
-      ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict, reason }
+      ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict, reason, ...extra }
       : { symbol: sym, found: false, sentiment, verdict, reason };
   });
   const pub = Date.parse(item.publishedAt);

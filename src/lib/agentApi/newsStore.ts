@@ -4,7 +4,7 @@ import { getStore, type Row } from "@/lib/auth/store";
 import { detectMarket, getQuotesBatch, normalizeSymbol } from "@/lib/data";
 import { normalizeHkSymbol } from "@/lib/data/symbols";
 import { findInUniverse } from "@/lib/data/universe";
-import { NEWS_SENTIMENTS, checkNews, isNoQuoteFlag, type NewsCheck, type NewsQuoteSnap, type NewsSentiment } from "./newsCheck";
+import { NEWS_SENTIMENTS, NEWS_TIMELINE_DAYS, NEWS_TIMELINE_MAX_DAYS, checkNews, isNoQuoteFlag, type NewsCheck, type NewsQuoteSnap, type NewsSentiment } from "./newsCheck";
 import { corroborate, type Corroboration, type CorroborationCandidate } from "./newsCorroborate";
 import { fetchStockNewsSources } from "@/lib/data/newsSources";
 import { cached } from "@/lib/data/cache";
@@ -391,4 +391,63 @@ async function loadUsableAgentNews(q: { symbol?: string; limit?: number }): Prom
       return Number.isFinite(t) && Date.now() - t <= 72 * 3_600_000;
     })
     .slice(0, q.limit ?? 50);
+}
+
+/** 公告時間軸的一筆（GET /api/agent/news?symbol=…&timeline=天數）。 */
+export interface NewsTimelineEntry {
+  /** 發布時間（ISO 或來源原文） */
+  date: string;
+  title: string;
+  /** agent＝Muse 寫入的新聞；official＝官方重大訊息（台股公開資訊觀測站）；media＝媒體新聞 */
+  kind: "agent" | "official" | "media";
+  source?: string;
+  url?: string;
+  /** agent 寫入的才有：消息方向與程式比對結果 */
+  sentiment?: NewsSentiment;
+  verdict?: string;
+}
+
+/** 時間軸天數：沒給或不合法用預設，超過上限截到上限。 */
+export function parseTimelineDays(raw: string | null): number | null {
+  if (raw == null) return null;
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, NEWS_TIMELINE_MAX_DAYS) : NEWS_TIMELINE_DAYS;
+}
+
+/** 把已寫入的新聞與外部來源合成一條時間軸（純函式，新到舊、同標題去重）。 */
+export function mergeTimeline(agent: NewsView[], external: Array<{ title: string; pubDate: string; source?: string; link?: string; authority?: string }>, sinceMs: number): NewsTimelineEntry[] {
+  const out: NewsTimelineEntry[] = [];
+  const seen = new Set<string>();
+  const key = (t: string) => t.replace(/\s+/g, "").toLowerCase();
+  const push = (e: NewsTimelineEntry) => {
+    const t = Date.parse(e.date);
+    if (!Number.isFinite(t) || t < sinceMs || seen.has(key(e.title))) return;
+    seen.add(key(e.title));
+    out.push(e);
+  };
+  for (const n of agent) push({ date: n.publishedAt, title: n.title, kind: "agent", source: n.source, ...(n.url ? { url: n.url } : {}), sentiment: n.sentiment, ...(n.check ? { verdict: n.check.verdict } : {}) });
+  for (const x of external) push({ date: x.pubDate, title: x.title, kind: x.authority === "official" ? "official" : "media", ...(x.source ? { source: x.source } : {}), ...(x.link ? { url: x.link } : {}) });
+  return out.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+
+/**
+ * 某檔近 N 日公告時間軸（2026-12-29 FB901fe1ed：獲利警告卻大漲時，用來看利空是不是先前已公告、提前反映）。
+ * 合併：Muse 寫入的新聞＋台股官方重大訊息與媒體新聞（港美股只有媒體新聞，沒有免費官方公告來源）。快取 10 分鐘。
+ */
+export function newsTimeline(symbolInput: string, days = NEWS_TIMELINE_DAYS): Promise<{ symbol: string; days: number; since: string; items: NewsTimelineEntry[]; note: string }> {
+  const symbol = normalizeSymbol(symbolInput);
+  return cached(`agent-news-timeline:v1:${symbol}:${days}`, 10 * 60_000, async () => {
+    const sinceMs = Date.now() - days * 86_400_000;
+    const market = detectMarket(symbol);
+    const [{ items: agent }, quote] = await Promise.all([listNews({ symbol, limit: 500 }), quoteSnaps([symbol]).then((m) => m.get(symbol) ?? null)]);
+    const query = quote?.name || agent.find((n) => n.symbols.includes(symbol))?.title.slice(0, 20) || symbol;
+    const ext = await fetchStockNewsSources(symbol, market === "TW" ? "TW" : "US", market === "TW" ? symbol : query, 40).catch(() => ({ items: [] as Array<{ title: string; pubDate: string; source?: string; link?: string; authority?: string }> }));
+    return {
+      symbol,
+      days,
+      since: new Date(sinceMs).toISOString().slice(0, 10),
+      items: mergeTimeline(agent, ext.items, sinceMs),
+      note: market === "TW" ? "含公開資訊觀測站重大訊息（official）、媒體新聞（media）與寫入的新聞（agent）" : "港股、美股等沒有免費的官方公告來源，只有媒體新聞（media）與寫入的新聞（agent）；官方公告請另查交易所網站",
+    };
+  });
 }

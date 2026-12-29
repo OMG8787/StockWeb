@@ -1,7 +1,7 @@
 import { withCommLog } from "@/lib/archive/commLog";
 import { NextResponse, type NextRequest } from "next/server";
 import { NEWS_SENTIMENTS, type NewsSentiment } from "@/lib/agentApi/newsCheck";
-import { NEWS_CHANNELS, NEWS_MAX_PER_POST, NewsInputError, addNews, listNews, parseNewsBatch, parseNewsInput, type NewsChannel } from "@/lib/agentApi/newsStore";
+import { NEWS_CHANNELS, NEWS_MAX_PER_POST, NewsInputError, addNews, listNews, newsTimeline, parseNewsBatch, parseTimelineDays, parseNewsInput, type NewsChannel } from "@/lib/agentApi/newsStore";
 import { RESEARCH_SLOTS } from "@/lib/agentApi/researchStore";
 import { canUseApi } from "@/lib/auth/apiKeys";
 import { PERM, hasPerm } from "@/lib/auth/permissions";
@@ -37,6 +37,17 @@ export async function GET(req: NextRequest) {
   const s = sessionFrom(req);
   if (s && !hasPerm(s.perms, [PERM.NEWS])) return NextResponse.json({ error: "🔐 需要「重大新聞與研究」權限" }, { status: 403 });
   const p = req.nextUrl.searchParams;
+  // 公告時間軸（2026-12-29 FB901fe1ed）：?symbol=0631.HK&timeline=30
+  const timelineDays = parseTimelineDays(p.get("timeline"));
+  if (timelineDays != null) {
+    const sym = (p.get("symbol") ?? "").trim();
+    if (!sym) return NextResponse.json({ error: "timeline 要搭配 symbol，例如 ?symbol=0631.HK&timeline=30" }, { status: 400 });
+    try {
+      return NextResponse.json(await newsTimeline(sym, timelineDays));
+    } catch (err) {
+      return authErrorResponse(err);
+    }
+  }
   const since = p.get("since") ?? "";
   if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return NextResponse.json({ error: "since 格式是 YYYY-MM-DD" }, { status: 400 });
   const sentiment = p.get("sentiment");
