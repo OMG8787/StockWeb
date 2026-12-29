@@ -215,7 +215,9 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - **上櫃股收盤後價格跳回昨收** → 前一晚的快取寬限 3 天被沿用；加「最近一次開盤」下限 staleFloorMs。→ 2026-12-23，PROGRESS-ARCHIVE.md 搜尋「staleFloorMs」。
 - **期貨／美元指數的日期出現週日、預測計分用到盤中價、週一收盤被蓋掉** → 美東 18:00 開的夜盤屬於下一個交易日；用 markets.ts tradingDateKey（=F 與 DX-Y.NYB），不要直接用 exchangeDateKey。→ 2026-12-28，回報 FB7f120a42d9274286、commit `66f97cb`。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 13:35 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-29 16:40 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+
+**Vercel Active CPU 降頻 ✅（`4ae75b2`，12/29 16:30）**：30 天 4 小時用到 98%（stock-web 2h37m＝66.5%、eggbot 1h18m＝33.1%；stock-web 12/23 起每天 15～30 分，之前約 3 分）。改：盤中連續檢查 10→30 分（SIM_TICK_MINUTES、SIM_CONTINUOUS_INTERVAL_MIN）、雙榜池 320→100（前 60＋每倉 20）、不預熱美股、慢速預熱 30 分→每小時；盤前 0830 不算進連續檢查間隔。待辦：①使用者自己改 cron-job.org 夜間／週末觸發頻率（建議只在 07:30–15:00、16:45–18:30、美股盤中每 5 分，其餘每小時）；②12/30 起每天看 Vercel Active CPU，stock-web 目標每天 <5 分（4h/30 天＝每天 8 分，eggbot 約佔 2.6 分）；③查 12/23～12/28 暴增原因（疑似當天大量部署後的冷啟動＋新功能盤中檢查）。布告欄 BPb2ff51d1350b43ca 已公告（含每日布告欄清單 API 給 LINE 用法）。12/30 驗證時「每 10 分連續檢查」改看每 30 分。
 
 **雙榜 ✅ 完成（`50fb57d` `ee2ac86`，全套 1434、build）**：src/lib/dualBoard（core／store／job／report），warm-cache 每 5 分 runDualBoardDue：交易日 16:50 建池（成交值前 200∪今日建議∪小奧各倉候選，上限 320）、每輪 20 檔、約 1 小時算完，可延到隔天 08:00，盤中不跑；museScore＝策略 ST46af0f9d756a4c（正式庫已確認存在）由 evaluateStrategy 算、權重版本＝設定雜湊；systemScore＝getStockRating 支持數−不支持數；缺資料列 missing 不當 0。API GET /api/agent/dual-board（?view=score 計分）、頁面 /scoreboard/dual；計分存 dualboard:sums:v1。**12/29 18:00 後驗證第一次雙榜**（看 warm-cache dual board 訊息、API 回 30 檔與分歧）。權重自動調整未做（建議做法見 agent 報告：±0.5 變體、日K可回測條件用 regimeVariants 版本庫、其餘用真實紀錄、t≥2 才換版）。
 **每日布告欄清單 ✅ 完成（`e9d9281`，全套 1440、build）**：GET /api/agent/daily-board?format=text|json（60 秒快取，權限＝API 串接／管理員／服務金鑰）、/admin 布告欄頂端 DailyBoardPanel。15:00 正式站實抓：三派與今日建議（閘門暫停說明）正確、小奧模擬倉 15 筆（21−6 作廢）、4540 合併 7,365 股均 74.66 手算一致。今日建議只讀當天快取，當天沒算過顯示「名單尚未產生」；AI 模擬組合損益%已扣假設賣出成本、模擬倉是現價對均價。推 LINE 待做（先查 LINE Messaging API 免費額度）。**布告欄總整理公告已發（使用者 15:15 交代的事完成）**。
@@ -419,6 +421,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **環境注意**：VSCode 擴充版讀不到用量 %，使用者會口頭告知；多個 agent 平行約 1.5～2 小時撞 session 上限。本機 IP 易被 mis.twse／TPEx 擋（併發評測），評測一次只開一個程序；Gemini Lite 本機金鑰 10/7 額度已用完。
 
 ## AI 回饋檢查紀錄（CLAUDE.md「AI 回饋自動檢查」）
+- 2026-12-29T08:35:00Z：新回饋 0；FBceffd94、FB90525e45、FB2c9b4870 Austin 已確認；布告欄未讀 0。
 - 2026-12-29T06:50:00Z：7 筆中 FB90525e45、FB2c9b4870、FBceffd94 標已完成；FB18150143、FB2f01b670、FB3721c721 已修、12/30 盤中驗證後再標；FBc40228e6 雙榜排隊。
 - 2026-12-29T05:35:00Z：新回饋 7、布告欄未讀 2，列在接手狀態「12/29 13:35 新進待處理」，尚未處理；FBb55cae、FBcb9a21、FBe3c52b Austin 已確認。
 - 2026-12-29T00:10:00Z：新回饋 1＝FBb55cae（小奧 05:00 背離查證：稀土股逆勢漲用 symbolSentiments 對嗎）→ 查證是正確用法，已回覆、標不處理；FB4f2a19 Austin 確認 2464／1536 評等可查；布告欄未讀 0、Muse 提案 0。
@@ -442,6 +445,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-29 16:30：Vercel Active CPU 降頻（`4ae75b2`）
+- 30 天 Active CPU 用到 3h55m／4h（超過會整個 Hobby 團隊 503 停用），使用者同意先降頻：盤中連續檢查每 10→30 分、雙榜池 320→100、不預熱美股、慢速預熱改每小時；順修盤前 0830 不算進連續檢查間隔（否則 09:00 第一次檢查會延後）。
+- 驗證：tsc、eslint、全套 vitest 1440 通過（測試時點改成 30 分格）。布告欄 BPb2ff51d1350b43ca 公告降頻與每日布告欄清單 API（LINE 用）。
 
 ### 2026-12-29 15:50：Vercel Function Storage 用滿 → 只改文件不部署
 - 使用者轉來 Vercel 通知「Function Storage limit reached（10 GB）」。已查證（vercel.com/changelog/hobby-projects-now-retain-fewer-deployments-to-free-up-storage）：超量時保護範圍外的舊部署立刻刪除、目前正式版永不刪、超量可能擋新部署；不收費（Hobby 無付款方式），不升級 Pro。
