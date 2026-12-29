@@ -60,6 +60,28 @@ export function tradingDateKey(symbol: string, unixSeconds: number, gmtoffset?: 
   return d.toISOString().slice(0, 10);
 }
 
+/** 只補最近這段期間的缺漏（小時線 range=1mo 回得到這麼遠） */
+const GAP_LOOKBACK_SEC = 14 * 86400;
+
+/**
+ * Yahoo 的日 K 偶爾有「時間戳在、收盤是 null」的日子（當天其實有交易），直接略過會讓資料日期落後、當日異動抓不到
+ *（2026-12-29 小奧回報 FB2c9b4870：黃金／布蘭特／銅只到 12/24、日經 12/25；同日實測 BTC-USD 12/28 日 K 收盤是 null）。
+ * 用同一檔小時線當天最後一筆收盤補上；小時線也沒有（真的休市）就維持缺著。
+ */
+async function fillGapsFromHourly(symbol: string, days: string[], byDay: Map<string, number>): Promise<void> {
+  const res = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1mo&interval=1h`, 6000, {
+    headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+  });
+  const data = (await res.json()) as { chart: { result?: Array<{ meta: { gmtoffset?: number }; timestamp?: number[]; indicators: { quote: Array<{ close: Array<number | null> }> } }> } };
+  const r = data.chart.result?.[0];
+  const wanted = new Set(days);
+  (r?.timestamp ?? []).forEach((t, i) => {
+    const c = r!.indicators.quote[0]?.close[i];
+    const day = tradingDateKey(symbol, t, r!.meta.gmtoffset);
+    if (c != null && c > 0 && wanted.has(day)) byDay.set(day, Math.round(c * 10000) / 10000);
+  });
+}
+
 export async function fetchHistory(symbol: string, range = "1y", overlayLatest = true): Promise<HistoryEntry> {
   const res = await fetchWithTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`, 6000, {
     headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
@@ -70,11 +92,17 @@ export async function fetchHistory(symbol: string, range = "1y", overlayLatest =
   const r = data.chart.result?.[0];
   if (!r) throw new Error(`Yahoo 沒有 ${symbol} 的資料`);
   const byDay = new Map<string, number>();
+  const empty = new Set<string>();
+  const since = (r.timestamp?.at(-1) ?? 0) - GAP_LOOKBACK_SEC;
   (r.timestamp ?? []).forEach((t, i) => {
     const c = r.indicators.quote[0]?.close[i];
+    const day = tradingDateKey(symbol, t, r.meta.gmtoffset);
     // 同一天兩根（日 K＋即時那根）時後面的蓋前面的
-    if (c != null && c > 0) byDay.set(tradingDateKey(symbol, t, r.meta.gmtoffset), Math.round(c * 10000) / 10000);
+    if (c != null && c > 0) byDay.set(day, Math.round(c * 10000) / 10000);
+    else if (t >= since) empty.add(day);
   });
+  const gaps = [...empty].filter((d) => !byDay.has(d));
+  if (gaps.length) await fillGapsFromHourly(symbol, gaps, byDay).catch(() => 0);
   if (byDay.size < 2) throw new Error(`${symbol} 日 K 不足`);
   const dates = [...byDay.keys()].sort();
   const h = { dates, closes: dates.map((d) => byDay.get(d)!) };
@@ -97,7 +125,7 @@ const futuresContracts = () => getFuturesContracts(FUTURES).catch(() => ({}) as 
 
 export function getGlobalHistories(): Promise<Record<string, HistoryEntry>> {
   return cachedWithDegradedPredicate(
-    "global:history:v6", // v6：期貨夜盤歸下一個交易日（tradingDateKey）
+    "global:history:v7", // v7：最近幾天日 K 收盤是 null 的用小時線補（fillGapsFromHourly）
     HISTORY_TTL_MS,
     HISTORY_DEGRADED_TTL_MS,
     (v) => Object.keys(v).length < ASSETS.length,
@@ -169,6 +197,8 @@ export interface GlobalItem {
   isRate: boolean;
   /** 最近成交時間（ISO）與狀態 */
   tradeTime: string | null;
+  /** 那筆成交屬於哪個交易日（期貨夜盤歸下一個交易日） */
+  tradeDay: string | null;
   status: "交易中" | "已收盤";
   changes: Changes;
   /** 今天的變動對台股通常的影響（程式依固定對照表） */
@@ -223,7 +253,7 @@ export async function getGlobalMarkets(): Promise<GlobalMarkets> {
     const r = a.key === "taiex" || !taiex ? null : correlation(h, taiex, a.isRate);
     items.push({
       key: a.key, name: a.name, symbol: a.symbol, group: a.group, groupName: ASSET_GROUPS[a.group], unit: a.unit,
-      currency: a.currency ?? (q?.currency || h.currency), price, change, isRate: !!a.isRate, tradeTime,
+      currency: a.currency ?? (q?.currency || h.currency), price, change, isRate: !!a.isRate, tradeTime, tradeDay,
       status: q?.open !== false && tradeTime && now - Date.parse(tradeTime) <= LIVE_WITHIN_MS ? "交易中" : "已收盤",
       changes: { ...computeChanges(h, price, a.isRate), ...(near ? pickNear(computeChanges(near, price, a.isRate)) : {}) },
       twImpact: twImpact(a, change, typicalDailyMove(near ?? h, a.isRate)),

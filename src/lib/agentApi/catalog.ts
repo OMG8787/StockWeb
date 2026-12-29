@@ -292,7 +292,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[4], method: "GET", path: "/api/global/markets", title: "全球市場：各國股市、加密貨幣、原物料、匯率、殖利率、VIX",
-    returns: "items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark、contract{symbol（合約代號，例 BZG27.NYM）、month（交割月 YYYY-MM）、label（例「2027 年 2 月合約」）、expires（到期日）}（只有期貨有；price、change、w1、m1、spark 都用這張合約）}]、missing、note、generatedAt",
+    returns: "items[{key、name、symbol、group（equity|crypto|metal|energy|agri|industrial|bond|fx|vol）、groupName、price、unit、currency、change（較前一收盤，%；isRate＝true 時是百分點）、tradeTime、tradeDay（那筆成交屬於哪個交易日；期貨夜盤歸下一個交易日）、status（交易中|已收盤）、changes{w1、m1、m3、m6、y1}、twImpact{tone（利多|利空|有利有弊|影響不大）、text}、twCorrelation（近一年跟加權指數的相關係數）、twCorrelationText、spark、contract{symbol（合約代號，例 BZG27.NYM）、month（交割月 YYYY-MM）、label（例「2027 年 2 月合約」）、expires（到期日）}（只有期貨有；price、change、w1、m1、spark 都用這張合約）}]、missing、note、generatedAt",
     note: "約延遲 15 分鐘。利多利空是固定的一般關係對照，不是預測；變動小於平常波動一半時是「影響不大」。",
   },
   {
@@ -321,9 +321,9 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   },
   {
     group: G[4], method: "GET", path: "/api/global/linkage-forecast", title: "跨指數連動預測：關係庫、今日異動牽動清單（附回測命中率）、模擬某資產異動",
-    query: "asset（資產 key：taiex、spx、ixic、sox、n225、ks11、hsi、sse、dax、btc、gold、brent、copper、us10y、dxy、usdtwd、usdjpy、vix）、dir（up|down）、type（bigMove 單日大漲跌|maBreak 突破／跌破 20 日均線；不帶＝兩種都列）——帶 asset 才有 simulate",
-    returns: "meta{generated、train、testStart、combos、sameSourcePairs、candidates、verified}、assets[{key、name}]、anomalies[{key、name、date、trigger{type、dir、move、z}、triggerName、text、impacts[]}]（以已收盤資料判斷）、simulate{asset、name、dir、type、impacts[]}、pairs[{leader、target、sync（同日相關）、lead[領先 1～3 日相關]、bestLead、sameSource、verifiedRules}]、note、generatedAt；impacts[] 項目＝{target、targetName、expect（up|down）、horizon（交易日）、verified、hitRate／baseRate／sampleSize（2019 年起樣本外命中率、不看訊號的基準、事件數）、trainHitRate、expectedMove、avgMove、maxError、type、text}",
-    note: "程式計算、不用 AI；2010～2018 找規則、2019 起樣本外驗證（多重比較控制、同源配對排除），verified＝false 的規則不會產生預測。方法見 docs/backtest/2026-12-cross-asset-linkage.md。",
+    query: "asset（資產 key：taiex、spx、ixic、sox、n225、ks11、hsi、sse、dax、btc、gold、silver、platinum、brent、natgas、copper、corn、wheat、soybean、us10y、us30y、dxy、usdtwd、usdjpy、vix）、dir（up|down）、type（bigMove 單日大漲跌|maBreak 突破／跌破 20 日均線；不帶＝兩種都列）、move（實際漲跌幅，%；殖利率為百分點，例如 -2.3；帶了就由正負號決定方向、依是否達異動門檻分級）——帶 asset 才有 simulate",
+    returns: "meta{generated、train、testStart、combos、sameSourcePairs、candidates、verified}、assets[{key、name}]、anomalies[{key、name、date、trigger{type、dir、move、z}、triggerName、text、impacts[]、live?（true＝用即時報價判斷、尚未收盤，只供參考、不寫預測）}]、anomalyNote（沒有達門檻異動時寫「今日無達門檻異動」；有資產資料落後時列出）、lagging[{key、name、lastDate、expectedDate}]、moves[{key、name、date、move（最近已收盤單日變動）、liveDate、liveMove、threshold（單日大漲跌門檻，% 或百分點）}]、dataDates{key: 最後收盤日}、missingAssets、dataError、simulate{asset、name、dir、type、move、grade{z、threshold、types[]（空＝未達門檻）、text}（帶 move 才有）、impacts[]}、pairs[{leader、target、sync（同日相關）、lead[領先 1～3 日相關]、bestLead、sameSource、verifiedRules}]、note、generatedAt；impacts[] 項目＝{target、targetName、expect（up|down）、horizon（交易日）、verified、hitRate／baseRate／sampleSize（2019 年起樣本外命中率、不看訊號的基準、事件數）、trainHitRate、expectedMove、avgMove、maxError、type、text}",
+    note: "程式計算、不用 AI；2010～2018 找規則、2019 起樣本外驗證（多重比較控制、同源配對排除），verified＝false 的規則不會產生預測。關係庫只有「方向＋異動類型」的規則，move 只決定有沒有達到門檻，預期幅度是歷史同類事件平均、不按本次幅度縮放。天然氣用連續近月，換月那兩天的漲跌不計。美債 2 年期沒有列入（沒有 2010 起的免費殖利率來源）。系統每日 08:00 依 anomalies（不含 live）寫 system linkage 預測。方法見 docs/backtest/2026-12-cross-asset-linkage.md。",
   },
   {
     group: G[4], method: "GET", path: "/api/global/predictions", title: "預測帳本：系統與 Muse 雙方的預測、事後計分、準確度比較",
@@ -499,9 +499,10 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-29",
-    catalogVersion: "b3eb2e47ef85",
+    catalogVersion: "bd099660ffd3",
     items: [
       "新聞（POST /api/agent/news）：港股代號寫 5 位數（01347.HK、00700.HK）會自動去前導零成 4 位（1347.HK、0700.HK）再比對報價，symbolSentiments 的鍵同步；沒有報價時 flags 分「格式不支援」與「暫時抓不到報價」兩種。韓股請寫 005930.KS。",
+      "連動預測（GET /api/global/linkage-forecast）：修正資料日期落後（日 K 收盤缺漏改用小時線補、不再沿用舊快取）；新增 anomalyNote（沒有異動時寫「今日無達門檻異動」、列出落後資產）、lagging、moves（各資產變動與門檻）、即時報價判斷的 live 異動；simulate 可帶 move=實際漲跌幅依門檻分級。資產由 18 個擴充為 25 個（加白銀、鉑金、天然氣、玉米、小麥、黃豆、美債 30 年），關係庫重跑後已驗證規則仍是 206 條，其中 182 條沿用、24 條舊規則因組合變多（多重比較控制更嚴）不再通過、新增 24 條都與新資產有關。GET /api/global/markets 新增美國 30 年期殖利率與 tradeDay。",
     ],
   },
   {

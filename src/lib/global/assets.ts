@@ -80,6 +80,8 @@ export const ASSETS: AssetDef[] = [
 
   { key: "us10y", symbol: "^TNX", name: "美國 10 年期殖利率", group: "bond", unit: "%", isRate: true, tw: { up: ["利空", "資金成本上升，高本益比的成長股評價受壓"], down: ["利多", "資金成本下降，高本益比的成長股評價有支撐"] } },
 
+  { key: "us30y", symbol: "^TYX", name: "美國 30 年期殖利率", group: "bond", unit: "%", isRate: true, tw: { up: ["利空", "長期資金成本上升，高本益比的成長股評價受壓"], down: ["利多", "長期資金成本下降，高本益比的成長股評價有支撐"] } },
+
   { key: "dxy", symbol: "DX-Y.NYB", name: "美元指數 DXY", group: "fx", unit: "點", tw: { up: ["利空", "美元走強時外資較容易匯出新興市場"], down: ["利多", "美元走弱時資金較容易流入新興市場"] } },
   { key: "usdtwd", symbol: "TWD=X", name: "美元／台幣", group: "fx", unit: "元", tw: { up: ["有利有弊", "台幣貶值：出口商匯兌有利，但常伴隨外資匯出"], down: ["有利有弊", "台幣升值：常伴隨外資匯入，但出口商匯兌不利"] } },
   { key: "usdjpy", symbol: "JPY=X", name: "美元／日圓", group: "fx", unit: "日圓", tw: { up: ["有利有弊", "日圓貶值：日本競爭對手報價有優勢，進口日本設備較便宜"], down: ["有利有弊", "日圓升值：可能引發借日圓投資的資金撤回，波動變大"] } },

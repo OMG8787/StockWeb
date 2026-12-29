@@ -1,15 +1,13 @@
 import { redis } from "@/lib/data/kv";
-import { mapWithConcurrency } from "@/lib/data/cache";
 import { getSectorRrg } from "@/lib/data/sectorIndices";
 import { rrgQuadrant } from "@/lib/market/rrg";
 import { rrgOutlook } from "@/lib/market/rrgSummary";
 import { PREDICTION_PREFIX, savePrediction, scoreOpenPredictions, taipeiDate, type Prediction } from "@/lib/predictions/ledger";
 import { stockCloseSeries } from "@/lib/predictions/stockPrediction";
-import { ASSET_BY_KEY } from "./assets";
 import { LINKAGE_ASSETS } from "./linkageForecastConfig";
-import { completedSeries, type Series } from "./linkageForecastCalc";
-import { buildSystemLinkagePredictions } from "./linkageForecast";
-import { fetchHistory } from "./markets";
+import type { Series } from "./linkageForecastCalc";
+import { buildSystemLinkagePredictions, detectAnomalies } from "./linkageForecast";
+import { laggingAssets, loadLinkageSeries } from "./linkageForecastData";
 
 /**
  * 每日連動預測排程（接在 /api/cron/warm-cache，一天一次）：先計分到期的預測（系統與 Muse 都算），再寫今天的系統預測。
@@ -28,20 +26,6 @@ export function inJobWindow(now = Date.now()): boolean {
   return m >= JOB_START_MIN && m <= JOB_END_MIN;
 }
 
-async function loadSeries(keys: string[], now: number): Promise<Record<string, Series>> {
-  const rows = await mapWithConcurrency(keys, 3, async (k) => {
-    const a = ASSET_BY_KEY.get(k);
-    if (!a) return null;
-    try {
-      const h = await fetchHistory(a.symbol, "6mo", false);
-      return [k, completedSeries(k, { dates: h.dates, closes: h.closes }, now)] as const;
-    } catch {
-      return null;
-    }
-  });
-  return Object.fromEntries(rows.filter((x): x is readonly [string, Series] => !!x));
-}
-
 export async function runLinkageForecastDaily(now = Date.now(), opts: { force?: boolean } = {}): Promise<string> {
   if (!opts.force && !inJobWindow(now)) return `略過（非 ${JOB_WINDOW_TEXT}）`;
   if (!redis) return "略過（沒有資料庫）";
@@ -49,7 +33,7 @@ export async function runLinkageForecastDaily(now = Date.now(), opts: { force?: 
   const lockKey = `${PREDICTION_PREFIX}:job:${today}`;
   if (!opts.force && (await redis.set(lockKey, now, { nx: true, ex: 2 * 86400 })) !== "OK") return "今天已做過";
   try {
-    const hist = await loadSeries([...LINKAGE_ASSETS], now);
+    const hist = await loadLinkageSeries([...LINKAGE_ASSETS], now);
     const extra = new Map<string, Series | null>();
     let rrg: Awaited<ReturnType<typeof getSectorRrg>> | null = null;
     const getRrg = async () => (rrg ??= await getSectorRrg().catch(() => null as never));
@@ -58,7 +42,7 @@ export async function runLinkageForecastDaily(now = Date.now(), opts: { force?: 
       {
         series: async (k) => {
           if (hist[k]) return hist[k];
-          if (!extra.has(k)) extra.set(k, (await loadSeries([k], now))[k] ?? null);
+          if (!extra.has(k)) extra.set(k, (await loadLinkageSeries([k], now))[k] ?? null);
           return extra.get(k)!;
         },
         stockSeries: (sym) => stockCloseSeries(sym),
@@ -78,7 +62,9 @@ export async function runLinkageForecastDaily(now = Date.now(), opts: { force?: 
       if (await savePrediction(row)) saved++;
     }
     const rrgSaved = await saveRrgPredictions(await getRrg(), createdAt);
-    return `計分 ${scored.scored} 筆（仍待計分的帳本日 ${scored.open}）、新增連動預測 ${saved} 則、類股輪動預測 ${rrgSaved} 則`;
+    const anomalyText = detectAnomalies(hist).length ? "" : "（今日無達門檻異動）";
+    const lag = laggingAssets(hist, now).map((x) => `${x.name} ${x.lastDate}`);
+    return `計分 ${scored.scored} 筆（仍待計分的帳本日 ${scored.open}）、新增連動預測 ${saved} 則${anomalyText}、類股輪動預測 ${rrgSaved} 則${lag.length ? `；資料落後：${lag.join("、")}` : ""}`;
   } catch (err) {
     if (!opts.force) await redis.del(lockKey).catch(() => 0);
     throw err;

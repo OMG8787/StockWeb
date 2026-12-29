@@ -1,6 +1,6 @@
 import { ASSET_BY_KEY } from "./assets";
 import { LINKAGE_ASSETS } from "./linkageForecastConfig";
-import { triggersAt, TRIGGER_NAMES, type Dir, type Series, type Trigger, type TriggerType } from "./linkageForecastCalc";
+import { BIG_MOVE_Z, dailySd, MA_BREAK_MIN_Z, moveOf, round4, triggersAt, TRIGGER_NAMES, type Dir, type Series, type Trigger, type TriggerType } from "./linkageForecastCalc";
 import { LINKAGE_FORECAST_META, LINKAGE_PAIRS, LINKAGE_RULES, LINKAGE_SAME_SOURCE, type LinkageRule } from "./linkageForecastRules";
 
 /**
@@ -61,6 +61,19 @@ export interface LinkageAnomaly {
   triggerName: string;
   text: string;
   impacts: Array<LinkageImpact & { type: TriggerType }>;
+  /** true＝用即時報價判斷（當天還沒收盤），只供參考、不寫預測 */
+  live?: boolean;
+}
+
+/** 一個資產某一天的異動（已收盤與即時共用同一套判斷與文字） */
+function anomaliesAt(k: string, s: Series, live: boolean): LinkageAnomaly[] {
+  const i = s.dates.length - 1;
+  return triggersAt(s, i, isRate(k)).map((t) => ({
+    key: k, name: nameOf(k), date: s.dates[i], trigger: { ...t, move: Math.round(t.move * 1000) / 1000, z: Math.round(t.z * 100) / 100 }, triggerName: TRIGGER_NAMES[t.type],
+    text: `${nameOf(k)} ${s.dates[i]}${live ? "（即時、尚未收盤）" : ""} ${TRIGGER_NAMES[t.type]}（${sign(t.move)}${unitOf(k)}，平常波動的 ${Math.abs(t.z).toFixed(1)} 倍）`,
+    impacts: impactsFor(k, t.dir, t.type),
+    ...(live ? { live: true } : {}),
+  }));
 }
 
 export function detectAnomalies(hist: Record<string, Series>): LinkageAnomaly[] {
@@ -68,16 +81,71 @@ export function detectAnomalies(hist: Record<string, Series>): LinkageAnomaly[] 
   for (const k of LINKAGE_ASSETS) {
     const s = hist[k];
     if (!s || s.dates.length < 70) continue;
-    const i = s.dates.length - 1;
-    for (const t of triggersAt(s, i, isRate(k))) {
-      out.push({
-        key: k, name: nameOf(k), date: s.dates[i], trigger: { ...t, move: Math.round(t.move * 1000) / 1000, z: Math.round(t.z * 100) / 100 }, triggerName: TRIGGER_NAMES[t.type],
-        text: `${nameOf(k)} ${s.dates[i]} ${TRIGGER_NAMES[t.type]}（${sign(t.move)}${unitOf(k)}，平常波動的 ${Math.abs(t.z).toFixed(1)} 倍）`,
-        impacts: impactsFor(k, t.dir, t.type),
-      });
-    }
+    out.push(...anomaliesAt(k, s, false));
   }
   return out;
+}
+
+/** 已收盤序列接上一天「變動 move（% 或百分點）」 */
+function withMove(k: string, s: Series, date: string, move: number): Series {
+  const last = s.closes[s.closes.length - 1];
+  return { dates: [...s.dates, date], closes: [...s.closes, isRate(k) ? last + move : last * (1 + move / 100)] };
+}
+
+/** 即時報價的當日變動（date＝那筆成交屬於哪個交易日） */
+export interface LiveMove {
+  date: string;
+  move: number;
+}
+
+/** 盤中／還沒收盤的異動：只看交易日比最後一根已收盤日還新的資產，門檻跟收盤判斷完全相同 */
+export function detectLiveAnomalies(hist: Record<string, Series>, live: Record<string, LiveMove | undefined>): LinkageAnomaly[] {
+  const out: LinkageAnomaly[] = [];
+  for (const k of LINKAGE_ASSETS) {
+    const s = hist[k], q = live[k];
+    if (!s || !q || s.dates.length < 70 || q.date <= s.dates[s.dates.length - 1]) continue;
+    out.push(...anomaliesAt(k, withMove(k, s, q.date, q.move), true));
+  }
+  return out;
+}
+
+/** 這個資產多大的單日變動才算「大漲跌」（% 或百分點）；資料不足回 null */
+export function bigMoveThreshold(k: string, s: Series | undefined): number | null {
+  if (!s) return null;
+  const v = dailySd(withMove(k, s, "9999-12-31", 0), s.dates.length, isRate(k));
+  return v == null ? null : round4(v * BIG_MOVE_Z);
+}
+
+export interface MoveGrade {
+  move: number;
+  /** 是平常（前 60 日標準差）的幾倍 */
+  z: number;
+  /** 單日大漲跌的門檻（% 或百分點） */
+  threshold: number;
+  /** 這個幅度會觸發哪幾種異動（空陣列＝未達門檻） */
+  types: TriggerType[];
+  impacts: Array<LinkageImpact & { type: TriggerType }>;
+  text: string;
+}
+
+/**
+ * 模擬「下一個交易日變動 move」：用跟正式判斷同一個 triggersAt 分級。關係庫只有「方向＋異動類型」的規則，
+ * 所以幅度只決定有沒有達到門檻、是哪一類異動，牽動的預期幅度是歷史同類事件的平均，不會按這次幅度放大縮小。
+ */
+export function gradeMove(k: string, s: Series | undefined, move: number): MoveGrade | null {
+  const threshold = bigMoveThreshold(k, s);
+  if (!s || threshold == null || !Number.isFinite(move) || move === 0) return null;
+  const next = withMove(k, s, "9999-12-31", move);
+  const triggers = triggersAt(next, next.closes.length - 1, isRate(k));
+  const types = triggers.map((t) => t.type);
+  const z = Math.round((moveOf(next.closes[next.closes.length - 2], next.closes[next.closes.length - 1], isRate(k)) / (threshold / BIG_MOVE_Z)) * 100) / 100;
+  const u = unitOf(k);
+  const limit = `門檻：單日大漲跌 ±${threshold.toFixed(2)}${u}（前 60 日標準差 ${BIG_MOVE_Z} 倍）；突破／跌破 20 日均線要變動 ≥ ${(threshold / BIG_MOVE_Z * MA_BREAK_MIN_Z).toFixed(2)}${u} 且收盤穿越均線`;
+  return {
+    move, z, threshold, types,
+    impacts: triggers.flatMap((t) => impactsFor(k, t.dir, t.type)),
+    text: `${nameOf(k)} ${sign(move)}${u}（平常波動的 ${Math.abs(z).toFixed(1)} 倍）：${types.length ? `達到「${types.map((t) => TRIGGER_NAMES[t]).join("、")}」` : "未達任何異動門檻，關係庫沒有這種幅度的統計"}。${limit}。牽動清單的預期幅度是歷史同類事件的平均，不按本次幅度縮放。`,
+  };
 }
 
 export interface LinkagePairView {

@@ -13,7 +13,7 @@ import path from "node:path";
 import { loadSeries } from "../macro/fetch";
 import { lkId } from "./fetch";
 import { ASSET_BY_KEY } from "@/lib/global/assets";
-import { benjaminiHochberg, HORIZONS, moveOf, normCdf, pearson, responseAfter, triggersAt, TRIGGER_NAMES, BIG_MOVE_Z, SD_WINDOW, MA_DAYS, MA_BREAK_MIN_Z, type Dir, type Series, type TriggerType } from "@/lib/global/linkageForecastCalc";
+import { rollAdjusted, benjaminiHochberg, HORIZONS, moveOf, normCdf, pearson, responseAfter, triggersAt, TRIGGER_NAMES, BIG_MOVE_Z, SD_WINDOW, MA_DAYS, MA_BREAK_MIN_Z, type Dir, type Series, type TriggerType } from "@/lib/global/linkageForecastCalc";
 import { LINKAGE_ASSETS, LK_MIN_LIFT, LK_MAX_TEST_P, LK_MIN_TEST_LIFT, LK_MIN_TEST_N, LK_MIN_TRAIN_N, LK_TEST_FDR, LK_TEST_START, LK_TRAIN_END, LK_TRAIN_FDR, LK_TRAIN_START, LK_SAME_SOURCE_GROUPS, LK_SYNC_MAX, isSameSource } from "./config";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -24,7 +24,7 @@ for (const k of LINKAGE_ASSETS) {
   const rows = loadSeries(lkId(k));
   if (!rows?.length) throw new Error(`缺資料 ${k}，請先跑 fetch`);
   const f = rows.filter(([d, v]) => d >= "2008-01-01" && v > 0);
-  data.set(k, { dates: f.map((r) => r[0]), closes: f.map((r) => r[1]) });
+  data.set(k, rollAdjusted(k, { dates: f.map((r) => r[0]), closes: f.map((r) => r[1]) }));
 }
 const isRate = (k: string) => !!ASSET_BY_KEY.get(k)!.isRate;
 const nm = (k: string) => ASSET_BY_KEY.get(k)!.name;
@@ -213,6 +213,7 @@ const md = [
   "## 方法",
   "",
   `- 異動：單日變動 ≥ 前 ${SD_WINDOW} 日標準差 ${BIG_MOVE_Z} 倍＝「單日大漲跌」；收盤站上／跌破 ${MA_DAYS} 日均線且當天變動 ≥ ${MA_BREAK_MIN_Z} 倍標準差＝「突破均線」。只用當天以前的資料。`,
+  "- 天然氣用連續近月，換月價差不是真的漲跌：最後交易日（交割月前一個月倒數第三個營業日）與次一交易日的漲跌當成 0（rollAdjusted，回測與正式站共用）；其他期貨不調整。美債 2 年期不列入（沒有 2010 起的免費殖利率來源可供正式站當天使用）。",
   `- 反應：被牽動資產從異動當天（或之前最後一個）收盤，到之後第 1／3／5 個自己的交易日收盤的變動。只量「之後才發生」的反應（例如美股當天收盤後，台股從隔天起算），同一天因時差先後的反應不算，偏保守。`,
   "- 命中率＝反應方向跟預期相同的比例；基準＝同一期間任一天之後同樣天數上漲（或下跌）的比例（無條件同向比例）。檢定的是「命中率 − 基準」這個增量，不是命中率本身（大盤長期往上，「會漲」本來就容易猜中）。",
   "- 偏誤處理（2026-12-26 核對）：",
@@ -227,7 +228,7 @@ const md = [
   "## 結果摘要",
   "",
   `- 檢定組合 ${combos.length} 組（${LINKAGE_ASSETS.length} 檔 × 其他 ${LINKAGE_ASSETS.length - 1} 檔 × 2 種異動 × 2 個方向 × 3 個時間窗；同源／同步配對 ${sameSource.size} 組先排除、不檢定（少 ${skippedSame} 組），樣本內事件不足 10 次的不列）。`,
-  "- 樣本外通過比例偏高的原因：候選門檻本身很嚴（全部組合一起做 BH，這次候選的樣本內 |z| 最小 ${Math.min(...candidates.map((c) => Math.abs(c.train.z)))}），而通過的規則絕大多數是「美股／歐股／VIX／銅 t 日收盤 → 亞洲股市隔天」這類時差造成的領先（亞洲市場還沒交易、隔天開盤才反應），這種關係本來就穩定。它是可預測的「方向」，但多數反應在亞洲開盤跳空就完成，不代表收盤買得到。",
+  `- 樣本外通過比例偏高的原因：候選門檻本身很嚴（全部組合一起做 BH，這次候選的樣本內 |z| 最小 ${Math.min(...candidates.map((c) => Math.abs(c.train.z)))}），而通過的規則絕大多數是「美股／歐股／VIX／銅 t 日收盤 → 亞洲股市隔天」這類時差造成的領先（亞洲市場還沒交易、隔天開盤才反應），這種關係本來就穩定。它是可預測的「方向」，但多數反應在亞洲開盤跳空就完成，不代表收盤買得到。`,
   `- 已驗證之中「歐美收盤較晚的資產 → 亞洲市場（${[...ASIA].map(nm).join("、")}）」有 ${verified.filter((c) => !ASIA.has(c.leader) && ASIA.has(c.target)).length} 條，其餘 ${verified.filter((c) => !(!ASIA.has(c.leader) && ASIA.has(c.target))).length} 條（多為美股 → 德股，德股收盤早於美股，同樣是時差；以及銅、原油、殖利率、黃金 → 美股／美元日圓）。`,
   `- 樣本內候選 ${candidates.length} 條；樣本外已驗證 ${verified.length} 條；候選但樣本外沒通過（未驗證）${candidates.length - verified.length} 條。`,
   "",

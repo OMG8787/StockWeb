@@ -46,7 +46,8 @@ function ImpactList({ items }: { items: Array<LinkageImpact & { type?: string }>
 export default function ForecastPanel() {
   const [asset, setAsset] = useState("vix");
   const [dir, setDir] = useState<"up" | "down">("up");
-  const { data, error, retry } = useJson<View>(`/api/global/linkage-forecast?asset=${asset}&dir=${dir}`);
+  const [move, setMove] = useState("");
+  const { data, error, retry } = useJson<View>(`/api/global/linkage-forecast?asset=${asset}&dir=${dir}${move && Number(move) ? `&move=${Number(move)}` : ""}`);
   const rep = useJson<Report>("/api/global/predictions");
   if (!data) return <LoadState error={error} retry={retry} height="h-96" />;
   const m = data.meta;
@@ -56,14 +57,13 @@ export default function ForecastPanel() {
         <p className="mb-2 text-[13px] text-(--text-secondary)">
           回測 {m.combos} 組「誰先動 → 牽動誰」：樣本內候選 {m.candidates} 條、2019 年起樣本外驗證通過 {m.verified} 條（同源配對 {m.sameSourcePairs} 組已排除）。以已收盤的資料判斷。
         </p>
+        {data.anomalyNote && <p className="mb-2 text-sm">{data.anomalyNote}</p>}
         {data.dataError ? (
           <p className="text-sm text-(--price-down)">{data.dataError}</p>
-        ) : data.anomalies.length === 0 ? (
-          <p className="text-sm">最近一個收盤沒有資產出現異動（單日大漲跌或突破均線），沒有牽動預測。</p>
-        ) : (
+        ) : data.anomalies.length === 0 ? null : (
           <ul className="space-y-3">
             {data.anomalies.map((a) => (
-              <li key={`${a.key}-${a.trigger.type}`} className="rounded-xl border border-(--gridline) p-3">
+              <li key={`${a.key}-${a.trigger.type}-${a.date}`} className="rounded-xl border border-(--gridline) p-3">
                 <p className="mb-1 text-sm font-bold">{a.text}</p>
                 <ImpactList items={a.impacts} />
               </li>
@@ -86,8 +86,14 @@ export default function ForecastPanel() {
               大{d === "up" ? "漲" : "跌"}
             </button>
           ))}
+          <label className="flex items-center gap-1">
+            或輸入漲跌幅
+            <input type="number" step="0.1" value={move} onChange={(e) => setMove(e.target.value)} placeholder="-2.3" className="w-20 rounded-lg border border-(--gridline) bg-(--surface-1) px-2 py-1" />
+            %（殖利率填百分點）
+          </label>
         </div>
-        {data.simulate && <ImpactList items={data.simulate.impacts} />}
+        {data.simulate?.grade && <p className="mb-2 text-[13px]">{data.simulate.grade.text}</p>}
+        {data.simulate && (data.simulate.grade?.types.length !== 0) && <ImpactList items={data.simulate.impacts} />}
       </Panel>
 
       <Panel title="雙方預測與計分" note={rep.data?.note}>
@@ -164,7 +170,7 @@ export default function ForecastPanel() {
                   <p className="text-[12px] text-(--text-secondary)">{p.basis}</p>
                 </li>
               ))}
-              {rep.data.predictions.length === 0 && <li className="text-(--text-secondary)">最近 14 天還沒有預測。系統每天台北早上 6:30～7:55 產生一次。</li>}
+              {rep.data.predictions.length === 0 && <li className="text-(--text-secondary)">最近 14 天還沒有預測。系統每個交易日台北早上 8:00～8:25 產生一次（沒有達門檻的異動那天就沒有連動預測）。</li>}
             </ul>
           </>
         )}

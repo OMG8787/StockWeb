@@ -43,17 +43,23 @@ export interface Trigger {
   z: number;
 }
 
+/** 第 i 天之前 SD_WINDOW 天單日變動的標準差（異動門檻的基準；資料不足或完全不動回 null） */
+export function dailySd(s: Series, i: number, isRate: boolean): number | null {
+  if (i < Math.max(SD_WINDOW, MA_DAYS) + 1) return null;
+  const moves: number[] = [];
+  for (let k = i - SD_WINDOW; k < i; k++) moves.push(moveOf(s.closes[k - 1], s.closes[k], isRate));
+  const v = sd(moves);
+  return v > 0 ? v : null;
+}
+
 /**
  * 第 i 天有沒有異動（只用第 i 天以前的資料，沒有偷看未來）。
  * 回傳 0～2 個（同一天可同時是大漲跌與突破均線）。
  */
 export function triggersAt(s: Series, i: number, isRate: boolean): Trigger[] {
-  if (i < Math.max(SD_WINDOW, MA_DAYS) + 1) return [];
+  const s0 = dailySd(s, i, isRate);
+  if (s0 == null) return [];
   const c = s.closes;
-  const moves: number[] = [];
-  for (let k = i - SD_WINDOW; k < i; k++) moves.push(moveOf(c[k - 1], c[k], isRate));
-  const s0 = sd(moves);
-  if (!(s0 > 0)) return [];
   const move = moveOf(c[i - 1], c[i], isRate);
   const z = move / s0;
   const dir: Dir = move > 0 ? "up" : "down";
@@ -130,6 +136,50 @@ export function pearson(xs: number[], ys: number[]): number | null {
 
 const CRYPTO = new Set(["btc", "eth", "sol", "bnb"]);
 
+// ---------- 天然氣換月 ----------
+
+/** 月底附近的美國期貨休市日（只需要會落在「倒數第三個營業日」附近的：陣亡將士紀念日、感恩節、聖誕節） */
+function isNymexHoliday(d: Date): boolean {
+  const m = d.getUTCMonth(), day = d.getUTCDate(), w = d.getUTCDay();
+  if (m === 4 && w === 1 && day >= 25) return true;
+  if (m === 10 && w === 4 && day >= 22 && day <= 28) return true;
+  return m === 11 && (day === 25 || (day === 24 && w === 5) || (day === 26 && w === 1));
+}
+
+/** NYMEX 天然氣近月最後交易日＝交割月前一個月的倒數第三個營業日。year、month（0～11）是「最後交易日所在的月份」 */
+export function natgasLastTradeDay(year: number, month: number): string {
+  const d = new Date(Date.UTC(year, month + 1, 0));
+  for (let n = 0; ; d.setUTCDate(d.getUTCDate() - 1)) {
+    const w = d.getUTCDay();
+    if (w === 0 || w === 6 || isNymexHoliday(d)) continue;
+    if (++n === 3) return d.toISOString().slice(0, 10);
+  }
+}
+
+/**
+ * 連續近月換月會跳一大段價差（不是真的漲跌）：把換月那兩天（最後交易日與次一交易日）的漲跌當成 0，其他天照原比例，
+ * 最後一天維持原收盤。2010～2026 Yahoo NG=F 實測：最後交易日當天平均 +2.33%、大異動比 14.2%（其他日 3.9%）。
+ * 只有天然氣需要（回測與正式站共用；其他期貨不調整）。
+ */
+export function rollAdjusted(key: string, s: Series): Series {
+  if (key !== "natgas" || s.dates.length < 2) return s;
+  const roll = new Set<number>();
+  for (const ym of new Set(s.dates.map((d) => d.slice(0, 7)))) {
+    const ltd = natgasLastTradeDay(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1);
+    const i = lastIndexOnOrBefore(s.dates, ltd);
+    const at = i >= 0 && s.dates[i] === ltd ? i : i + 1;
+    if (at < s.dates.length && s.dates[at].slice(0, 7) === ym) roll.add(at).add(at + 1);
+  }
+  const closes = [...s.closes];
+  // 由後往前：最後一天不動，換月那天以前的價格整段平移到新合約的水位
+  let factor = 1;
+  for (let i = s.closes.length - 1; i >= 0; i--) {
+    closes[i] = round4(s.closes[i] * factor);
+    if (i > 0 && roll.has(i)) factor *= s.closes[i] / s.closes[i - 1];
+  }
+  return { dates: s.dates, closes };
+}
+
 /**
  * 只留已定案的收盤（正式站每日預測、畫面、計分共用）：日期 ≥ 台北今天的一律去掉（還沒收盤）；
  * 加密貨幣用 UTC 日期，當天那根還沒結束也去掉。
@@ -137,7 +187,7 @@ const CRYPTO = new Set(["btc", "eth", "sol", "bnb"]);
 export function completedSeries(key: string, s: Series, now = Date.now()): Series {
   const cut = CRYPTO.has(key) ? new Date(now).toISOString().slice(0, 10) : new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
   const n = s.dates.findIndex((d) => d >= cut);
-  return n < 0 ? s : { dates: s.dates.slice(0, n), closes: s.closes.slice(0, n) };
+  return rollAdjusted(key, n < 0 ? s : { dates: s.dates.slice(0, n), closes: s.closes.slice(0, n) });
 }
 
 // ---------- 計分（每日預測帳本共用：系統與 Muse 用同一套） ----------

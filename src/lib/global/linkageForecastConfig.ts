@@ -1,11 +1,13 @@
 /**
  * 跨指數連動預測的設定（唯一來源；回測腳本與正式站共用）。
  * 資產 key 對應 assets.ts（Yahoo 代號、名稱、是否殖利率都從那裡拿）。
- * 天然氣不列入：連續近月換月會跳一大段價差，會被誤判成異動（2026-12-25 驗證抓到）。
+ * 天然氣 2026-12-29 列入（FB2c9b4870）：連續近月換月價差用 linkageForecastCalc.rollAdjusted 剔除換月那兩天的漲跌。
+ * 美債 2 年期不列入：Yahoo 沒有 2 年期殖利率指數（2YY=F 期貨 2021-08 才有資料，不夠 2010 起回測）。
  */
 export const LINKAGE_ASSETS = [
   "taiex", "spx", "ixic", "sox", "n225", "ks11", "hsi", "sse", "dax",
-  "btc", "gold", "brent", "copper", "us10y", "dxy", "usdtwd", "usdjpy", "vix",
+  "btc", "gold", "silver", "platinum", "brent", "natgas", "copper", "corn", "wheat", "soybean",
+  "us10y", "us30y", "dxy", "usdtwd", "usdjpy", "vix",
 ] as const;
 export type LinkageAssetKey = (typeof LINKAGE_ASSETS)[number];
 
@@ -34,6 +36,9 @@ export const LK_SAME_SOURCE_GROUPS: ReadonlyArray<readonly string[]> = [
   ["spx", "ixic", "sox", "vix"],
   ["dxy", "usdjpy"],
   ["hsi", "sse"],
+  ["gold", "silver", "platinum"],
+  ["corn", "wheat", "soybean"],
+  ["us10y", "us30y"],
 ];
 export const LK_SYNC_MAX = 0.8;
 export function isSameSource(a: string, b: string, syncCorr: number | null): boolean {
