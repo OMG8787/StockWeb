@@ -2,7 +2,7 @@ import { MARGIN_SIGNAL_TITLE } from "./marginSignalData";
 import { getQuote } from "@/lib/data";
 import { formatLiveQuote } from "./livePrice";
 import { confidenceText } from "./siteRating";
-import { peekCached, writeCached } from "@/lib/data/cache";
+import { peekCached, peekStaleCached, writeCached } from "@/lib/data/cache";
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
 import { slotCached } from "./slotCache";
@@ -280,7 +280,8 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
   return { grounding, picks, listPicks, uncapped, ratings, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, listAt: new Date().toISOString(), degradedReasons };
 }
 
-async function getActionList(stance: TradingStance, forceRefresh: boolean): Promise<ActionListLayer> {
+/** 程式即時名單的快取 key（寫入與只讀都用這支）。 */
+function actionListKey(day: string, mode: BriefMode): string {
   // v2（2026-10-06）：新增 degradedReasons 與凍結時段穩定名單；輸入不完整只快取 1 分鐘。
   // v3：2026-10-06 名單依本站把握程度排序、每檔附程式把握程度（confidence）。
   // v4：2026-10-07 每檔附程式風險原句（riskNote，四入口比較）。
@@ -288,7 +289,11 @@ async function getActionList(stance: TradingStance, forceRefresh: boolean): Prom
   // v9：2026-12-22 出場價改近端停損、名單品質規則（docs/backtest/2026-12-rec-quality.md）。
   // v10：2026-12-23 弱市暫停新推薦、出場價改回遠端支撐（rec-quality 第五節）。
   // v11：2026-12-28 加 uncapped（不套用大盤暫停的排名，保守派模擬組合用）。
-  const key = `action-list:v11:${taipeiDayKey()}:${stance.briefMode}`;
+  return `action-list:v11:${day}:${mode}`;
+}
+
+async function getActionList(stance: TradingStance, forceRefresh: boolean): Promise<ActionListLayer> {
+  const key = actionListKey(taipeiDayKey(), stance.briefMode);
   const isDegraded = (l: ActionListLayer) => (l.degradedReasons?.length ?? 0) > 0;
   if (forceRefresh) {
     const fresh = await computeActionList(stance);
@@ -319,6 +324,30 @@ export async function getUncappedActionList(): Promise<{ list: Array<{ symbol: s
   const list = await getActionList(getTradingStance(), false).catch(() => null);
   if (!list) return null;
   return { list: list.uncapped ?? list.listPicks.map((p) => ({ symbol: p.symbol, name: p.name })), listAt: list.listAt, degraded: (list.degradedReasons?.length ?? 0) > 0 };
+}
+
+/** 只讀的名單快照（每日布告欄清單用）。 */
+export interface ActionListPeek {
+  mode: BriefMode;
+  picks: ActionBriefPick[];
+  ratings: StockRatingResult[];
+  /** 大盤閘門暫停／縮量說明；沒有是 null */
+  marketPause: string | null;
+  listAt: string;
+}
+
+/**
+ * 只讀「今天已經算好」的名單：不重算、不呼叫 AI、不寫任何紀錄。先找現在時段那一份（今日建議／明日操作建議），
+ * 還沒算就退回同一天另一個時段的；都沒有回 null。
+ */
+export async function peekActionList(now = new Date()): Promise<ActionListPeek | null> {
+  const current = getTradingStance(now).briefMode;
+  const modes: BriefMode[] = [current, current === "today" ? "next-open" : "today"];
+  for (const mode of modes) {
+    const l = await peekStaleCached<ActionListLayer>(actionListKey(taipeiDayKey(now), mode)).catch(() => undefined);
+    if (l) return { mode, picks: l.picks, ratings: l.ratings, marketPause: l.listCapNote ?? null, listAt: l.listAt };
+  }
+  return null;
 }
 
 /**

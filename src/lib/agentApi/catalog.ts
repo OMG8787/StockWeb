@@ -444,6 +444,15 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     note: "股票池＝全市場成交值前 200 檔∪今日建議∪小奧模擬倉候選（每倉最多 60 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。",
     extraPerm: [PERM.SCOREBOARD, PERM.API],
   },
+  {
+    group: G[5], method: "GET", path: "/api/agent/daily-board", title: "每日布告欄清單：AI 模擬組合三派、今日建議、小奧模擬倉到當下的買賣與持股（可直接貼群組的純文字）",
+    query: "format（json 預設｜text＝text/plain 純文字）",
+    example: "/api/agent/daily-board?format=text",
+    returns:
+      "date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）",
+    note: "每次呼叫產生到當下為止的最新清單（60 秒內重複呼叫回同一份）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。",
+    extraPerm: [PERM.API],
+  },
   { group: G[5], method: "GET", path: "/api/watchlist/advice", title: "關注股的操作建議（買／賣／續抱／不買）", query: "items=TW:2330:1,US:AAPL:0（第三段 1＝有持股）" },
 
   // ───────── AI 問答與 AI 模擬組合 ─────────
@@ -511,6 +520,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-29",
+    catalogVersion: "bb727899d336",
+    items: [
+      "新增 GET /api/agent/daily-board（每日布告欄清單）：AI 模擬組合三派（積極派、保守派、AI提議）、今日建議、小奧模擬倉（合併、不列倉名）到當下為止的買賣、持股、均價、現價、損益%；format=text 回可直接貼 LINE 群組的純文字，給例行排程抓取。/admin 布告欄最上面有同一份文字可複製。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "0dbb2e30b34e",

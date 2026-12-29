@@ -217,6 +217,7 @@ flowchart TD
 | 今日快報 | ✗（不做個股結論） | ✗ | ✗ | ✗（自有時點） | ✗ | ✗ | ✗ | — |
 | /scoreboard | 讀學習彙總 | — | — | — | — | — | 冠軍／挑戰者 | — |
 | 雙榜（/scoreboard/dual、GET /api/agent/dual-board） | getStockRating（不帶 source，不寫評等紀錄）＋小奧策略經 `evaluateStrategy()` | — | ✗ | ✗ | 評等本身 | ✗ | ✗（全程程式計算） | — |
+| 每日布告欄清單（GET /api/agent/daily-board、/admin 布告欄） | 只讀：`peekActionList()`（已快取名單）、`getSimPortfolioView()`、`listSims`／`listSimHistories`＋`livePrices()`／`valueSim()` | — | ✗ | ✗ | 名單附的評等與價位 | ✗ | ✗（`lib/dailyBoard`，不重算、不寫入） | — |
 | 回測 | computeRatingCore（同一核心） | 同一核心 | — | — | 門檻同一常數 | — | — | — |
 
 ## 5. 回答後檢查矩陣

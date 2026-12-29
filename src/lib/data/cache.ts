@@ -626,6 +626,22 @@ export async function peekCached<T>(key: string): Promise<T | undefined> {
   return undefined;
 }
 
+/**
+ * 讀「最後一次算好的值」，過了新鮮期也照回（SWR 寬限期內的舊值）；不會觸發任何重算。
+ * 給只讀彙整（每日布告欄清單）用：寧可拿稍舊的名單，也不能讓抓清單的排程觸發重算。
+ */
+export async function peekStaleCached<T>(key: string): Promise<T | undefined> {
+  if (kvEnabled && redis) {
+    try {
+      const hit = await readEnvelope(key);
+      if (isEnvelope(hit)) return hit.v as T;
+    } catch {
+      // Redis unreachable; fall back to memory
+    }
+  }
+  return memoryStore.get(key)?.value as T | undefined;
+}
+
 /** Writes a value directly into the cache (memory + Redis), independent of
  *  the read-or-compute flow `cached()` provides — the write half of the
  *  "batch-fill only what peekCached() found missing" pattern above. */

@@ -391,7 +391,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（108 個） {#endpoints}
+## 8. API 一覽（109 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -1103,6 +1103,18 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 回傳：view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence}、museError／systemError）、divergence{museOnly（小奧買、本站不買）、systemOnly（本站買、小奧不買）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note
 - 💡 股票池＝全市場成交值前 200 檔∪今日建議∪小奧模擬倉候選（每倉最多 60 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。
 
+#### `GET /api/agent/daily-board` — 每日布告欄清單：AI 模擬組合三派、今日建議、小奧模擬倉到當下的買賣與持股（可直接貼群組的純文字）
+
+- 權限：API 串接
+- 網址參數：format（json 預設｜text＝text/plain 純文字）
+- 範例：
+
+  ```json
+  /api/agent/daily-board?format=text
+  ```
+- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）
+- 💡 每次呼叫產生到當下為止的最新清單（60 秒內重複呼叫回同一份）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。
+
 #### `GET /api/watchlist/advice` — 關注股的操作建議（買／賣／續抱／不買）
 
 - 權限：基本行情
@@ -1196,7 +1208,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`0dbb2e30b34e`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`bb727899d336`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-29
+
+- 新增 GET /api/agent/daily-board（每日布告欄清單）：AI 模擬組合三派（積極派、保守派、AI提議）、今日建議、小奧模擬倉（合併、不列倉名）到當下為止的買賣、持股、均價、現價、損益%；format=text 回可直接貼 LINE 群組的純文字，給例行排程抓取。/admin 布告欄最上面有同一份文字可複製。
 
 ### 2026-12-29
 

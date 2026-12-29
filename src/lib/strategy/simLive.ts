@@ -56,21 +56,26 @@ export function liveValueOf(
   };
 }
 
-/** 一次估好多個模擬倉（列表頁）：所有持股與 0050 一次批次抓報價 */
-export async function simLiveValues(sims: SimView[]): Promise<Map<string, SimLiveValue>> {
-  const keys = new Map<string, { market: "TW" | "US"; symbol: string }>();
-  for (const s of sims) for (const p of s.positions) keys.set(`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol });
-  keys.set(`TW:${BENCH_SYMBOL}`, { market: "TW", symbol: BENCH_SYMBOL });
-  const list = [...keys.values()];
-  const [quotes, chart] = await Promise.all([
-    getQuotesBatch(list).catch(() => list.map(() => null)),
-    getChart(BENCH_SYMBOL, benchRangeFor(sims.map((s) => s.createdAt.slice(0, 10)).filter((d) => /^\d{4}-/.test(d)).sort()[0] ?? taipeiDayKey(), taipeiDayKey())).catch(() => null),
-  ]);
+/** 估值用的現價表（key＝market:symbol）：只用非延遲報價，抓不到的代號不在表裡（呼叫端以成本估）。 */
+export async function livePrices(list: Array<{ market: "TW" | "US"; symbol: string }>): Promise<Map<string, number>> {
+  const quotes = await getQuotesBatch(list).catch(() => list.map(() => null));
   const prices = new Map<string, number>();
   list.forEach((k, i) => {
     const q = liveQuoteOnly(quotes[i]);
     if (q && q.price > 0) prices.set(`${k.market}:${k.symbol}`, q.price);
   });
+  return prices;
+}
+
+/** 一次估好多個模擬倉（列表頁）：所有持股與 0050 一次批次抓報價 */
+export async function simLiveValues(sims: SimView[]): Promise<Map<string, SimLiveValue>> {
+  const keys = new Map<string, { market: "TW" | "US"; symbol: string }>();
+  for (const s of sims) for (const p of s.positions) keys.set(`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol });
+  keys.set(`TW:${BENCH_SYMBOL}`, { market: "TW", symbol: BENCH_SYMBOL });
+  const [prices, chart] = await Promise.all([
+    livePrices([...keys.values()]),
+    getChart(BENCH_SYMBOL, benchRangeFor(sims.map((s) => s.createdAt.slice(0, 10)).filter((d) => /^\d{4}-/.test(d)).sort()[0] ?? taipeiDayKey(), taipeiDayKey())).catch(() => null),
+  ]);
   const asOf = taipeiNow();
   const intraday = getMarketStatus("TW") === "open";
   const candles = (chart?.candles ?? []).filter((c) => !c.live && c.time <= taipeiDayKey());

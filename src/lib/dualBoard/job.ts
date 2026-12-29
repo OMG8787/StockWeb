@@ -64,12 +64,17 @@ async function withinMs<T>(p: Promise<T>, ms: number): Promise<T | null> {
   }
 }
 
-/** 讀小奧策略：依策略 ID 找到擁有者，再用策略庫的正規化讀法（跟模擬倉同一套）取設定與參考指標 */
-export async function loadMuseStrategy(): Promise<{ snap: MuseSnapshot; strategies: StrategyView[] }> {
+/** 小奧（Austin 帳號）的使用者 ID：以小奧評分策略的擁有者為準。 */
+export async function museOwnerId(): Promise<string> {
   const [rows] = (await getStore().batch([{ op: "read", table: "Strategies" }])) as Row[][];
   const row = rows.find((r) => r.ID === DUAL_BOARD_MUSE_STRATEGY_ID);
   if (!row) throw new Error(`找不到小奧的評分策略 ${DUAL_BOARD_MUSE_STRATEGY_ID}`);
-  const userId = row.UserId;
+  return row.UserId;
+}
+
+/** 讀小奧策略：依策略 ID 找到擁有者，再用策略庫的正規化讀法（跟模擬倉同一套）取設定與參考指標 */
+export async function loadMuseStrategy(): Promise<{ snap: MuseSnapshot; strategies: StrategyView[] }> {
+  const userId = await museOwnerId();
   const [strategies, indicators] = await Promise.all([listStrategies(userId), listIndicators(userId)]);
   const s = strategies.find((x) => x.id === DUAL_BOARD_MUSE_STRATEGY_ID);
   if (!s) throw new Error(`讀不到策略 ${DUAL_BOARD_MUSE_STRATEGY_ID}`);

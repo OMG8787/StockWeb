@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { btnGhost, btnPrimary, cardCls, inputCls, sendJson } from "@/components/auth/ui";
 import type { BoardPost } from "@/lib/agentApi/boardStore";
+import DailyBoardPanel from "./DailyBoardPanel";
 
 const API = "/api/agent/board";
 /** 跟 boardStore.BOARD_KINDS 相同（那個檔案用到 Node 模組，前端不能 import 值） */
@@ -57,6 +58,7 @@ export default function BoardPanel() {
 
   return (
     <section className="space-y-3">
+      <DailyBoardPanel />
       <div className={`${cardCls} space-y-3`}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-semibold">📌 布告欄</h2>
