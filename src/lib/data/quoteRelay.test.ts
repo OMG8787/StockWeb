@@ -20,7 +20,9 @@ describe("台股報價轉抓（GitHub 排程向正式站要即時價）", () => 
   it("只轉抓台股、依原順序回傳，帶輪詢標記；抓不到的位置是 null", async () => {
     vi.stubEnv("VERCEL", "");
     vi.stubEnv("QUOTE_RELAY_ORIGIN", "https://x.test/");
+    vi.stubEnv("SERVICE_API_KEY", "k".repeat(30));
     const f = vi.fn(async (url: string, init: RequestInit) => {
+      expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${"k".repeat(30)}`);
       expect(url).toBe(`https://x.test/api/quotes?items=${encodeURIComponent("TW:2330,TW:4540")}`);
       expect((init.headers as Record<string, string>)["x-live-poll"]).toBe("1");
       return new Response(JSON.stringify({ items: { "TW:2330": q("2330", 2140), "TW:4540": null } }));

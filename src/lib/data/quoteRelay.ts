@@ -11,7 +11,7 @@ import type { Market } from "./types";
  * 證交所抓不到、退回 Yahoo 延遲備援），持股停損整個早上沒檢查、布告欄模擬倉全部「以成本估」；
  * 同一時間正式站 /api/quote 是新的。
  *
- * 開關：環境變數 QUOTE_RELAY_ORIGIN（例如 https://stock-web-rho.vercel.app），只在 workflow 設；
+ * 開關：環境變數 QUOTE_RELAY_ORIGIN（例如 https://stock-web-rho.vercel.app）＋ SERVICE_API_KEY，只在 workflow 設；
  * Vercel 上一律不轉抓（VERCEL=1），避免自己轉給自己。轉抓失敗或某檔回 null 時，呼叫端照原本流程自己抓。
  */
 export const QUOTE_RELAY_TIMEOUT_MS = 12_000;
@@ -20,6 +20,14 @@ export function quoteRelayOrigin(): string | null {
   if (process.env.VERCEL) return null;
   const raw = process.env.QUOTE_RELAY_ORIGIN?.trim();
   return raw ? raw.replace(/\/+$/, "") : null;
+}
+
+/** 正式站的 API 要登入：用服務金鑰（SERVICE_API_KEY，GitHub Secrets 已有；proxy.ts isServiceRequest 驗證）。 */
+function relayHeaders(): Record<string, string> {
+  const h: Record<string, string> = { [LIVE_POLL_HEADER]: "1" };
+  const key = process.env.SERVICE_API_KEY?.trim();
+  if (key) h.authorization = `Bearer ${key}`;
+  return h;
 }
 
 /** 只轉抓台股；回傳跟 requests 同順序，抓不到（或不是台股、沒開關）的位置是 null。 */
@@ -37,7 +45,7 @@ export async function relayTwQuotes(
     try {
       // 帶輪詢標記：正式站遇到過期值會同步等重抓（6 秒），拿新值而不是上一輪的舊值
       const res = await fetchImpl(`${origin}/api/quotes?items=${encodeURIComponent(items)}`, {
-        headers: { [LIVE_POLL_HEADER]: "1" },
+        headers: relayHeaders(),
         signal: AbortSignal.timeout(QUOTE_RELAY_TIMEOUT_MS),
         cache: "no-store",
       });
