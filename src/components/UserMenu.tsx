@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { isAdmin } from "@/lib/auth/permissions";
+import { PERM, hasPerm, isAdmin } from "@/lib/auth/permissions";
 import { useProfile } from "@/lib/auth/useProfile";
 import { flushAndClearLocalWatchlist } from "@/lib/watchlistOwner";
 
@@ -47,6 +47,12 @@ export default function UserMenu() {
             <Link href="/help" className={item} onClick={() => setOpen(false)}>
               📖 操作手冊
             </Link>
+            {/* 2026-12-30 使用者：「API全功能都要寫上去…應該要在網站可以找到」——有 API 串接權限才顯示 */}
+            {(hasPerm(profile.perms, [PERM.API]) || isAdmin(profile.perms)) && (
+              <Link href="/help/api" className={item} onClick={() => setOpen(false)}>
+                🔌 API 使用說明
+              </Link>
+            )}
             <Link href="/account" className={item} onClick={() => setOpen(false)}>
               ⚙️ 帳號設定
             </Link>

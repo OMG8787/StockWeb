@@ -22,6 +22,46 @@ const header = (u: string, k: string) =>
     `完整說明：${u}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET ${u}/api/agent/guide`,
   ].join("\n");
 
+/** 單一 API 的說明欄位（catalog 的 ApiEndpointDoc 子集；這裡不 import catalog，保持前端可用、不拉進伺服器模組）。 */
+export interface EndpointPromptInput {
+  method: string;
+  path: string;
+  title: string;
+  need?: string;
+  query?: string;
+  body?: string;
+  example?: string;
+  returns?: string;
+  note?: string;
+}
+
+/**
+ * 單一 API 的提示詞（/help/api 每支 API 的「📋 複製提示詞」）。
+ * 2026-12-30 使用者：「希望向這些功能一樣可以複製提示詞」——每支 API 都能直接複製給 AI 代理或排程。
+ */
+export function buildEndpointPrompt(e: EndpointPromptInput, baseUrl: string, key: string): string {
+  const url = `${baseUrl}${e.example?.startsWith("/") ? e.example.split(/\s/)[0] : e.path}`;
+  return [
+    header(baseUrl, key),
+    "",
+    `要用的 API：${e.title}`,
+    `- ${e.method} ${baseUrl}${e.path}${e.need ? `（需要權限：${e.need}）` : ""}`,
+    ...(e.query ? [`- 網址參數：${e.query}`] : []),
+    ...(e.body ? [`- body（JSON）：${e.body}`] : []),
+    ...(e.example ? [`- 範例：${e.example}`] : []),
+    ...(e.returns ? [`- 回傳：${e.returns}`] : []),
+    ...(e.note ? [`- 注意：${e.note}`] : []),
+    "",
+    "做法：",
+    e.method === "GET"
+      ? `1. 呼叫 ${e.method} ${url}，帶標頭 Authorization: Bearer ${key}。`
+      : `1. 先用 GET 讀目前資料確認要改的內容，再呼叫 ${e.method} ${baseUrl}${e.path}（標頭 Authorization: Bearer ${key}、Content-Type: application/json），改完再讀一次確認。`,
+    "2. 回 401＝金鑰沒帶或格式錯；回 403（「🔐」開頭）＝權限不夠，停下來告訴我，不要換方法繞過。",
+    "3. 回應跟上面說明不一樣、或功能不能用，用 POST /api/agent/issues 回報（附請求與回應）。",
+    "4. 把結果整理後告訴我。",
+  ].join("\n");
+}
+
 export const AGENT_PROMPTS: AgentPrompt[] = [
   {
     id: "general",
@@ -145,6 +185,22 @@ export const AGENT_PROMPTS: AgentPrompt[] = [
         `   K 線可用 GET ${u}/api/chart/{代號}?range=10y（台股、美股；加權指數用 0050 或網站的指數資料），也可以用你能取得的公開資料。每筆寫：date（結論日期）、title、summary（結論＋關鍵數字）、method（資料來源、期間、怎麼算，要能讓別人重算）、periodFrom、periodTo、data（數字表）、importance。`,
         "C. 發現網站資料錯誤或回測結果跟網站說法矛盾，用 POST /api/agent/issues 回報（附數字與來源）。",
         "D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結論、最重要的 3 個發現。",
+      ].join("\n"),
+  },
+  {
+    id: "daily-board",
+    title: "每日布告欄：定時抓取今日重點文字（推 LINE 群組或其他平台）",
+    when: "排程每個交易日 1～2 次（例如 08:40 盤前、14:40 收盤後）；抓到的文字直接轉貼",
+    build: (u, k) =>
+      [
+        header(u, k),
+        "",
+        "每次執行：",
+        `1. GET ${u}/api/agent/daily-board?format=text（標頭 Authorization: Bearer ${k}）。回應是純文字（text/plain; charset=utf-8），內容依序是：需要注意（處置股、注意股、利空或背離新聞）、今日大事件、小奧每日推薦、本站今日建議（大盤閘門暫停時會寫原因）、AI 三派模擬組合、小奧模擬倉。`,
+        `2. 要結構化資料改用 GET ${u}/api/agent/daily-board?format=json：欄位有 date、time、phaseLabel、recommend、museNote、ai、sim、alerts、events、text。`,
+        "3. 盤中每 5 分鐘更新一次快照，呼叫時直接回、不用等；小奧每日推薦 08:30、20:30 更新。",
+        "4. 推到 LINE：單則文字上限 5,000 字，超過就從換行處切成兩則；LINE 官方帳號免費方案每月 200 則，推播到群組按群組人數扣則數。",
+        "5. 回 401＝金鑰沒帶或格式錯（要寫 Bearer 加空格加金鑰）；回 403＝這個帳號沒有「API 串接」權限；其他錯誤用 POST /api/agent/issues 回報。",
       ].join("\n"),
   },
   {

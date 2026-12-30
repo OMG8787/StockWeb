@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import MarkdownLite from "@/components/MarkdownLite";
 import { API_GUIDE } from "@/lib/agentApi/apiGuide";
-import { API_ENDPOINTS, API_GROUPS, AGENT_RULES, canSeeEndpoint } from "@/lib/agentApi/catalog";
+import { API_CHANGELOG, API_ENDPOINTS, API_GROUPS, AGENT_RULES, canSeeEndpoint } from "@/lib/agentApi/catalog";
+import ApiSearch, { type ApiSearchItem } from "./ApiSearch";
 import { pageSession } from "@/lib/auth/pageSession";
 import { AGENT_PROMPTS, PROMPT_KEY_PLACEHOLDER, PROMPT_URL_PLACEHOLDER } from "@/lib/agentApi/prompts";
 import { PERMISSION_LIST, routeAccess } from "@/lib/auth/permissions";
+
+/** 「最近更新」區塊列幾筆 */
+const RECENT_CHANGES = 10;
 
 export const metadata: Metadata = { title: "API 使用說明", robots: { index: false } };
 
@@ -49,8 +53,24 @@ export default async function ApiHelpPage() {
           <a key={s.id} href={`#${s.id}`} className="rounded border border-(--gridline) px-2 py-1 hover:bg-(--page-plane)">{s.title}</a>
         ))}
         <a href="#prompts" className="rounded border border-(--gridline) px-2 py-1 hover:bg-(--page-plane)">7. 給 AI 代理的提示詞</a>
-        <a href="#endpoints" className="rounded border border-(--gridline) px-2 py-1 hover:bg-(--page-plane)">8. API 一覽</a>
+        <a href="#endpoints" className="rounded border border-(--gridline) px-2 py-1 hover:bg-(--page-plane)">8. API 一覽（可搜尋）</a>
+        <a href="#changes" className="rounded border border-(--gridline) px-2 py-1 hover:bg-(--page-plane)">最近更新</a>
       </nav>
+
+      <section id="changes" className="scroll-mt-20 rounded-lg border border-(--gridline) bg-(--surface-1) p-4">
+        <h2 className="mb-2 font-semibold">最近更新的 API</h2>
+        <p className="mb-2 text-xs text-(--text-secondary)">新功能、格式改動都記在這裡（新到舊，最近 {RECENT_CHANGES} 筆）；完整紀錄：GET /api/agent/guide 的 changes。</p>
+        <ul className="space-y-1.5 text-xs">
+          {API_CHANGELOG.slice(0, RECENT_CHANGES).map((c) => (
+            <li key={c.date + c.catalogVersion} className="rounded border border-(--gridline) p-2">
+              <span className="font-semibold">{c.date}</span>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-5">
+                {c.items.map((it) => <li key={it}>{it}</li>)}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {API_GUIDE.map((s) => (
         <section key={s.id} id={s.id} className="scroll-mt-20 rounded-lg border border-(--gridline) bg-(--surface-1) p-4">
@@ -81,28 +101,23 @@ export default async function ApiHelpPage() {
       <section id="endpoints" className="scroll-mt-20 rounded-lg border border-(--gridline) bg-(--surface-1) p-4">
         <h2 className="mb-2 font-semibold">8. 你可以用的 API（{endpoints.length} 個）</h2>
         <p className="mb-3 text-xs text-(--text-secondary)">需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。</p>
-        {API_GROUPS.filter((g) => endpoints.some((e) => e.group === g)).map((g) => (
-          <div key={g} className="mb-4">
-            <h3 className="mb-1 text-sm font-semibold">{g}</h3>
-            <ul className="space-y-2">
-              {endpoints.filter((e) => e.group === g).map((e) => (
-                <li key={e.method + e.path} className="rounded border border-(--gridline) p-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-(--accent-soft) px-1.5 font-mono font-semibold">{e.method}</span>
-                    <code className="font-mono">{e.path}</code>
-                    <span className="text-sm">{e.title}</span>
-                    <span className="ml-auto text-(--text-muted)">權限：{needLabel(e.path, e.extraPerm)}</span>
-                  </div>
-                  {e.query && <p className="mt-1"><span className="text-(--text-muted)">網址參數：</span>{e.query}</p>}
-                  {e.body && <p className="mt-1"><span className="text-(--text-muted)">body：</span>{e.body}</p>}
-                  {e.example && <pre className="mt-1 overflow-x-auto whitespace-pre-wrap rounded bg-(--page-plane) p-1.5">{e.example}</pre>}
-                  {e.returns && <p className="mt-1"><span className="text-(--text-muted)">回傳：</span>{e.returns}</p>}
-                  {e.note && <p className="mt-1 text-(--text-secondary)">💡 {e.note}</p>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        <ApiSearch
+          groups={[...API_GROUPS]}
+          items={endpoints.map(
+            (e): ApiSearchItem => ({
+              group: e.group,
+              method: e.method,
+              path: e.path,
+              title: e.title,
+              need: needLabel(e.path, e.extraPerm),
+              ...(e.query ? { query: e.query } : {}),
+              ...(e.body ? { body: e.body } : {}),
+              ...(e.example ? { example: e.example } : {}),
+              ...(e.returns ? { returns: e.returns } : {}),
+              ...(e.note ? { note: e.note } : {}),
+            }),
+          )}
+        />
       </section>
     </div>
   );

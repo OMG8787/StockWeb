@@ -207,6 +207,7 @@ export const SECTION_HELP: SectionHelp[] = [
   { match: "API 使用說明", text: "給 AI 代理與排程程式看的本站 API 文件。" },
   { match: "給 AI 代理的提示詞", text: "可直接複製給 AI 代理的使用說明。" },
   { match: "工作規則", text: "AI 代理使用本站 API 時要遵守的規則。" },
+  { match: "最近更新的 API", text: "最近新增或改動的 API 與欄位（新到舊），每天看一眼就知道有什麼新功能。" },
   { match: "你可以用的 API", text: "你的帳號權限可以呼叫的 API（沒有權限的不會列出）。" },
   { match: "版本紀錄", text: "每次網站更新都記一筆，只增不刪。" },
   { match: "操作手冊", text: "各功能怎麼使用的說明。" },

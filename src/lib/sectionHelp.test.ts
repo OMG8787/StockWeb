@@ -9,7 +9,7 @@ import { findSectionHelp, normalizeTitle, SECTION_HELP } from "./sectionHelp";
  */
 const EXEMPT: Record<string, { reason: string; covers?: string[] }> = {
   "app/help/api/page.tsx::{s.title}": { reason: "API 文件章節名，內容本身就是說明" },
-  "app/help/api/page.tsx::{g}": { reason: "API 分組名，下面即是清單" },
+  "app/help/api/ApiSearch.tsx::{g}": { reason: "API 分組名，下面即是清單" },
   "components/help/ManualView.tsx::{g}": { reason: "操作手冊分組名，內容本身就是說明" },
   "app/calendar/CalendarClient.tsx::{dayHeading(date, data.today)}": { reason: "日期" },
   "components/ActionListLog.tsx::{d.day}": { reason: "日期" },

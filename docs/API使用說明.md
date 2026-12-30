@@ -122,7 +122,7 @@ Muse 排程查新聞後 POST /api/agent/news 寫入（一次最多 30 筆，同�
 **社群貼文**（Meta 平台 Facebook／Instagram／Threads，以及 PTT、X、LINE 社群）：同一個 API，多填 channel=social、platform、author、engagement。沒有網址時用「平台＋作者＋標題」去重，同一則不會重複寫入。
 - **是否有佐證**：寫入時程式看同代號前後 72 小時內有沒有官方（重大訊息）或媒體新聞報導相近事件（關鍵詞重疊，不用 AI）→ corroboration＝已有佐證（附是哪則）或未經證實。
 
-查詢：GET /api/agent/news?symbol=2330、?flagged=1（只看有異常的）、?channel=social、?since=2026-12-01。回傳的 summary 有利多／利空／中性數量、背離數、社群貼文數、未經證實數。
+查詢：GET /api/agent/news?symbol=2330、?flagged=1（只看有異常的）、?channel=social、?since=2026-12-01、?symbol=0631.HK&timeline=30（近 30 日公告時間軸）。回傳的 summary 有利多／利空／中性數量、背離數、社群貼文數、未經證實數。
 
 網站怎麼用：新聞牆（/news）會一起列出 Muse 寫入的新聞與社群貼文，標示「🤖 Muse 寫入」、平台、「⚠️ 社群／未經證實」或「✅ 已有佐證」（查無代號與超過 72 小時的不列）。AI 問答要等系統管理員打開「AI 參考 Muse 寫入的新聞與社群貼文」開關才會參考（要先跑跨模型評測）；新聞不會影響本站評等分數。
 
@@ -289,6 +289,26 @@ C. 發現網站資料錯誤或回測結果跟網站說法矛盾，用 POST /api/
 D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結論、最重要的 3 個發現。
 ```
 
+### 每日布告欄：定時抓取今日重點文字（推 LINE 群組或其他平台）
+
+用途：排程每個交易日 1～2 次（例如 08:40 盤前、14:40 收盤後）；抓到的文字直接轉貼
+
+```text
+你可以透過 HTTP API 操作我的股票網站「AI投資雷達」。
+- 網站：{{網址}}
+- API 金鑰：{{金鑰}}
+呼叫方式：每個請求都帶標頭 Authorization: Bearer {{金鑰}}；有 body 的請求用 Content-Type: application/json。
+回應是 JSON；失敗時 HTTP 狀態碼不是 2xx，body 是 {"error":"原因（中文）"}。
+完整說明：{{網址}}/help/api；全部 API 用法（JSON，含版本號與更新紀錄）：GET {{網址}}/api/agent/guide
+
+每次執行：
+1. GET {{網址}}/api/agent/daily-board?format=text（標頭 Authorization: Bearer {{金鑰}}）。回應是純文字（text/plain; charset=utf-8），內容依序是：需要注意（處置股、注意股、利空或背離新聞）、今日大事件、小奧每日推薦、本站今日建議（大盤閘門暫停時會寫原因）、AI 三派模擬組合、小奧模擬倉。
+2. 要結構化資料改用 GET {{網址}}/api/agent/daily-board?format=json：欄位有 date、time、phaseLabel、recommend、museNote、ai、sim、alerts、events、text。
+3. 盤中每 5 分鐘更新一次快照，呼叫時直接回、不用等；小奧每日推薦 08:30、20:30 更新。
+4. 推到 LINE：單則文字上限 5,000 字，超過就從換行處切成兩則；LINE 官方帳號免費方案每月 200 則，推播到群組按群組人數扣則數。
+5. 回 401＝金鑰沒帶或格式錯（要寫 Bearer 加空格加金鑰）；回 403＝這個帳號沒有「API 串接」權限；其他錯誤用 POST /api/agent/issues 回報。
+```
+
 ### API 更新檢查：每天看網站有沒有新功能、格式有沒有改
 
 用途：排程每天一次（例如 08:25，在第一次市場追蹤之前）；之後改 API 不用再另外通知
@@ -391,7 +411,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 11. 收到「🔐」開頭的錯誤（權限不足、金鑰不能做的事）就停下來告訴使用者，不要換方法繞過。
 12. 不要把 API 金鑰寫進回覆、檔案或公開的地方。
 
-## 8. API 一覽（109 個） {#endpoints}
+## 8. API 一覽（110 個） {#endpoints}
 
 需要的權限跟網站一樣；用 GET /api/agent 可以看到你的金鑰每個 API 能不能用（allowed／why）。
 
@@ -489,13 +509,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   {"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}
   ```
 - 回傳：batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates
-- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。
+- 💡 check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。消息屬未經證實的宣稱（無證據、未證實、傳聞、網傳、勒索集團點名等）且背離時，flags 改寫「宣稱未證實、市場未買單」（不代表消息寫錯），check.symbols 該檔加 claimUnverified: true 與 timeline。
 
 #### `GET /api/agent/news` — 查新聞與比對結果
 
 - 權限：重大新聞與研究
-- 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）
-- 回傳：items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）
+- 網址參數：symbol=2330、since=YYYY-MM-DD（寫入日期，台北）、sentiment=positive|negative|neutral、channel=news|social、batch=批次代號、slot=08:30（排程時點）、flagged=1（只看有異常的）、limit（預設 50，最多 500）；timeline=天數（搭配 symbol，預設 30、最多 90）改回這檔的公告時間軸
+- 回傳：items（含 channel、platform、author、engagement、check、corroboration）、summary（筆數、利多／利空／中性、背離數、異常數、社群貼文數、未經證實數）；timeline 模式回 { symbol, days, since, items: [{ date, title, kind: agent|official|media, source, url, sentiment?, verdict? }]（新到舊）, note }，台股含公開資訊觀測站重大訊息，港美股只有媒體新聞與寫入的新聞
 
 #### `POST /api/agent/research` — 寫入研究資料：市場快照（每天 8 個時點）、歷史事件、研究結論（一次最多 20 筆，只增不刪）
 
@@ -588,7 +608,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 - 權限：模擬倉
 - 回傳：{ simId, ran, note, trades, runId（這次執行編號，交易紀錄 runId 相同）, slot（manual）, coverage{scanned、total}（名單有當天日K的檔數／名單檔數）, stale（盤中：批次報價一半以上是延遲或逾時未更新＝買進價可能不是即時價）, lastQuoteAt（最後報價時間，台北 HH:MM:SS）, recentCheck?（2 分鐘內剛有別的檢查時的提醒） }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗、改用備援名單或選出 0 檔的原因
-- 💡 【併發與時程，2026-12-29】同一個模擬倉同一時間只會有一個執行（鎖）：手動 run、盤中自動檢查、收盤結算、手動下單互相排隊，後到的等前一個做完、重新讀取最新持股現金再判斷（不會重複買同一檔、檢查紀錄都保留）；手動 run 最多等 60 秒，仍輪不到回 409。盤中型時程：08:30～08:59 盤前檢查（依前一日收盤列今日觀察／預計買進，不成交，checkLog slot=0830；這段時間手動 run 也是盤前檢查）；09:00～13:25 每 10 分鐘連續檢查、有買點就成交（有交易或異常才記 slot=cont，其餘併進當天 slot=summary 摘要：次數、首末時間）；10:00、11:30、13:00 重點時點一定完整掃描並記一筆（slot=1000／1130／1300）。手動 run 與自動檢查的關係：手動 run 不受時程限制、每次都記一筆 slot=manual；自動檢查（含重點時點）若前 2 分鐘內剛有任何檢查（含手動）做完，就不重新決策——重點時點記一筆「沿用 HH:MM 檢查結果」，連續檢查則等滿 10 分鐘；手動 run 前 2 分鐘內剛有檢查時照樣執行，回應帶 recentCheck 提醒。名單完全沒有可判斷資料（例如 20 檔都抓不到今天即時K）也記一筆 scanned=0 的 checkLog，note 寫明是資料問題、缺資料原因分「延遲報價」「抓取失敗（日K／即時報價）」「停牌／無成交」並附最後報價時間。盤中同一個伺服器 2.5 分鐘內的多倉執行共用同一份報價與今日日K快照。依成交量等指標排名的來源抓不到全市場報價時，先改用上一次成功的排名、再不行用成交量歷史的昨收量能排名，note 寫「名單來源備援：…（資料時間）」，不會整份變空。股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。
+- 💡 【併發與時程，2026-12-29】同一個模擬倉同一時間只會有一個執行（鎖）：手動 run、盤中自動檢查、收盤結算、手動下單互相排隊，後到的等前一個做完、重新讀取最新持股現金再判斷（不會重複買同一檔、檢查紀錄都保留）；手動 run 最多等 60 秒，仍輪不到回 409。盤中型時程：08:30～08:59 盤前檢查（依前一日收盤列今日觀察／預計買進，不成交，checkLog slot=0830；這段時間手動 run 也是盤前檢查）；09:00～13:25 每 30 分鐘連續檢查、有買點就成交（有交易或異常才記 slot=cont，其餘併進當天 slot=summary 摘要：次數、首末時間）；10:00、11:30、13:00 重點時點一定完整掃描並記一筆（slot=1000／1130／1300）。手動 run 與自動檢查的關係：手動 run 不受時程限制、每次都記一筆 slot=manual；自動檢查（含重點時點）若前 2 分鐘內剛有任何檢查（含手動）做完，就不重新決策——重點時點記一筆「沿用 HH:MM 檢查結果」，連續檢查則等滿 10 分鐘；手動 run 前 2 分鐘內剛有檢查時照樣執行，回應帶 recentCheck 提醒。名單完全沒有可判斷資料（例如 20 檔都抓不到今天即時K）也記一筆 scanned=0 的 checkLog，note 寫明是資料問題、缺資料原因分「延遲報價」「抓取失敗（日K／即時報價）」「停牌／無成交」並附最後報價時間。盤中同一個伺服器 2.5 分鐘內的多倉執行共用同一份報價與今日日K快照。依成交量等指標排名的來源抓不到全市場報價時，先改用上一次成功的排名、再不行用成交量歷史的昨收量能排名，note 寫「名單來源備援：…（資料時間）」，不會整份變空。股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。
 
 #### `GET /api/strategy/strategies` — 我的策略列表（附自動跑的 3 年歷年回測）
 
@@ -1101,9 +1121,9 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   /api/agent/dual-board、/api/agent/dual-board?view=score
   ```
 - 回傳：view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence}、museError／systemError）、divergence{museOnly（小奧買、本站不買）、systemOnly（本站買、小奧不買）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note
-- 💡 股票池＝全市場成交值前 200 檔∪今日建議∪小奧模擬倉候選（每倉最多 60 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。
+- 💡 股票池＝全市場成交值前 60 檔∪今日建議∪小奧模擬倉候選（每倉最多 20 檔，總共最多 100 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。
 
-#### `GET /api/agent/daily-board` — 每日布告欄清單：AI 模擬組合三派、今日建議、小奧模擬倉到當下的買賣與持股（可直接貼群組的純文字）
+#### `GET /api/agent/daily-board` — 每日布告欄清單：需要注意、今日大事件、AI 模擬組合三派、今日建議、小奧模擬倉到當下的買賣與持股（可直接貼群組的純文字）
 
 - 權限：API 串接
 - 網址參數：format（json 預設｜text＝text/plain 純文字）
@@ -1112,8 +1132,21 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/agent/daily-board?format=text
   ```
-- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）
-- 💡 每次呼叫產生到當下為止的最新清單（60 秒內重複呼叫回同一份）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。
+- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）
+- 💡 排程每 5 分鐘（盤前到收盤後）先算好存快照，呼叫時直接回快照、不必等（盤中快照超過 15 分鐘、其他時段超過 12 小時才現算）；time＝快照時間，小奧最新名單段落一律即時。需要注意＝清單上的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）中的處置股、注意股，以及今天寫入的新聞裡標利空或股價背離的；今日大事件＝今天 POST /api/agent/news 寫入、importance≥4 的新聞（寫新聞時把重要性標準確，大事件段落才會準）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。
+
+#### `POST /api/agent/daily-board/note` — 寫入每日布告欄的「小奧最新名單」段落（覆寫最新一份；GET 同路徑讀目前這份）
+
+- 權限：API 串接
+- body：{ text（必填，4000 字內，純文字、可換行）, slot?（班次標記，20 字內，例如 "08:30"、"20:30"） }
+- 範例：
+
+  ```json
+  { "slot": "08:30", "text": "雙榜前五：…
+建議操作：…" }
+  ```
+- 回傳：{ ok, note{ text、slot、updatedAt（ISO）、by（寫入帳號） } }；GET 回 { note }（沒寫過＝null）
+- 💡 寫入後 GET /api/agent/daily-board?format=text 會在系統清單最後、免責聲明前接一段「■ 小奧最新名單（slot 班，更新 M/D HH:MM）」＋text；format=json 多 museNote 欄位；/admin 布告欄頂端同步顯示。只保留最新一份，舊的直接覆蓋；同一台伺服器立刻生效，其他台最晚 60 秒。LINE 端只抓 daily-board 一支即可（FBab8f87）。
 
 #### `GET /api/watchlist/advice` — 關注股的操作建議（買／賣／續抱／不買）
 
@@ -1146,7 +1179,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 - 權限：AI 模擬組合
 - 網址參數：profile=aggressive|conservative|muse（預設 aggressive＝積極派）、trades=N（只回最近 N 筆交易；帶了就不附 holdings[].basis）
 - 回傳：perf、cash、holdings[{symbol、name、shares、avgCost、price、pnlPct、stopPrice、label、reason（買進日、價格、當時評等與理由的一句話）、basis{buys[{at、price、shares、kind、label、reason、facets（各面向支持／中性／不支持）、supportCount、againstCount、zone、exit、riskNote、marketNote}]、latest{at、label、action、why}、stillValid、stillValidNote、sources（各面向資料來源）}}]、trades（每筆有 ratingLabel、reason、slot，含賣出）、nav、reviews；profile、profileLabel、profileSummary；premarket（今天 08:30 盤前名單，不成交：buys[{symbol、name、shares、price、amount、why}]、sells、candidates[{symbol、name、why}]、holdings[{symbol、name、shares、stopPrice、why}]、note；今天還沒產生就沒有）、tick（今天的連續檢查摘要：count、trades、last（最後一格 HHM0）、lastAt、note、holiday）、rules.slots（時點說明）；保守派另有 ruleNotes（規則說明）與 lastDecision{at、slot、notes、candidates[{symbol、name、why}]、holdings[{symbol、name、why}]}（最近一次重點時點每檔買或不買的原因）
-- 💡 時點（三條路線相同）：08:30 盤前名單（參考前一日收盤，不成交）；09:00～13:25 每 10 分鐘連續檢查，停損、停利紀律（保守派另有獲利保護線、掛前一日低點買進）等價格觸發的出場與新買進用即時價立即撮合，trades[].slot＝那一格的 HHM0（例如 0910）；09:30、11:00、12:30 重點時點另外依評等轉弱減碼／出場、加碼並留決策紀錄；14:35 結算。basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。
+- 💡 時點（三條路線相同）：08:30 盤前名單（參考前一日收盤，不成交）；09:00～13:25 每 30 分鐘連續檢查，停損、停利紀律（保守派另有獲利保護線、掛前一日低點買進）等價格觸發的出場與新買進用即時價立即撮合，trades[].slot＝那一格的 HHM0（例如 0910）；09:30、11:00、12:30 重點時點另外依評等轉弱減碼／出場、加碼並留決策紀錄；14:35 結算。basis 是下單當下存的紀錄，不是事後補寫；早期交易沒有面向快照時 facets＝null。保守派（profile=conservative）候選讀未縮量的 AI 建議清單前 20 檔，不寫 AI 檢討、不附 basis、沒有 /archive 封存。
 
 #### `GET /api/sim-portfolio/archive` — AI 模擬組合完整紀錄
 
@@ -1208,7 +1241,29 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`bb727899d336`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`c5342aee9c26`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-30
+
+- POST /api/agent/news：未經證實的宣稱（標題、摘要或 tags 含無證據、未證實、傳聞、網傳、勒索集團點名等）股價反向達背離時，flags 寫「宣稱未證實、市場未買單」，跟一般背離分開；check.symbols 該檔附 claimUnverified: true 與 timeline（公司若發重訊證實或否認，台股會出現在時間軸的 official）。
+
+### 2026-12-29
+
+- POST /api/agent/news：利空的獲利警告類消息（獲利警告、盈警、預虧、淨利大減等）股價卻大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔附 pricedIn: true 與 timeline 網址。
+- GET /api/agent/news?symbol=0631.HK&timeline=30：某檔近 N 日（預設 30、最多 90）公告時間軸，合併寫入的新聞、台股重大訊息與媒體新聞，新到舊。
+
+### 2026-12-29
+
+- GET /api/agent/daily-board 擴充成「需要注意＋今日大事件＋原有清單」：alerts（清單上的處置股、注意股、今天利空或股價背離的新聞，附出現在哪些清單）、events（今天寫入、importance≥4 的新聞）；format=text 這兩段排在最前面。改成排程每 5 分鐘預先算好快照、呼叫直接回，定時來抓不用等。大事件取自 POST /api/agent/news，請把 importance 標準確。
+
+### 2026-12-29
+
+- 新增 POST /api/agent/daily-board/note（FBab8f87）：小奧寫入「小奧最新名單」段落 { text, slot? }，GET /api/agent/daily-board 的 format=text 會接在系統清單後面（標示班次與更新時間）、json 多 museNote 欄位；LINE 端只抓 daily-board 一支即可。
+- 排程工作（AI 模擬組合三派、盤中型與收盤型模擬倉、學習、警示、雙榜、策略自動歷年回測）改由 GitHub Actions 執行（省 Vercel 免費 CPU），時點與規則不變；API 不變。
+
+### 2026-12-29
+
+- 省 Vercel 免費 CPU 額度（30 天用量 98%）：AI 模擬組合三派與盤中型模擬倉的盤中連續檢查由每 10 分鐘改為每 30 分鐘（09:00、09:30…13:00 各一格；重點時點不變，tick／checkLog 的 slot 代號因此只會是整點或半點）；雙榜股票池由最多 320 檔縮為 100 檔（成交值前 60＋今日建議＋每個小奧模擬倉最多 20 檔）。API 路徑與欄位不變。
 
 ### 2026-12-29
 
