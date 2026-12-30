@@ -4,7 +4,7 @@ import { getQuote } from "@/lib/data";
 import { museOwnerId } from "@/lib/dualBoard/job";
 import { SIM_PROFILE_IDS } from "@/lib/simPortfolio/profiles";
 import { getSimPortfolioView } from "@/lib/simPortfolio/view";
-import { livePrices } from "@/lib/strategy/simLive";
+import { livePricesWithTime } from "@/lib/strategy/simLive";
 import { listSimHistories, listSims } from "@/lib/strategy/store";
 import { boardWatchList, buildDailyBoard, type BoardInput, type DailyBoard, type SimInput } from "./build";
 import { readMuseNote } from "./note";
@@ -24,10 +24,12 @@ async function readSim(): Promise<SimInput> {
   const [sims, histories] = await Promise.all([listSims(userId), listSimHistories([userId])]);
   const positions = sims.flatMap((s) => s.positions);
   const keys = new Map(positions.map((p) => [`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol }]));
+  const { prices, priceAt } = keys.size ? await livePricesWithTime([...keys.values()]) : { prices: new Map<string, number>(), priceAt: new Map<string, string>() };
   return {
     positions,
     trades: sims.flatMap((s) => histories.get(s.id)?.trades ?? []).sort((a, b) => a.at.localeCompare(b.at)),
-    prices: keys.size ? await livePrices([...keys.values()]) : new Map(),
+    prices,
+    priceAt,
   };
 }
 

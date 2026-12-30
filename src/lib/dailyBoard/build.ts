@@ -40,6 +40,8 @@ export interface BoardHolding {
   pnlPct: number | null;
   /** true＝抓不到現價，以成本估 */
   atCost?: boolean;
+  /** 現價的報價時間（台北 HH:MM:SS）；以成本估時沒有 */
+  priceAt?: string;
 }
 
 export interface BoardAiSection {
@@ -131,6 +133,8 @@ export interface SimInput {
   positions: SimPosition[];
   trades: Array<BoardTrade & { day: string; void?: string }>;
   prices: Map<string, number>;
+  /** 現價的報價時間（key 同 prices，值＝tradeTime ISO） */
+  priceAt?: Map<string, string>;
 }
 
 export interface BoardInput {
@@ -201,6 +205,12 @@ export function mergePositions(positions: SimPosition[]): SimPosition[] {
   return [...out.values()];
 }
 
+/** 報價時間 ISO → { priceAt: 台北 HH:MM:SS }；沒有或格式不對回空物件 */
+function priceAtOf(iso: string | undefined): { priceAt?: string } {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? { priceAt: new Date(t + 8 * 3600_000).toISOString().slice(11, 19) } : {};
+}
+
 export function buildSimSection(sim: SimInput | null, day: string): BoardSimSection {
   if (!sim) return { note: "資料讀取失敗，稍後再試", trades: [], holdings: [] };
   const rows = valueSim({ cash: 0, initialCash: 0, positions: mergePositions(sim.positions) }, (k) => sim.prices.get(k)).rows;
@@ -214,7 +224,7 @@ export function buildSimSection(sim: SimInput | null, day: string): BoardSimSect
       avgCost: Math.round(r.avgCost * 100) / 100,
       price: r.price ?? Math.round(r.avgCost * 100) / 100,
       pnlPct: r.pnlPct == null ? null : Math.round(r.pnlPct * 100) / 100,
-      ...(r.price == null ? { atCost: true } : {}),
+      ...(r.price == null ? { atCost: true } : priceAtOf(sim.priceAt?.get(`${r.market}:${r.symbol}`))),
     })),
   };
 }
@@ -341,11 +351,12 @@ function tradeLines(trades: BoardTrade[]): string[] {
 
 function holdingLines(holdings: BoardHolding[]): string[] {
   if (!holdings.length) return ["目前持股：無"];
+  const latest = holdings.map((h) => h.priceAt).filter((x): x is string => !!x).sort().at(-1);
   return [
-    `目前持股 ${holdings.length} 檔`,
+    `目前持股 ${holdings.length} 檔${latest ? `（現價 ${latest.slice(0, 5)}）` : ""}`,
     ...holdings.flatMap((h) => [
       `・${stock(h)} ${num(h.shares)}股`,
-      h.atCost ? `　均 ${num(h.avgCost)}｜現價抓不到，以成本估` : `　均 ${num(h.avgCost)}｜現 ${num(h.price)}｜${pct(h.pnlPct)}`,
+      h.atCost ? `　均 ${num(h.avgCost)}｜現價暫缺（即時報價抓不到或只有延遲價），以成本估` : `　均 ${num(h.avgCost)}｜現 ${num(h.price)}｜${pct(h.pnlPct)}`,
     ]),
   ];
 }

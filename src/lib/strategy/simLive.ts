@@ -59,13 +59,24 @@ export function liveValueOf(
 
 /** 估值用的現價表（key＝market:symbol）：只用非延遲報價，抓不到的代號不在表裡（呼叫端以成本估）。 */
 export async function livePrices(list: Array<{ market: "TW" | "US"; symbol: string }>): Promise<Map<string, number>> {
+  return (await livePricesWithTime(list)).prices;
+}
+
+/** 同 livePrices，另附每檔報價時間（priceAt，key 同上，值＝報價的 tradeTime ISO；沒有就不放）。每日布告欄用來標資料時間。 */
+export async function livePricesWithTime(
+  list: Array<{ market: "TW" | "US"; symbol: string }>,
+): Promise<{ prices: Map<string, number>; priceAt: Map<string, string> }> {
   const quotes = await withFreshLiveData(() => getQuotesBatch(list)).catch(() => list.map(() => null));
   const prices = new Map<string, number>();
+  const priceAt = new Map<string, string>();
   list.forEach((k, i) => {
     const q = liveQuoteOnly(quotes[i]);
-    if (q && q.price > 0) prices.set(`${k.market}:${k.symbol}`, q.price);
+    if (q && q.price > 0) {
+      prices.set(`${k.market}:${k.symbol}`, q.price);
+      if (q.tradeTime) priceAt.set(`${k.market}:${k.symbol}`, q.tradeTime);
+    }
   });
-  return prices;
+  return { prices, priceAt };
 }
 
 /** 一次估好多個模擬倉（列表頁）：所有持股與 0050 一次批次抓報價 */

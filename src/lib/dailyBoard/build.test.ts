@@ -43,6 +43,7 @@ const input = (over: Partial<BoardInput> = {}): BoardInput => ({
     positions: [pos("2454", 100, 1300), pos("2454", 300, 1400), pos("2303", 1000, 50)],
     trades: [trade({}), trade({ price: 1234, void: "dup:x" }), trade({ day: "2026-12-28", price: 1111 })],
     prices: new Map([["TW:2454", 1450]]),
+    priceAt: new Map([["TW:2454", "2026-12-29T02:29:58.000Z"]]),
   },
   ...over,
 });
@@ -64,7 +65,11 @@ describe("每日布告欄清單", () => {
     expect(b.sim.trades).toHaveLength(1);
     const text = dailyBoardText(b);
     expect(text).toContain("・聯發科(2454) 400股\n　均 1,375｜現 1,450｜+5.45%");
-    expect(text).toContain("現價抓不到，以成本估");
+    expect(text).toContain("現價暫缺（即時報價抓不到或只有延遲價），以成本估");
+    expect(text).toContain("目前持股 2 檔（現價 10:29）");
+    expect(b.sim.holdings.find((h) => h.symbol === "2454")).toMatchObject({ priceAt: "10:29:58" });
+    expect(b.sim.holdings.find((h) => h.symbol === "2303")).toMatchObject({ atCost: true });
+    expect(b.sim.holdings.find((h) => h.symbol === "2303")?.priceAt).toBeUndefined();
     expect(text).not.toContain("1,234");
     expect(text).not.toContain("1,111");
     expect(text).toContain("■ 小奧的模擬倉\n今日買賣");

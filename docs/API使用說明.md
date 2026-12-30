@@ -1132,7 +1132,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/agent/daily-board?format=text
   ```
-- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；atCost＝抓不到現價以成本估）}、text（同 format=text）
+- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；priceAt＝現價的報價時間（台北 HH:MM:SS）；atCost＝沒有非延遲的即時價（證交所抓不到、只有 Yahoo 延遲價或報價逾時未更新），以成本估）}、text（同 format=text）
 - 💡 排程每 5 分鐘（盤前到收盤後）先算好存快照，呼叫時直接回快照、不必等（盤中快照超過 15 分鐘、其他時段超過 12 小時才現算）；time＝快照時間，小奧最新名單段落一律即時。需要注意＝清單上的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）中的處置股、注意股，以及今天寫入的新聞裡標利空或股價背離的；今日大事件＝今天 POST /api/agent/news 寫入、importance≥4 的新聞（寫新聞時把重要性標準確，大事件段落才會準）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。
 
 #### `POST /api/agent/daily-board/note` — 寫入每日布告欄的「小奧最新名單」段落（覆寫最新一份；GET 同路徑讀目前這份）
@@ -1241,7 +1241,11 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`c5342aee9c26`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`709188134548`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-30
+
+- 盤中報價（FB8ae9fd、FBc66dde、FB18150143）：盤中自動檢查與每日布告欄的報價改為跟 /api/quote 同一份即時價（排程向正式站轉抓、過期報價同步等重抓），不再拿到落後約 20 分鐘的延遲價；GET /api/agent/daily-board 的 sim.holdings 新增 priceAt（報價時間），text 持股標題附「現價 HH:MM」，以成本估時寫明原因。
 
 ### 2026-12-30
 
