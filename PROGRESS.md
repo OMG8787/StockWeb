@@ -217,14 +217,14 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - **上櫃股收盤後價格跳回昨收** → 前一晚的快取寬限 3 天被沿用；加「最近一次開盤」下限 staleFloorMs。→ 2026-12-23，PROGRESS-ARCHIVE.md 搜尋「staleFloorMs」。
 - **期貨／美元指數的日期出現週日、預測計分用到盤中價、週一收盤被蓋掉** → 美東 18:00 開的夜盤屬於下一個交易日；用 markets.ts tradingDateKey（=F 與 DX-Y.NYB），不要直接用 exchangeDateKey。→ 2026-12-28，回報 FB7f120a42d9274286、commit `66f97cb`。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-31 02:45 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-31 02:55 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
 **▶ 下次接手先做（12/29 20:25 更新）**
 00. **12/30 14:20 狀態（12/30 回報全部處理完、標已完成，等小奧 12/31 盤中驗收）**：
    - 已標已完成待驗收：FBc66dde、FB18150143（兩筆原為退回重改）、FB8ae9fd、FBc6bf1c、FBba4bc6、FB7e4c93、FBcb7e68、FB2f01b670、FB3721c721；布告欄 BP81a6、BPa3908bbc8fae41ef 已回覆並標讀。
    - **12/31 盤中要看**：Yahoo 奇摩即時備援（quote realtimeSource=yahoo-tw）、持股無即時K仍檢查停損、手動 run 9 秒回 pending＋runId、布告欄模擬倉段 ≤2 分鐘新鮮、09:05 後 GET /api/agent/action-snapshots 有第一份存檔（12/30 班次 14:13 才換新程式，今天沒存到）、daily-board text 持倉比例有數字與 AI推薦有雙榜前 10。
    - ✅ **12/31 02:40 已做完並 push（`255d35a` `b6dbf29` `7575dcf`，全套 1486 通過，catalog 26fffa2c3c4b）**：原本剩下的 BP81a6／FBcb7e68／FB7e4c93 項目：①布告欄「■ 預測重點」段；②買賣建議整理補「先不要買／不建議追與理由、撰寫模型」；③雙榜股票池納入今日建議與九倉候選（逾時未納入要標示）；④FBcb7e68 需求 5 AI 文字引用新聞附日期、需求 6 週檢視（action-snapshots view=score 新增 weeks）。
-     - **進行中**：Sonnet 獨立驗證 agent（12/31 02:45 派出，限時 30 分鐘）驗正式站：guide catalogVersion、daily-board 預測重點段／股票池行／json 新欄位、dual-board pool.missing、/scoreboard/dual 股票池行、action-snapshots weeks、/global 預測列表沒壞。中斷就照這個清單重派。
+     - ✅ 驗證：Sonnet 獨立驗證 agent 02:48 回報正式站通過——daily-board 預測重點段位置與內容、AI推薦股票池行（74 檔）、json predictions／dual.pool、dual-board pool.missing／refillTries、action-snapshots weeks、預測 API 27 筆；/help/api 顯示 12/31 更新 5 項（guide 本體服務金鑰 401，需 swk_ 金鑰才能直驗）；我另用 curl 確認 /scoreboard/dual 頁首有「股票池 74 檔」。買賣建議整理新欄位夜間無名單未驗、留待 12/31 盤中。BP81a6 已回覆請小奧驗收。
      - **待做**：今日建議提示詞（watch 規則加「照抄日期與來源」）的跨模型評測沒跑——這台 .env.local 沒有 GEMINI／NVIDIA／GROQ 金鑰，要換有金鑰的裝置跑（日期正確性主要靠程式 checkWatchDates 後檢查，不依賴模型）。
      - **12/31 要看**：盤中買賣建議整理有大盤／不建議追／留意／撰寫模型（夜間「名單尚未產生」看不到）；16:50 雙榜建池 bySource 有「小奧九倉持股」、有 missing 時之後幾輪 notes 出現「第 N 次補抓」。完成後在 BP81a6 回覆並請小奧驗收。
    - FB56dae（改口徑 (2) 只套新寫入）仍待小奧驗收；FB48d807 已標不處理。
@@ -360,6 +360,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-31 02:55：布告欄預測重點、買賣建議補齊、雙榜股票池補抓、新聞日期檢查、每週檢視（`255d35a` `b6dbf29` `7575dcf`）
+- 完成 BP81a6／FBcb7e68／FB7e4c93 剩下四項：布告欄加「■ 預測重點」（預測帳本最新一批、近 7 天計分、近 30 天正確率）；買賣建議整理補大盤、暫停時原本符合前 5 檔、不建議追與理由、留意、撰寫模型（共用 `notChaseSentence()`／`wouldPickOf()`）；雙榜股票池加九倉持股、來源並行抓、逾時來源之後補抓最多 3 次並標未納入（12/29 根因：逐一抓、前幾倉逾時擠掉其餘）；今日建議新聞附台北日期＋來源、AI「留意」日期對不上由程式標待查證（`newsDates.ts`）；action-snapshots view=score 加 weeks。
+- 驗證：全套 1486 通過、預測標籤重構 427 組比對逐字相同、Sonnet 獨立驗證正式站通過（盤中欄位待 12/31 白天）。跨模型評測未跑（本機無 AI 金鑰）。
 
 ### 2026-12-30 14:20：報價備援、模擬倉檢查、雙榜待確認、今日建議存檔計分、布告欄固定段落（`c9e81a2` `61ae9a6` `d4ef715` `a47bff6` `2127320` `e2a6806`）
 - 13:00 證交所即時報價在 Vercel 中斷數分鐘，小奧退回 FBc66dde／FB18150143 → 新增 Yahoo 奇摩即時報價（StockServices，不延遲）當第二來源；持股沒即時K改用最後可用的今天報價檢查停損；手動 run 9 秒內沒完成回 pending＋runId；checkLog 記報價快照來源；布告欄盤中模擬倉段超過 2 分鐘就現抓。
