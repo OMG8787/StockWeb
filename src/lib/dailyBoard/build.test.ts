@@ -76,7 +76,7 @@ describe("每日布告欄清單", () => {
     expect(dailyBoardText({ ...late, time: "13:05", snapshotTime: "13:01" })).toContain("截至 13:05｜盤中即時、數字會變（模擬倉即時，其他段為 13:01 排程快照）");
     expect(text).not.toContain("1,234");
     expect(text).not.toContain("1,111");
-    expect(text).toContain("■ 小奧的模擬倉\n今日買賣");
+    expect(text).toContain("■ 今日九倉買賣\n今日買賣");
   });
 
   it("今日建議：評等、買點、現價、出場價", () => {
@@ -97,18 +97,50 @@ describe("每日布告欄清單", () => {
     expect(buildDailyBoard(input({ now: new Date("2027-01-02T03:00:00Z") })).phase).toBe("holiday");
   });
 
+  it("持倉比例：九倉總淨值、現金與股票比重、各檔佔比（BP81a6）", () => {
+    const base = input();
+    const b = buildDailyBoard(input({ sim: { ...base.sim!, cash: 420_000 } }));
+    // 2454 400股×1450＝580,000；2303 抓不到現價以成本 50×1000＝50,000；總淨值 1,050,000
+    expect(b.sim).toMatchObject({ totalEquity: 1_050_000, cash: 420_000, cashPct: 40, stockPct: 60 });
+    const text = dailyBoardText(b);
+    expect(text).toContain("■ 持倉比例\n九倉總淨值 1,050,000｜現金 420,000（40%）｜股票 60%\n・聯發科(2454) 佔 55.2%\n・聯發科(2303) 佔 4.8%（以成本估）");
+    // 段落順序固定
+    const order = ["■ 持倉比例", "■ 持股名稱、均價", "■ AI推薦", "■ 買賣建議整理", "■ 今日九倉買賣", "■ 風險提醒"].map((h) => text.indexOf(h));
+    expect(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1]))).toBe(true);
+  });
+
+  it("AI推薦：雙榜前 10 並列小奧分數與本站評等，分歧與待確認分開寫", () => {
+    const dual = {
+      date: "2026-12-29",
+      complete: true,
+      top: [
+        { symbol: "2330", name: "台積電", museScore: 88, museBuy: true, system: "建議買進", systemStatus: null },
+        { symbol: "2379", name: "瑞昱", museScore: 80, museBuy: true, system: "觀望", systemStatus: "防翻牌待確認" },
+      ],
+      museOnly: ["聯電(2303)"],
+      systemOnly: [],
+      pendingConfirm: ["瑞昱(2379)"],
+    };
+    const text = dailyBoardText(buildDailyBoard(input({ dual })));
+    expect(text).toContain("■ AI推薦（雙榜 12/29，小奧分數＋本站評等）\n・台積電(2330) 小奧 88（買）｜本站 建議買進\n・瑞昱(2379) 小奧 80（買）｜本站 觀望（防翻牌待確認）");
+    expect(text).toContain("分歧重點：小奧買、本站不買：聯電(2303)；本站待確認（已達門檻，不算分歧）：瑞昱(2379)");
+  });
+
   it("名單未產生與大盤閘門暫停", () => {
-    expect(dailyBoardText(buildDailyBoard(input({ action: null })))).toContain("■ 今日建議\n名單尚未產生");
+    expect(dailyBoardText(buildDailyBoard(input({ action: null })))).toContain("【今日建議】\n名單尚未產生");
     const paused = { ...action!, picks: [], ratings: [], marketPause: "大盤轉弱：本站暫停新的建議買進" };
     const text = dailyBoardText(buildDailyBoard(input({ action: paused })));
-    expect(text).toContain("■ 今日建議\n大盤轉弱：本站暫停新的建議買進");
+    expect(text).toMatch(/【今日建議[^】]*】\n大盤轉弱：本站暫停新的建議買進/);
     expect(text).not.toContain("目前沒有建議買進的股票");
   });
 
   it("純文字沒有 markdown 表格或標記；讀取失敗寫一句", () => {
     const text = dailyBoardText(buildDailyBoard(input({ sim: null })));
-    expect(text).not.toMatch(/^\s*\||\*\*|^#|---/m);
-    expect(text).toContain("■ 小奧的模擬倉\n資料讀取失敗");
+    expect(text).not.toMatch(/^\s*\||\*\*|^#/m);
+    // 段落分隔只用單獨一行 ---（BP81a6 指定），不能出現在其他文字裡
+    expect(text.split("\n").filter((l) => l.includes("---")).every((l) => l === "---")).toBe(true);
+    expect(text).toContain("■ 持倉比例\n資料讀取失敗");
+    expect(text).toContain("■ 今日九倉買賣\n資料讀取失敗");
   });
 
   describe("需要注意＋今日大事件", () => {
@@ -134,7 +166,7 @@ describe("每日布告欄清單", () => {
       expect(b.alerts[0].where).toEqual(["積極派", "今日建議"]);
       expect(b.alerts[1].where).toEqual(["小奧模擬倉"]);
       const text = dailyBoardText(b);
-      expect(text).toContain("■ 需要注意\n・【處置】台積電(2330)（積極派、今日建議）\n　即將處置 2026-12-30～2027-01-12");
+      expect(text).toContain("■ 風險提醒\n需要注意\n・【處置】台積電(2330)（積極派、今日建議）\n　即將處置 2026-12-30～2027-01-12");
       expect(text).not.toContain("昨天的利空");
       expect(text.indexOf("■ 需要注意")).toBeLessThan(text.indexOf("■ AI模擬組合"));
     });
@@ -151,13 +183,26 @@ describe("每日布告欄清單", () => {
         }),
       );
       expect(b.events.map((e) => e.title)).toEqual(["最重要", "次重要"]);
-      expect(dailyBoardText(b)).toContain("■ 今日大事件\n・最重要（中性｜2330）\n・次重要（利多）");
+      expect(dailyBoardText(b)).toContain("今日大事件\n・最重要（中性｜2330）\n・次重要（利多）");
     });
 
     it("沒資料時寫說明；處置資料抓不到要標示", () => {
       const text = dailyBoardText(buildDailyBoard(input({ riskFlags: null, news: [] })));
-      expect(text).toContain("■ 需要注意\n處置／注意股資料暫時抓不到\n清單上的股票目前沒有處置、注意或利空消息");
+      expect(text).toContain("■ 風險提醒\n需要注意\n處置／注意股資料暫時抓不到\n清單上的股票目前沒有處置、注意或利空消息");
       expect(text).toContain(`今天還沒有重要性 ${BOARD_EVENT_MIN_IMPORTANCE} 以上的新聞`);
     });
+  });
+});
+
+describe("AI 模擬組合空手原因（BP81a6）", () => {
+  it("積極派：今日建議暫停→沒有候選；保守派：列大盤規則與候選被擋原因", async () => {
+    const { idleReasonOf } = await import("./build");
+    const view = { enabled: true, started: true, startDay: "2026-12-29", holdings: [], trades: [], pending: [] } as never;
+    expect(idleReasonOf("aggressive", view, "大盤轉弱：跌破 60 日均線")).toBe("目前空手（2026-12-29 起跑）：候選來自今日建議，今日建議因大盤跌破 60 日線暫停，所以沒有可買的候選");
+    const cons = {
+      ...(view as object),
+      lastDecision: { notes: ["急跌避險中：持股壓在 3 檔內"], candidates: [{ symbol: "3029", name: "零壹", why: "只買把握程度高的" }, { symbol: "3005", name: "神基", why: "只買把握程度高的" }] },
+    } as never;
+    expect(idleReasonOf("conservative", cons, "x")).toBe("目前空手（2026-12-29 起跑）：急跌避險中：持股壓在 3 檔內；候選 2 檔都沒買：只買把握程度高的");
   });
 });

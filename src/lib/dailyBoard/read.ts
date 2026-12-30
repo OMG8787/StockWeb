@@ -6,7 +6,8 @@ import { SIM_PROFILE_IDS } from "@/lib/simPortfolio/profiles";
 import { getSimPortfolioView } from "@/lib/simPortfolio/view";
 import { livePricesWithTime } from "@/lib/strategy/simLive";
 import { listSimHistories, listSims } from "@/lib/strategy/store";
-import { boardWatchList, buildDailyBoard, buildSimSection, type BoardInput, type DailyBoard, type SimInput } from "./build";
+import { boardWatchList, buildDailyBoard, buildSimSection, type BoardDualSection, type BoardInput, type DailyBoard, type SimInput } from "./build";
+import { readBoardView } from "@/lib/dualBoard/report";
 import { readMuseNote } from "./note";
 import { getRiskLists, getStockRiskFlags } from "@/lib/data/events";
 import { listNews } from "@/lib/agentApi/newsStore";
@@ -34,6 +35,30 @@ async function readSim(): Promise<SimInput> {
     prices,
     priceAt,
     delayed,
+    cash: sims.reduce((a, x) => a + (Number.isFinite(x.cash) ? x.cash : 0), 0),
+  };
+}
+
+/** 雙榜前 10（最近一天）：小奧分數＋系統評等並列，分歧只列代號（BP81a6「■ AI推薦」） */
+export const BOARD_DUAL_TOP = 10;
+async function readDualTop(): Promise<BoardDualSection | null> {
+  const v = await readBoardView(null, BOARD_DUAL_TOP);
+  if (!v) return null;
+  const tag = (r: { symbol: string; name: string }) => `${r.name}(${r.symbol})`;
+  return {
+    date: v.date,
+    complete: v.progress.complete,
+    top: v.museBoard.map((r) => ({
+      symbol: r.symbol,
+      name: r.name,
+      museScore: r.muse?.score ?? null,
+      museBuy: !!r.muse?.buy,
+      system: r.system?.label ?? null,
+      systemStatus: r.system?.status && r.system.status.kind !== "buy" ? r.system.status.text.split("（")[0] : null,
+    })),
+    museOnly: v.divergence.museOnly.map(tag),
+    systemOnly: v.divergence.systemOnly.map(tag),
+    pendingConfirm: (v.divergence.pendingConfirm ?? []).map(tag),
   };
 }
 
@@ -61,7 +86,7 @@ const NEWS_READ_LIMIT = 200;
 
 async function compute(): Promise<DailyBoard> {
   const now = new Date();
-  const [ai, action, sim, museNote, news] = await Promise.all([
+  const [ai, action, sim, museNote, news, dual] = await Promise.all([
     // tradeLimit 只要夠涵蓋當天的成交；帶了它就不讀封存依據
     Promise.all(SIM_PROFILE_IDS.map(async (profile) => ({ profile, view: await getSimPortfolioView({ profile, tradeLimit: 100 }).catch(() => null) }))),
     readAction(now).catch(() => ({ action: null, pickPrices: new Map<string, number>() })),
@@ -73,8 +98,9 @@ async function compute(): Promise<DailyBoard> {
     listNews({ since: taipeiDayKey(now), channel: "news", limit: NEWS_READ_LIMIT })
       .then((r) => r.items)
       .catch(() => null),
+    readDualTop().catch(() => null),
   ]);
-  const input: BoardInput = { now, ai, ...action, sim, museNote, news };
+  const input: BoardInput = { now, ai, ...action, sim, museNote, news, dual };
   // 先組一次拿到清單上的股票，再查這些股票的處置／注意旗標（只查清單上的，不掃全市場）。
   const symbols = [...boardWatchList(buildDailyBoard(input)).keys()];
   const [riskFlags, riskPartial] = await Promise.all([

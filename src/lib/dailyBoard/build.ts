@@ -40,6 +40,8 @@ export interface BoardHolding {
   pnlPct: number | null;
   /** true＝抓不到現價，以成本估 */
   atCost?: boolean;
+  /** 佔九倉合計總淨值的比例（%，市值＝股數×現價，抓不到用成本） */
+  weightPct?: number;
   /** 現價的報價時間（台北 HH:MM:SS）；以成本估時沒有 */
   priceAt?: string;
   /** true＝現價是延遲報價（證交所與即時備援都抓不到，Yahoo 延遲約 20 分鐘） */
@@ -81,6 +83,21 @@ export interface BoardSimSection {
   note?: string;
   trades: BoardTrade[];
   holdings: BoardHolding[];
+  /** 持倉比例（BP81a6）：九倉合計總淨值＝現金＋Σ股數×現價（現價抓不到用成本）、現金與股票佔比（%）；沒有現金資料時不帶 */
+  totalEquity?: number;
+  cash?: number;
+  cashPct?: number;
+  stockPct?: number;
+}
+
+/** 雙榜前 10（BP81a6「■ AI推薦」）：小奧分數＋系統評等並列、分歧重點 */
+export interface BoardDualSection {
+  date: string;
+  complete: boolean;
+  top: Array<{ symbol: string; name: string; museScore: number | null; museBuy: boolean; system: string | null; systemStatus: string | null }>;
+  museOnly: string[];
+  systemOnly: string[];
+  pendingConfirm: string[];
 }
 
 /** 需要注意的一檔（同一檔多個原因各一筆）。where＝在哪些清單上出現。 */
@@ -120,6 +137,8 @@ export interface DailyBoard {
   ai: BoardAiSection[];
   recommend: BoardPickSection;
   sim: BoardSimSection;
+  /** 雙榜前 10；還沒有雙榜紀錄是 null */
+  dual?: BoardDualSection | null;
   /** 需要注意（處置／注意股、利空或背離新聞） */
   alerts: BoardAlert[];
   /** 處置／注意股資料抓不到或不完整時的說明 */
@@ -141,6 +160,8 @@ export interface SimInput {
   priceAt?: Map<string, string>;
   /** 現價是延遲報價的 key */
   delayed?: Set<string>;
+  /** 所有倉的現金合計（算持倉比例用） */
+  cash?: number;
 }
 
 export interface BoardInput {
@@ -152,6 +173,7 @@ export interface BoardInput {
   pickPrices: Map<string, number>;
   /** null＝讀取失敗 */
   sim: SimInput | null;
+  dual?: BoardDualSection | null;
   /** 小奧寫入的段落（沒有或讀取失敗＝null／省略） */
   museNote?: MuseNote | null;
   /** 清單股票的處置／注意旗標（只有被列的才在 Map 裡）；null＝抓不到；省略＝沒查 */
@@ -178,15 +200,32 @@ export function boardPhase(now: Date): DailyBoard["phase"] {
 
 const toTrade = (t: BoardTrade): BoardTrade => ({ side: t.side, symbol: t.symbol, name: t.name, shares: t.shares, price: t.price });
 
-export function buildAiSection({ profile, view }: AiInput, day: string): BoardAiSection {
+/**
+ * 起跑後空手（沒有持股、今天沒成交、沒有委託）時的一句原因（BP81a6／2026-12-30 董峻宏：「積極派／保守派連日 0 持股 0 交易，請查明」）：
+ * 規則本身沒壞，只是條件沒觸發——積極派候選＝今日建議（大盤閘門暫停就沒有候選）；保守派列最近一次逐檔決策的大盤規則與候選被擋的原因。
+ */
+export function idleReasonOf(profile: SimProfileId, view: NonNullable<AiInput["view"]>, actionPause: string | null): string {
+  const parts: string[] = [];
+  if (profile === "aggressive" && actionPause) parts.push("候選來自今日建議，今日建議因大盤跌破 60 日線暫停，所以沒有可買的候選");
+  const ld = view.lastDecision;
+  if (ld?.notes?.length) parts.push(...ld.notes);
+  const whys = [...new Set((ld?.candidates ?? []).map((c) => c.why).filter(Boolean))];
+  if (whys.length) parts.push(`候選 ${ld!.candidates.length} 檔都沒買：${whys.slice(0, 2).join("；")}`);
+  if (!parts.length && (view.tick?.note || view.lastRun?.note)) parts.push((view.tick?.note || view.lastRun?.note)!);
+  return `目前空手（${view.startDay ?? "—"} 起跑）${parts.length ? `：${parts.join("；")}` : ""}`;
+}
+
+export function buildAiSection({ profile, view }: AiInput, day: string, actionPause: string | null = null): BoardAiSection {
   const base: BoardAiSection = { profile, label: BOARD_PROFILE_LABEL[profile], dayReturnPct: null, trades: [], pending: [], holdings: [] };
   if (!view) return { ...base, note: "資料讀取失敗，稍後再試" };
   if (!view.enabled) return { ...base, note: "模擬組合目前未啟用" };
   if (!view.started) {
     return { ...base, note: profile === "muse" ? (view.proposal ? "提案已送出，下一個盤中時點起跑" : "目前沒有提案") : "尚未起跑" };
   }
+  const idle = !(view.holdings ?? []).length && !(view.pending ?? []).length && !(view.trades ?? []).some((t) => t.day === day && t.status !== "rejected");
   return {
     ...base,
+    ...(idle ? { note: idleReasonOf(profile, view, actionPause) } : {}),
     dayReturnPct: view.perf?.dayReturnPct ?? null,
     trades: (view.trades ?? []).filter((t) => t.day === day && t.status !== "rejected").map(toTrade).reverse(),
     pending: (view.pending ?? []).map((p) => ({ side: p.side, symbol: p.symbol, name: p.name, shares: p.shares, price: 0 })),
@@ -221,7 +260,13 @@ export function buildSimSection(sim: SimInput | null, day: string): BoardSimSect
   if (!sim) return { note: "資料讀取失敗，稍後再試", trades: [], holdings: [] };
   const rows = valueSim({ cash: 0, initialCash: 0, positions: mergePositions(sim.positions) }, (k) => sim.prices.get(k)).rows;
   rows.sort((a, b) => b.value - a.value);
+  const stockValue = rows.reduce((a, r) => a + r.value, 0);
+  const total = sim.cash != null ? sim.cash + stockValue : null;
+  const pctOf = (v: number) => (total && total > 0 ? Math.round((v / total) * 1000) / 10 : undefined);
   return {
+    ...(total != null && total > 0
+      ? { totalEquity: Math.round(total), cash: Math.round(sim.cash!), cashPct: pctOf(sim.cash!), stockPct: pctOf(stockValue) }
+      : {}),
     trades: sim.trades.filter((t) => t.day === day && !t.void).map(toTrade),
     holdings: rows.map((r) => ({
       symbol: r.symbol,
@@ -230,6 +275,7 @@ export function buildSimSection(sim: SimInput | null, day: string): BoardSimSect
       avgCost: Math.round(r.avgCost * 100) / 100,
       price: r.price ?? Math.round(r.avgCost * 100) / 100,
       pnlPct: r.pnlPct == null ? null : Math.round(r.pnlPct * 100) / 100,
+      ...(pctOf(r.value) != null ? { weightPct: pctOf(r.value) } : {}),
       ...(r.price == null ? { atCost: true } : priceAtOf(sim.priceAt?.get(`${r.market}:${r.symbol}`))),
       ...(r.price != null && sim.delayed?.has(`${r.market}:${r.symbol}`) ? { priceDelayed: true } : {}),
     })),
@@ -324,8 +370,8 @@ export function buildDailyBoard(input: BoardInput): DailyBoard {
   const day = taipeiDayKey(input.now);
   const phase = boardPhase(input.now);
   const holiday = twHolidayNameOn(day);
-  const ai = input.ai.map((a) => buildAiSection(a, day));
   const recommend = buildPickSection(input.action, input.pickPrices);
+  const ai = input.ai.map((a) => buildAiSection(a, day, recommend.pause ?? null));
   const sim = buildSimSection(input.sim, day);
   const alertsNote =
     input.riskFlags === null ? "處置／注意股資料暫時抓不到" : input.riskPartial ? "處置／注意股資料不完整（上市或上櫃有一邊暫時抓不到）" : undefined;
@@ -341,6 +387,7 @@ export function buildDailyBoard(input: BoardInput): DailyBoard {
     ...(alertsNote ? { alertsNote } : {}),
     events: buildEvents(input.news, day),
     museNote: input.museNote ?? null,
+    dual: input.dual ?? null,
   };
 }
 
@@ -368,20 +415,53 @@ function holdingLines(holdings: BoardHolding[]): string[] {
   ];
 }
 
+/**
+ * 純文字版（LINE 群組直接貼）。區塊順序與標題固定（BP81a6，2026-12-30 董峻宏：供本人、LINE 與其他 AI 依區塊抓取，標題不可任意改名）：
+ * 持倉比例 → 持股名稱、均價 → --- → AI推薦（雙榜前 10）→ --- → 買賣建議整理（今日建議＋AI 模擬組合三派）→ 今日九倉買賣 → 風險提醒（需要注意＋今日大事件）→ 小奧最新名單 → 免責。
+ */
 export function dailyBoardText(b: DailyBoard): string {
   const [y, m, d] = b.date.split("-").map(Number);
   const out: string[] = [`【每日布告欄清單】${m}/${d}（${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}）`, `截至 ${b.time}｜${b.phaseLabel}${b.snapshotTime ? `（模擬倉即時，其他段為 ${b.snapshotTime} 排程快照）` : ""}`];
 
-  out.push("", "■ 需要注意");
-  if (b.alertsNote) out.push(b.alertsNote);
-  if (!b.alerts?.length) out.push("清單上的股票目前沒有處置、注意或利空消息");
-  for (const a of b.alerts ?? []) out.push(`・【${a.kind}】${stock(a)}（${a.where.join("、")}）`, `　${a.text}`);
+  // 一、持倉比例＋持股
+  out.push("", "■ 持倉比例");
+  if (b.sim.note) out.push(b.sim.note);
+  else if (b.sim.totalEquity == null) out.push("持倉比例暫缺（現金資料讀取失敗）");
+  else {
+    out.push(`九倉總淨值 ${num(b.sim.totalEquity)}｜現金 ${num(b.sim.cash ?? 0)}（${b.sim.cashPct ?? 0}%）｜股票 ${b.sim.stockPct ?? 0}%`);
+    for (const h of b.sim.holdings) out.push(`・${stock(h)} 佔 ${h.weightPct ?? 0}%${h.atCost ? "（以成本估）" : ""}`);
+  }
+  out.push("", "■ 持股名稱、均價");
+  if (b.sim.note) out.push(b.sim.note);
+  else out.push(...holdingLines(b.sim.holdings));
 
-  out.push("", "■ 今日大事件");
-  if (!b.events?.length) out.push(`今天還沒有重要性 ${BOARD_EVENT_MIN_IMPORTANCE} 以上的新聞`);
-  for (const e of b.events ?? []) {
-    const tag = [e.sentiment, e.verdict === "背離" ? "股價背離" : null].filter(Boolean).join("、");
-    out.push(`・${e.title}（${tag}${e.symbols.length ? `｜${e.symbols.slice(0, 4).join("、")}` : ""}）`);
+  // 二、AI推薦（雙榜前 10）
+  out.push("", "---", "", `■ AI推薦${b.dual ? `（雙榜 ${b.dual.date.slice(5).replace("-", "/")}${b.dual.complete ? "" : "，計算中"}，小奧分數＋本站評等）` : ""}`);
+  if (!b.dual) out.push("還沒有雙榜紀錄（交易日 16:50 後計算）");
+  else {
+    for (const t of b.dual.top)
+      out.push(`・${stock(t)} 小奧 ${t.museScore ?? "—"}${t.museBuy ? "（買）" : ""}｜本站 ${t.system ?? "—"}${t.systemStatus ? `（${t.systemStatus}）` : ""}`);
+    const div = [
+      b.dual.museOnly.length ? `小奧買、本站不買：${b.dual.museOnly.join("、")}` : "",
+      b.dual.pendingConfirm.length ? `本站待確認（已達門檻，不算分歧）：${b.dual.pendingConfirm.join("、")}` : "",
+      b.dual.systemOnly.length ? `本站買、小奧不買：${b.dual.systemOnly.join("、")}` : "",
+    ].filter(Boolean);
+    out.push(`分歧重點：${div.length ? div.join("；") : "沒有分歧"}`);
+  }
+
+  // 三、買賣建議整理
+  out.push("", "---", "", "■ 買賣建議整理");
+  const r = b.recommend;
+  out.push(`【${r.title}${r.listAt ? `｜名單 ${r.listAt}` : ""}】`);
+  if (r.note) out.push(r.note);
+  else {
+    if (r.pause) out.push(r.pause);
+    if (!r.picks.length && !r.pause) out.push("目前沒有建議買進的股票");
+    for (const p of r.picks) {
+      out.push(`・${stock(p)} ${p.rating}${p.confidence ? `（把握${p.confidence}）` : ""}`);
+      const zone = p.zone ? `${num(p.zone.low)}～${num(p.zone.high)}` : "—";
+      out.push(`　買點 ${zone}｜現 ${p.price == null ? "—" : num(p.price)}｜出場 ${p.exit == null ? "—" : num(p.exit)}`);
+    }
   }
   for (const s of b.ai) {
     out.push("", `■ AI模擬組合｜${s.label}`);
@@ -395,22 +475,23 @@ export function dailyBoardText(b: DailyBoard): string {
     out.push(...holdingLines(s.holdings));
   }
 
-  const r = b.recommend;
-  out.push("", `■ ${r.title}`);
-  if (r.note) out.push(r.note);
-  else {
-    if (r.pause) out.push(r.pause);
-    if (!r.picks.length && !r.pause) out.push("目前沒有建議買進的股票");
-    for (const p of r.picks) {
-      out.push(`・${stock(p)} ${p.rating}${p.confidence ? `（把握${p.confidence}）` : ""}`);
-      const zone = p.zone ? `${num(p.zone.low)}～${num(p.zone.high)}` : "—";
-      out.push(`　買點 ${zone}｜現 ${p.price == null ? "—" : num(p.price)}｜出場 ${p.exit == null ? "—" : num(p.exit)}`);
-    }
-  }
-
-  out.push("", "■ 小奧的模擬倉");
+  // 四、今日九倉買賣
+  out.push("", "■ 今日九倉買賣");
   if (b.sim.note) out.push(b.sim.note);
-  else out.push(...tradeLines(b.sim.trades), ...holdingLines(b.sim.holdings));
+  else out.push(...tradeLines(b.sim.trades));
+
+  // 五、風險提醒（需要注意＋今日大事件）
+  out.push("", "■ 風險提醒");
+  out.push("需要注意");
+  if (b.alertsNote) out.push(b.alertsNote);
+  if (!b.alerts?.length) out.push("清單上的股票目前沒有處置、注意或利空消息");
+  for (const a of b.alerts ?? []) out.push(`・【${a.kind}】${stock(a)}（${a.where.join("、")}）`, `　${a.text}`);
+  out.push("今日大事件");
+  if (!b.events?.length) out.push(`今天還沒有重要性 ${BOARD_EVENT_MIN_IMPORTANCE} 以上的新聞`);
+  for (const e of b.events ?? []) {
+    const tag = [e.sentiment, e.verdict === "背離" ? "股價背離" : null].filter(Boolean).join("、");
+    out.push(`・${e.title}（${tag}${e.symbols.length ? `｜${e.symbols.slice(0, 4).join("、")}` : ""}）`);
+  }
 
   if (b.museNote) {
     const t = new Date(b.museNote.updatedAt);
