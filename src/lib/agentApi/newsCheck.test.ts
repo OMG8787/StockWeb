@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSymbol } from "@/lib/data/symbols";
-import { checkNews, isEarningsWarningNews, isNoQuoteFlag, newsTimelinePath, symbolFormatIssue, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
+import { checkNews, isEarningsWarningNews, isUnverifiedClaimNews, isNoQuoteFlag, newsTimelinePath, symbolFormatIssue, symbolVerdict, type NewsQuoteSnap } from "./newsCheck";
 import { mergeTimeline, parseNewsInput, parseTimelineDays, timelineRelevance } from "./newsStore";
 
 const q = (changePercent: number): NewsQuoteSnap => ({ symbol: "2330", name: "台積電", price: 1000, changePercent });
@@ -171,5 +171,30 @@ describe("timelineRelevance（港股混入 ETF 持股頁與同名公司）", () 
     expect(us("Nvidia beats estimates")).toBe(true);
     expect(us("Apple launches iPhone")).toBe(false);
     expect(timelineRelevance("2330", "台積電", "TW")("任何標題")).toBe(true);
+  });
+});
+
+describe("宣稱未證實、市場未買單（2026-12-30 FB56dae）", () => {
+  const ase: NewsQuoteSnap = { symbol: "3711", name: "日月光投控", price: 520, changePercent: 4.42, tradeDate: "2026-12-29" };
+  const at = new Date("2026-12-29T15:59:00Z");
+  const base = { sentiment: "negative" as const, publishedAt: "2026-12-29T01:31:00Z", symbols: ["3711"] };
+  it("勒索集團點名、無入侵證據＋大漲：claimUnverified、附時間軸、不寫「消息有誤」", () => {
+    const r = checkNews({ ...base, title: "勒索集團點名台積電、AMD、日月光等8家科技廠，無入侵證據" }, new Map([["3711", ase]]), at);
+    expect(r.verdict).toBe("背離");
+    expect(r.symbols[0].claimUnverified).toBe(true);
+    expect(r.symbols[0].timeline).toBe(newsTimelinePath("3711"));
+    expect(r.flags[0]).toContain("宣稱未證實、市場未買單");
+    expect(r.flags[0]).not.toContain("消息有誤");
+  });
+  it("關鍵字判斷；獲利警告優先；一般利空照舊", () => {
+    expect(isUnverifiedClaimNews({ title: "網傳某廠將裁員" })).toBe(true);
+    expect(isUnverifiedClaimNews({ title: "X", summary: "消息尚未證實" })).toBe(true);
+    expect(isUnverifiedClaimNews({ title: "美國對中國加徵關稅" })).toBe(false);
+    const w = checkNews({ ...base, title: "獲利警告 傳聞淨利大減" }, new Map([["3711", ase]]), at);
+    expect(w.symbols[0].pricedIn).toBe(true);
+    expect(w.symbols[0].claimUnverified).toBeUndefined();
+    const g = checkNews({ ...base, title: "美國對中國加徵關稅" }, new Map([["3711", ase]]), at);
+    expect(g.symbols[0].claimUnverified).toBeUndefined();
+    expect(g.flags[0]).toContain("消息有誤");
   });
 });

@@ -251,5 +251,5 @@ describe("雙榜：排程入口", () => {
     expect(await runDualBoardDue(tp("2026-12-29T10:00:00"))).toContain("略過：非計算時段");
     expect(await runDualBoardDue(tp("2026-12-29T15:00:00"))).toContain("略過：非計算時段");
     expect(spy).not.toHaveBeenCalled();
-  });
+  }, 20_000); // 全套負載下第一次 import 會超過預設 5 秒（12/30 實測 6.1 秒）
 });

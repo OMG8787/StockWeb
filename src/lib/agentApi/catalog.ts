@@ -103,7 +103,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。消息屬未經證實的宣稱（無證據、未證實、傳聞、網傳、勒索集團點名等）且背離時，flags 改寫「宣稱未證實、市場未買單」（不代表消息寫錯），check.symbols 該檔加 claimUnverified: true 與 timeline。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
@@ -528,6 +528,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-30",
+    catalogVersion: "c5342aee9c26",
+    items: [
+      "POST /api/agent/news：未經證實的宣稱（標題、摘要或 tags 含無證據、未證實、傳聞、網傳、勒索集團點名等）股價反向達背離時，flags 寫「宣稱未證實、市場未買單」，跟一般背離分開；check.symbols 該檔附 claimUnverified: true 與 timeline（公司若發重訊證實或否認，台股會出現在時間軸的 official）。",
+    ],
+  },
   {
     date: "2026-12-29",
     catalogVersion: "7eb32c2e4ce3",

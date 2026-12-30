@@ -109,6 +109,16 @@ export function isEarningsWarningNews(item: { title?: string; summary?: string; 
   return NEWS_EARNINGS_WARNING_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
 }
 
+/**
+ * 未經證實的宣稱（勒索集團點名、傳聞、網傳）。2026-12-30 小奧回報 FB56dae：勒索集團點名台積電、日月光「無入侵證據」，
+ * 日月光當天 +4.42%。這種背離多半是市場不採信，不代表消息寫錯；要跟一般背離分開標示，並附時間軸等公司證實或否認。
+ */
+export const NEWS_UNVERIFIED_CLAIM_PATTERN = /無(入侵)?證據|未經?證實|尚未證實|未獲證實|未經查證|傳聞|網傳|謠傳|謠言|勒索集團.{0,6}(點名|宣稱|聲稱)|unverified|unconfirmed|allegedly|rumou?r/i;
+
+export function isUnverifiedClaimNews(item: { title?: string; summary?: string; tags?: string[] }): boolean {
+  return NEWS_UNVERIFIED_CLAIM_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
+}
+
 /** 公告時間軸預設天數（GET /api/agent/news?symbol=…&timeline=天數）。 */
 export const NEWS_TIMELINE_DAYS = 30;
 export const NEWS_TIMELINE_MAX_DAYS = 90;
@@ -132,7 +142,9 @@ export interface NewsSymbolCheck {
   reason?: string;
   /** 獲利警告但股價大漲＝可能利空已提前反映（2026-12-29 FB901fe1ed）；只在這種背離時出現。 */
   pricedIn?: true;
-  /** 近 30 日公告時間軸的網址（只在 pricedIn 時附）。 */
+  /** 消息屬未經證實的宣稱、股價反向＝市場未買單（2026-12-30 FB56dae）；只在這種背離時出現。 */
+  claimUnverified?: true;
+  /** 近 30 日公告時間軸的網址（pricedIn 或 claimUnverified 時附）。 */
   timeline?: string;
 }
 
@@ -184,6 +196,7 @@ export function checkNews(
   const flags: string[] = [];
   const digest = isDigestNews(item);
   const warning = isEarningsWarningNews(item);
+  const unverified = isUnverifiedClaimNews(item);
   if (digest) flags.push("彙整型消息（週報／月報）：時間尺度跟單日漲跌不同，不用單日漲跌判一致或背離；要驗證請比對同期間漲跌");
   // 同一則新聞、同一個交易日的代號一律套同一個「是否在成交之後才發布」判斷（FB6a2816：不能一檔待驗證、另一檔背離）
   const afterDays = new Set(item.symbols.map((sym) => quotes.get(sym) ?? null).filter((q) => publishedAfterQuote(item.publishedAt, q)).map((q) => quoteDay(q)));
@@ -198,6 +211,7 @@ export function checkNews(
         ? { verdict: "無法比對" as const, reason: "消息在最近一次成交之後才發布，待下一個交易時段驗證" }
         : judgeSymbol(sentiment, q);
     let pricedIn = false;
+    let claimUnverified = false;
     if (!q) {
       const bad = symbolFormatIssue(sym, knownTw);
       flags.push(bad ? `${NEWS_FLAG_BAD_FORMAT}：${sym}（${bad}）` : `${NEWS_FLAG_NO_QUOTE}：${sym}（來源這次沒給報價；代號不存在也會這樣）`);
@@ -210,10 +224,19 @@ export function checkNews(
       flags.push(
         `獲利警告但股價大漲：${q.name}(${sym}) ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。可能利空已提前反映（先前已公告減值、停產或預警，警告本身成了利空出盡），或市場看好切割虧損業務、同族群反彈帶動；請對照近 ${NEWS_TIMELINE_DAYS} 日公告時間軸 GET ${newsTimelinePath(sym)}`,
       );
+    } else if (verdict === "背離" && unverified) {
+      claimUnverified = true;
+      flags.push(
+        `宣稱未證實、市場未買單：${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。消息本身是未經證實的宣稱（無證據、傳聞），股價反向多半是市場不採信，不代表消息寫錯；公司若發公告證實或否認，會出現在近 ${NEWS_TIMELINE_DAYS} 日時間軸 GET ${newsTimelinePath(sym)}`,
+      );
     } else if (verdict === "背離") {
       flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }
-    const extra = pricedIn ? { pricedIn: true as const, timeline: newsTimelinePath(sym) } : {};
+    const extra = pricedIn
+      ? { pricedIn: true as const, timeline: newsTimelinePath(sym) }
+      : claimUnverified
+        ? { claimUnverified: true as const, timeline: newsTimelinePath(sym) }
+        : {};
     return q
       ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict, reason, ...extra }
       : { symbol: sym, found: false, sentiment, verdict, reason };

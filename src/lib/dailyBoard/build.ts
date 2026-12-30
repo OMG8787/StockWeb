@@ -279,7 +279,7 @@ export function buildAlerts(
       const w = watch.get(symbol);
       if (!w) continue;
       const c = n.check?.symbols.find((x) => x.symbol.toUpperCase() === symbol);
-      if (c?.verdict === "背離") out.push({ symbol, name: w.name, kind: "消息背離", text: `${n.title}（${c.reason ?? "消息與股價方向相反"}${c.pricedIn ? "；獲利警告但大漲，可能利空已提前反映" : ""}）`, where: w.where });
+      if (c?.verdict === "背離") out.push({ symbol, name: w.name, kind: "消息背離", text: `${n.title}（${c.reason ?? "消息與股價方向相反"}${c.pricedIn ? "；獲利警告但大漲，可能利空已提前反映" : c.claimUnverified ? "；宣稱未證實，市場未買單" : ""}）`, where: w.where });
       else if (n.sentiment === "negative") out.push({ symbol, name: w.name, kind: "利空新聞", text: n.title, where: w.where });
     }
   }
