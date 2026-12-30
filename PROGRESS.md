@@ -217,15 +217,14 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - **上櫃股收盤後價格跳回昨收** → 前一晚的快取寬限 3 天被沿用；加「最近一次開盤」下限 staleFloorMs。→ 2026-12-23，PROGRESS-ARCHIVE.md 搜尋「staleFloorMs」。
 - **期貨／美元指數的日期出現週日、預測計分用到盤中價、週一收盤被蓋掉** → 美東 18:00 開的夜盤屬於下一個交易日；用 markets.ts tradingDateKey（=F 與 DX-Y.NYB），不要直接用 exchangeDateKey。→ 2026-12-28，回報 FB7f120a42d9274286、commit `66f97cb`。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-30 13:10 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-30 14:20 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
 **▶ 下次接手先做（12/29 20:25 更新）**
-00. **12/30 13:10 待辦（Austin 12/30 回報，未完成的逐條）**：
-   - FB8ae9fd／FBc6bf1c（自動檢查跳過）根因已修（下面工作日誌 13:05），剩：需求 3 手動 POST /api/strategy/sims/{id}/run 10 秒內回應或改回 runId 可查；需求 4 checkLog 記每輪報價快照時間與來源。做完 resolve 兩筆。
-   - FBba4bc6（報價來源切換 Yahoo 時 changePercent 沿用前一日基準）：twDelayedFallback（quote.ts）的 prevClose 改用前一交易日官方收盤、quote 加 prevCloseDate；sim 明細 equityLive 附報價覆蓋組成（今日／延遲／昨收檔數）、列表 dataStale。
-   - FB7e4c93（雙榜分歧標示）：dual-board divergence 加 reason（anti_flip_pending 附確認進度、veto、against、score_gap），text 寫「系統待確認（已達門檻）」；計分可分開統計。案例 2379 support3 against0 卻 avoid、4540 真分歧。
-   - 待小奧驗收：FBc66dde、FB18150143、FB56dae（改口徑 (2) 只套新寫入）、FB3721c721、FB2f01b670；FB48d807 標不處理（請小奧用 symbolSentiments）。
-   - 13:40 午班起 daily-board holdings 應有 priceAt；明天 08:30 起看自動檢查 checkLog scanned／lastQuoteAt 是否正常。
+00. **12/30 14:20 狀態（12/30 回報全部處理完、標已完成，等小奧 12/31 盤中驗收）**：
+   - 已標已完成待驗收：FBc66dde、FB18150143（兩筆原為退回重改）、FB8ae9fd、FBc6bf1c、FBba4bc6、FB7e4c93、FBcb7e68、FB2f01b670、FB3721c721；布告欄 BP81a6、BPa3908bbc8fae41ef 已回覆並標讀。
+   - **12/31 盤中要看**：Yahoo 奇摩即時備援（quote realtimeSource=yahoo-tw）、持股無即時K仍檢查停損、手動 run 9 秒回 pending＋runId、布告欄模擬倉段 ≤2 分鐘新鮮、09:05 後 GET /api/agent/action-snapshots 有第一份存檔（12/30 班次 14:13 才換新程式，今天沒存到）、daily-board text 持倉比例有數字與 AI推薦有雙榜前 10。
+   - **還沒做（BP81a6／FBcb7e68／FB7e4c93 剩下的）**：①布告欄「■ 預測重點」段；②買賣建議整理補「先不要買／不建議追與理由、撰寫模型」；③雙榜股票池納入今日建議與九倉候選（逾時未納入要標示）；④FBcb7e68 需求 5 AI 文字引用新聞附日期、需求 6 週檢視（暫用 action-snapshots view=score&from=&to=）。
+   - FB56dae（改口徑 (2) 只套新寫入）仍待小奧驗收；FB48d807 已標不處理。
 0. 12/29 20:25 完成：FB901fe1ed（獲利警告但大漲提示＋公告時間軸 `8290309` `795b978`）、FBc40228e6（雙榜 60/60 算完）都已標完成、布告欄 BP6d8ea48a 已公告。⚠️ **GitHub 定時排程不可靠**：heavy-jobs `*/30` 三小時零次、每日歸檔晚 3～8 小時 → `89da753` 改非整點並給 market-jobs 早班加 07:37～12:40 多個備援。**12/30 07:40 起先看 market-jobs 有沒有準時起跑，沒有就 `gh workflow run market-jobs.yml` 手動觸發**；✅ 12/29 22:55 使用者已設好 cron-job.org 觸發 GitHub（fine-grained 權杖 cron-job-dispatch：只限 StockWeb、Actions 讀寫、永不過期；POST /repos/OMG8787/StockWeb/actions/workflows/<檔>/dispatches，body {"ref":"claude/relaxed-curie-c69kp0"}）：重工作 heavy-jobs.yml `13,43 * * * *`（Test run 204、GitHub 14:43:44Z 實際觸發）、早班 market-jobs.yml `50 7 * * 1-5`、午班 `40 13 * * 1-5`、夜間警示 `5 22,23 * * 1-5`，時區 Asia/Taipei；舊「股情雷達 台股時段」維持停用。GitHub 自己的 cron 保留當備援（concurrency 只跑一班）。注意：GitHub 回應標 API 版本 2022-11-28 Sunset 2028-03-10，之前要加 X-GitHub-Api-Version 新版標頭。改分支名稱時 cron-job.org 4 個工作的 body 都要改。
 1. 12/29 晚上做完、已上線（皆 push、全套 1445 通過）：①今日建議名單改存 Turso 兩邊共用（`32a474e`，`action-list-shared:v11:*`、lib/data/durable.ts）；②每日布告欄清單加「需要注意＋今日大事件」、改 GitHub 每輪排程後存快照 `daily-board:snapshot:v1`、API 直接回（`ceab483`，catalog 35643c6c46da，布告欄已公告）；③處置／注意股原因去 HTML（`9685272`）。使用者 12/29 原話：「整理每日清單、整理需要注意、整理大事件，然後定時會派AI打API來拿資料，此API進來後就直接吐資料」；決定權限維持「API 串接／服務金鑰」，沒有改成免登入。
 2. ✅ 雙榜已算完（手動觸發），FBc40228e6 已標完成；權重自動調整仍在長期待辦。
@@ -327,6 +326,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 **環境注意**：VSCode 擴充版讀不到用量 %，使用者會口頭告知；多個 agent 平行約 1.5～2 小時撞 session 上限。本機 IP 易被 mis.twse／TPEx 擋（併發評測），評測一次只開一個程序；Gemini Lite 本機金鑰 10/7 額度已用完。
 
 ## AI 回饋檢查紀錄（CLAUDE.md「AI 回饋自動檢查」）
+- 2026-12-30T06:15:00Z：新回饋 0；待處理 9 筆全部標已完成（見接手狀態 00）；布告欄未讀 2（BP81a6、BPa3908bbc8fae41ef）已回並標讀。
 - 2026-12-30T04:38:35Z：新回饋 6（FB48d807 不處理、FB7e4c93、FBc66dde 已完成、FBc6bf1c／FB8ae9fd 部分、FBba4bc6）＋FB56dae 退回改口徑 (2) 已回；FB18150143 已完成；待辦見接手狀態 00。布告欄未讀 0。
 - 2026-12-30T00:40:00Z：新回饋 1＝FB56dae（勒索集團點名無證據卻大漲）→ `2d4777f` 標已完成；待處理 3＝FB18150143、FB2f01b670、FB3721c721 等今天盤中驗證；布告欄未讀 0。
 - 2026-12-29T12:08:00Z：新回饋 0、布告欄未讀 0、Muse 提案 0；待處理仍 5 筆（同接手狀態「下次接手先做」第 2～4 點）。
@@ -356,6 +356,11 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-30 14:20：報價備援、模擬倉檢查、雙榜待確認、今日建議存檔計分、布告欄固定段落（`c9e81a2` `61ae9a6` `d4ef715` `a47bff6` `2127320` `e2a6806`）
+- 13:00 證交所即時報價在 Vercel 中斷數分鐘，小奧退回 FBc66dde／FB18150143 → 新增 Yahoo 奇摩即時報價（StockServices，不延遲）當第二來源；持股沒即時K改用最後可用的今天報價檢查停損；手動 run 9 秒內沒完成回 pending＋runId；checkLog 記報價快照來源；布告欄盤中模擬倉段超過 2 分鐘就現抓。
+- FBba4bc6 延遲備援昨收改官方前一交易日＋prevCloseDate；FB7e4c93 雙榜 status／pendingConfirm；FBcb7e68 今日建議每日存檔＋1／5／20 日計分（/api/agent/action-snapshots）、learning sample；BP81a6 布告欄改固定段落（持倉比例 → 持股 → AI推薦 → 買賣建議 → 九倉買賣 → 風險提醒）。
+- 驗證：全套 191 檔 1478 測試通過、tsc／eslint 乾淨；正式站 dual-board pendingConfirm＝2379、6285，learning sample 正常；market-jobs 班次 14:13 重開換新程式（舊班次的快照缺持倉比例／雙榜）。
 
 ### 2026-12-30 13:05：盤中報價延遲根因修正（`0024a33` `269fc0e` `d5c65c9`，FB8ae9fd／FBc6bf1c／FBc66dde／FB18150143）
 - 根因：①12/29 起盤中自動檢查與每日布告欄改在 GitHub Actions 跑，報價只拿到 Yahoo 延遲約 20 分鐘的價（被 liveQuoteOnly 擋掉）→ 自動檢查整輪「抓不到今天即時K」、停損沒檢查、布告欄全部以成本估；②正式站手動 run 走單檔 getQuote 時 SWR 只等 1.5 秒，回抓取超過 150 秒的舊值被標 stale → 覆蓋率 5%↔95% 跳。
