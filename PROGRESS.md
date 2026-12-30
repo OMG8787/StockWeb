@@ -217,13 +217,16 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - **上櫃股收盤後價格跳回昨收** → 前一晚的快取寬限 3 天被沿用；加「最近一次開盤」下限 staleFloorMs。→ 2026-12-23，PROGRESS-ARCHIVE.md 搜尋「staleFloorMs」。
 - **期貨／美元指數的日期出現週日、預測計分用到盤中價、週一收盤被蓋掉** → 美東 18:00 開的夜盤屬於下一個交易日；用 markets.ts tradingDateKey（=F 與 DX-Y.NYB），不要直接用 exchangeDateKey。→ 2026-12-28，回報 FB7f120a42d9274286、commit `66f97cb`。
 
-## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-30 14:20 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
+## 接手狀態（CLAUDE.md 規則十；最後更新 2026-12-31 02:45 台北；12/22～12/24 14:05 的舊內容原文在 PROGRESS-ARCHIVE.md 最前面）
 
 **▶ 下次接手先做（12/29 20:25 更新）**
 00. **12/30 14:20 狀態（12/30 回報全部處理完、標已完成，等小奧 12/31 盤中驗收）**：
    - 已標已完成待驗收：FBc66dde、FB18150143（兩筆原為退回重改）、FB8ae9fd、FBc6bf1c、FBba4bc6、FB7e4c93、FBcb7e68、FB2f01b670、FB3721c721；布告欄 BP81a6、BPa3908bbc8fae41ef 已回覆並標讀。
    - **12/31 盤中要看**：Yahoo 奇摩即時備援（quote realtimeSource=yahoo-tw）、持股無即時K仍檢查停損、手動 run 9 秒回 pending＋runId、布告欄模擬倉段 ≤2 分鐘新鮮、09:05 後 GET /api/agent/action-snapshots 有第一份存檔（12/30 班次 14:13 才換新程式，今天沒存到）、daily-board text 持倉比例有數字與 AI推薦有雙榜前 10。
-   - **還沒做（BP81a6／FBcb7e68／FB7e4c93 剩下的）**：①布告欄「■ 預測重點」段；②買賣建議整理補「先不要買／不建議追與理由、撰寫模型」；③雙榜股票池納入今日建議與九倉候選（逾時未納入要標示）；④FBcb7e68 需求 5 AI 文字引用新聞附日期、需求 6 週檢視（暫用 action-snapshots view=score&from=&to=）。
+   - ✅ **12/31 02:40 已做完並 push（`255d35a` `b6dbf29` `7575dcf`，全套 1486 通過，catalog 26fffa2c3c4b）**：原本剩下的 BP81a6／FBcb7e68／FB7e4c93 項目：①布告欄「■ 預測重點」段；②買賣建議整理補「先不要買／不建議追與理由、撰寫模型」；③雙榜股票池納入今日建議與九倉候選（逾時未納入要標示）；④FBcb7e68 需求 5 AI 文字引用新聞附日期、需求 6 週檢視（action-snapshots view=score 新增 weeks）。
+     - **進行中**：Sonnet 獨立驗證 agent（12/31 02:45 派出，限時 30 分鐘）驗正式站：guide catalogVersion、daily-board 預測重點段／股票池行／json 新欄位、dual-board pool.missing、/scoreboard/dual 股票池行、action-snapshots weeks、/global 預測列表沒壞。中斷就照這個清單重派。
+     - **待做**：今日建議提示詞（watch 規則加「照抄日期與來源」）的跨模型評測沒跑——這台 .env.local 沒有 GEMINI／NVIDIA／GROQ 金鑰，要換有金鑰的裝置跑（日期正確性主要靠程式 checkWatchDates 後檢查，不依賴模型）。
+     - **12/31 要看**：盤中買賣建議整理有大盤／不建議追／留意／撰寫模型（夜間「名單尚未產生」看不到）；16:50 雙榜建池 bySource 有「小奧九倉持股」、有 missing 時之後幾輪 notes 出現「第 N 次補抓」。完成後在 BP81a6 回覆並請小奧驗收。
    - FB56dae（改口徑 (2) 只套新寫入）仍待小奧驗收；FB48d807 已標不處理。
 0. 12/29 20:25 完成：FB901fe1ed（獲利警告但大漲提示＋公告時間軸 `8290309` `795b978`）、FBc40228e6（雙榜 60/60 算完）都已標完成、布告欄 BP6d8ea48a 已公告。⚠️ **GitHub 定時排程不可靠**：heavy-jobs `*/30` 三小時零次、每日歸檔晚 3～8 小時 → `89da753` 改非整點並給 market-jobs 早班加 07:37～12:40 多個備援。**12/30 07:40 起先看 market-jobs 有沒有準時起跑，沒有就 `gh workflow run market-jobs.yml` 手動觸發**；✅ 12/29 22:55 使用者已設好 cron-job.org 觸發 GitHub（fine-grained 權杖 cron-job-dispatch：只限 StockWeb、Actions 讀寫、永不過期；POST /repos/OMG8787/StockWeb/actions/workflows/<檔>/dispatches，body {"ref":"claude/relaxed-curie-c69kp0"}）：重工作 heavy-jobs.yml `13,43 * * * *`（Test run 204、GitHub 14:43:44Z 實際觸發）、早班 market-jobs.yml `50 7 * * 1-5`、午班 `40 13 * * 1-5`、夜間警示 `5 22,23 * * 1-5`，時區 Asia/Taipei；舊「股情雷達 台股時段」維持停用。GitHub 自己的 cron 保留當備援（concurrency 只跑一班）。注意：GitHub 回應標 API 版本 2022-11-28 Sunset 2028-03-10，之前要加 X-GitHub-Api-Version 新版標頭。改分支名稱時 cron-job.org 4 個工作的 body 都要改。
 1. 12/29 晚上做完、已上線（皆 push、全套 1445 通過）：①今日建議名單改存 Turso 兩邊共用（`32a474e`，`action-list-shared:v11:*`、lib/data/durable.ts）；②每日布告欄清單加「需要注意＋今日大事件」、改 GitHub 每輪排程後存快照 `daily-board:snapshot:v1`、API 直接回（`ceab483`，catalog 35643c6c46da，布告欄已公告）；③處置／注意股原因去 HTML（`9685272`）。使用者 12/29 原話：「整理每日清單、整理需要注意、整理大事件，然後定時會派AI打API來拿資料，此API進來後就直接吐資料」；決定權限維持「API 串接／服務金鑰」，沒有改成免登入。
