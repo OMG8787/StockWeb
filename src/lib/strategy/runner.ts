@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { withFreshLiveData } from "@/lib/data/livePollContext";
 import { getChartLive } from "@/lib/data/chartLive";
 import { liveQuoteOnly } from "@/lib/data/quote";
 import { getQuotesBatch } from "@/lib/data/quoteBatch";
@@ -102,7 +103,8 @@ export class DataCache {
     if (!this.live) return;
     const todo = targets.filter((t) => !this.quotes.has(`${t.market}:${t.symbol}`));
     if (todo.length === 0) return;
-    const res = await getQuotesBatch(todo.map((t) => ({ market: t.market, symbol: t.symbol }))).catch(() => todo.map(() => null));
+    // 過期報價同步等重抓（6 秒）再判斷，不拿 SWR 先回的舊值（FB8ae9fd：舊值抓取超過 150 秒被標 stale，整檔當成沒有今日日K）
+    const res = await withFreshLiveData(() => getQuotesBatch(todo.map((t) => ({ market: t.market, symbol: t.symbol })))).catch(() => todo.map(() => null));
     todo.forEach((t, i) => {
       const q = res[i];
       if (q) this.quotes.set(`${t.market}:${t.symbol}`, q); // 抓不到的不記，留給 getChartLive 單檔再試
@@ -192,7 +194,7 @@ export function ratingDetailOf(r: StockRatingResult): RatingDetail {
 }
 
 async function buildContext(t: Target, needs: Set<IndicatorNeed>, range: CandleRange, live = false, quote?: Quote | null): Promise<EvalContext | null> {
-  const chart = live ? await getChartLive(t.symbol, range, t.market, quote ? { quote } : {}) : await getChart(t.symbol, range, t.market);
+  const chart = live ? await withFreshLiveData(() => getChartLive(t.symbol, range, t.market, quote ? { quote } : {})) : await getChart(t.symbol, range, t.market);
   // 自動交易只用官方收盤日K；即時模式保留盤中補上的今天這根
   const candles = (chart?.candles ?? []).filter((c) => live || !c.live);
   if (candles.length === 0) return null;

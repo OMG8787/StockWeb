@@ -4,6 +4,7 @@ import { getListedQuotesLive } from "./listedQuoteBatch";
 import { ensureTwUniverseWarm, findInUniverse } from "./universe";
 import { resolveTwExchange } from "./symbols";
 import type { QuoteWithSector } from "@/lib/quotesBatchApi";
+import { quoteRelayOrigin, relayTwQuotes } from "./quoteRelay";
 
 /**
  * 關注清單的批次報價：上市只抓清單裡這幾檔（getListedQuotesLive：一個 MIS 請求，跟全市場表
@@ -19,6 +20,22 @@ export async function getQuotesBatch(
 ): Promise<Array<QuoteWithSector | null>> {
   const hasTw = requests.some((r) => r.market === "TW");
   if (hasTw) await ensureTwUniverseWarm();
+  // GitHub Actions 排程：台股先向正式站轉抓（quoteRelay.ts），轉抓不到的才自己抓
+  if (hasTw && quoteRelayOrigin()) {
+    const relayed = await relayTwQuotes(requests);
+    if (relayed.some((q) => q)) {
+      const rest = requests.flatMap((r, i) => (relayed[i] ? [] : [{ r, i }]));
+      const local = rest.length ? await getQuotesBatchLocal(rest.map((x) => x.r)) : [];
+      rest.forEach((x, k) => (relayed[x.i] = local[k]));
+      return relayed;
+    }
+  }
+  return getQuotesBatchLocal(requests);
+}
+
+async function getQuotesBatchLocal(
+  requests: Array<{ market: Market; symbol: string }>
+): Promise<Array<QuoteWithSector | null>> {
 
   const listed = requests.filter((r) => r.market === "TW" && servedFromListedBatch(r.symbol)).map((r) => r.symbol);
   const live: Map<string, Quote> = listed.length > 0 ? await getListedQuotesLive(listed) : new Map();

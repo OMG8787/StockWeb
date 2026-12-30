@@ -1,4 +1,5 @@
 import { getChart } from "@/lib/data/chart";
+import { withFreshLiveData } from "@/lib/data/livePollContext";
 import { liveQuoteOnly } from "@/lib/data/quote";
 import { getQuotesBatch } from "@/lib/data/quoteBatch";
 import type { Candle } from "@/lib/data/types";
@@ -58,7 +59,7 @@ export function liveValueOf(
 
 /** 估值用的現價表（key＝market:symbol）：只用非延遲報價，抓不到的代號不在表裡（呼叫端以成本估）。 */
 export async function livePrices(list: Array<{ market: "TW" | "US"; symbol: string }>): Promise<Map<string, number>> {
-  const quotes = await getQuotesBatch(list).catch(() => list.map(() => null));
+  const quotes = await withFreshLiveData(() => getQuotesBatch(list)).catch(() => list.map(() => null));
   const prices = new Map<string, number>();
   list.forEach((k, i) => {
     const q = liveQuoteOnly(quotes[i]);

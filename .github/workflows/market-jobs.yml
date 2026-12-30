@@ -47,6 +47,8 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           AUTH_STORE: redis
+          # 台股即時報價改向正式站轉抓（GitHub 機器直接抓證交所只拿得到 Yahoo 延遲價，見 src/lib/data/quoteRelay.ts）
+          QUOTE_RELAY_ORIGIN: https://stock-web-rho.vercel.app
           # AI 金鑰（可選；14:35 模擬組合的 AI 檢討用，沒設就改用管理頁存在資料庫的金鑰，再沒有就略過檢討）
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

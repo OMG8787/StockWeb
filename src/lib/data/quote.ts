@@ -1,4 +1,5 @@
 import { cached } from "./cache";
+import { quoteRelayOrigin, relayTwQuotes } from "./quoteRelay";
 import { cachedWithDegradedNullTtl } from "./degradedCache";
 import type { Market, Quote } from "./types";
 import { fetchTwseQuote } from "./twse";
@@ -216,6 +217,11 @@ export async function getQuote(symbolInput: string, marketHint?: Market): Promis
   // 直接受益，不用自己再操心這個前置條件（見 ensureTwUniverseWarm() 的
   // 完整說明）。
   if (market === "TW") await ensureTwUniverseWarm();
+  // GitHub Actions 排程：台股先向正式站轉抓即時價（quoteRelay.ts；排程機器自己抓 MIS 只拿得到 Yahoo 延遲價）
+  if (market === "TW" && quoteRelayOrigin()) {
+    const [relayed] = await relayTwQuotes([{ market, symbol }]);
+    if (relayed) return relayed;
+  }
   // 抓失敗的 null 只快取 QUOTE_DEGRADED_TTL_MS——2026-10-01 Opus 正式站複查抓到：原本用一般
   // cached()，上游偶發一次失敗（逾時／被斷線）的 null 會被當正常結果寫進記憶體＋共用 Redis
   // 存活整個 TTL（盤中 60 秒），關注清單前端 1.2 秒後的重試打到的就是這份 null，該檔必定顯示
