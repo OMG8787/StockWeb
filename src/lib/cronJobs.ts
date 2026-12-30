@@ -7,6 +7,7 @@ import { runLearningUpdate } from "@/lib/ai/learning/learningStore";
 import { runSimPortfolio } from "@/lib/simPortfolio/run";
 import { runConservativePortfolio } from "@/lib/simPortfolio/runConservative";
 import { runLinkageForecastDaily } from "@/lib/global/linkageForecastJob";
+import { takeActionSnapshotDue } from "@/lib/ai/actionSnapshot";
 
 /**
  * 排程工作清單（唯一來源，2026-12-29 從 api/cron/warm-cache 搬出來）。每一項都自己判斷時點、冪等＋鎖，
@@ -34,6 +35,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
   { label: "server alerts", run: () => runServerAlertsDue() },
   // 策略庫「盤中型」模擬倉：08:30 盤前觀察、09:00～13:25 每 30 分鐘連續檢查、10:00／11:30／13:00 重點時點（simIntraday.ts、simSlots.ts）
   { label: "strategy sims intraday", run: () => runIntradaySimChecks() },
+  // 今日建議逐日存檔：交易日 09:05～13:30 第一次存一份、之後不改寫（actionSnapshot.ts，FBcb7e68）
+  { label: "action snapshot", run: () => takeActionSnapshotDue() },
   // 跨指數連動預測帳本：台北 08:00～08:25 一天一次（linkageForecastJob.ts）
   { label: "linkage forecast daily", run: () => runLinkageForecastDaily() },
   // AI 模擬組合三派：08:30 盤前名單、09:00～13:25 每 30 分鐘連續檢查、重點時點 09:30／11:00／12:30、14:35 結算（rules.ts）

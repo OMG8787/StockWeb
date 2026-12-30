@@ -2,7 +2,7 @@ import { MARGIN_SIGNAL_TITLE } from "./marginSignalData";
 import { getQuote } from "@/lib/data";
 import { formatLiveQuote } from "./livePrice";
 import { confidenceText } from "./siteRating";
-import { peekStaleCached, writeCached } from "@/lib/data/cache";
+import { peekCached, peekStaleCached, writeCached } from "@/lib/data/cache";
 import { readDurable, writeDurable } from "@/lib/data/durable";
 import { cachedWithDegradedPredicate } from "@/lib/data/degradedCache";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
@@ -378,6 +378,40 @@ export async function peekActionList(now = new Date()): Promise<ActionListPeek |
     if (l) return { mode, picks: l.picks, ratings: l.ratings, marketPause: l.listCapNote ?? null, listAt: l.listAt };
   }
   return null;
+}
+
+/** 今日建議存檔用（actionSnapshot.ts）：讀「已經算好」的完整名單層（含暫停前排名、不追標的、大盤摘要），不重算。 */
+export interface ActionListForSnapshot {
+  picks: ActionBriefPick[];
+  uncapped: Array<{ symbol: string; name: string }>;
+  notChase: { symbol: string; name: string } | null;
+  pause: string | null;
+  indexSummary: string;
+  listAt: string;
+  degradedReasons: string[];
+}
+export async function peekActionListForSnapshot(day: string, mode: BriefMode): Promise<ActionListForSnapshot | null> {
+  const l =
+    (await peekStaleCached<ActionListLayer>(actionListKey(day, mode)).catch(() => undefined)) ??
+    (await readDurable<ActionListLayer>(sharedActionListKey(day, mode)).catch(() => undefined));
+  if (!l) return null;
+  return {
+    picks: l.picks,
+    uncapped: l.uncapped ?? l.listPicks.map((p) => ({ symbol: p.symbol, name: p.name })),
+    notChase: l.notChase ? { symbol: l.notChase.symbol, name: l.notChase.name } : null,
+    pause: l.listCapNote ?? null,
+    indexSummary: l.indexSummary,
+    listAt: l.listAt,
+    degradedReasons: l.degradedReasons ?? [],
+  };
+}
+
+/** 今日建議 AI 解說層的模型與時間（存檔記「撰寫模型」用）；還沒產生回 null。 */
+export async function peekActionAiModel(day: string, mode: BriefMode): Promise<{ generatedAt: string; model: string | null; fellBackToLite: boolean } | null> {
+  // slotCached 每個時點寫一份、成功的另存 `${prefix}:latest`（slotCache.ts）
+  const l = await peekCached<StoredAiLayer>(`${actionAiLayerPrefix(day, mode)}:latest`).catch(() => undefined);
+  if (!l) return null;
+  return { generatedAt: l.generatedAt, model: l.model?.name ?? null, fellBackToLite: !!l.fellBackToLite };
 }
 
 /**

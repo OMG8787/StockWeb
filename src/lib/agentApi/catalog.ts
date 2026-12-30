@@ -434,7 +434,18 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   { group: G[5], method: "GET", path: "/api/daily-brief", title: "每日快報" },
   { group: G[5], method: "GET", path: "/api/brief-archive", title: "歷史快報", query: "from、to（YYYY-MM-DD）" },
   { group: G[5], method: "GET", path: "/api/rating-log", title: "評等紀錄（每天的本站評等與之後 1／5／20 日報酬）", query: "from、to、symbols" },
-  { group: G[5], method: "GET", path: "/api/learning", title: "學習紀錄（推薦失敗檢討）" },
+  {
+    group: G[5], method: "GET", path: "/api/learning", title: "學習紀錄（推薦失敗檢討）",
+    returns: "summary（評等紀錄 1／5／20 日成績彙總）、sample{from、to、records、note}（目前樣本的起訖日與筆數；12/28 換資料庫後舊紀錄合併前樣本較小，note 說明）；?records=1&from=&to= 回逐筆紀錄",
+  },
+  {
+    group: G[5], method: "GET", path: "/api/agent/action-snapshots", title: "今日建議逐日存檔與 1／5／20 日計分（含大盤暫停的反事實、不追標的）",
+    query: "view（list 預設｜score）、from、to（YYYY-MM-DD）",
+    example: "/api/agent/action-snapshots、/api/agent/action-snapshots?view=score",
+    returns:
+      "view=list：count、items[{day、takenAt（存檔時間，台北）、listAt（名單分析時間）、picks[{symbol、name、label、confidence}]（實際列出的建議買進）、pause（大盤閘門暫停原因，沒有是 null）、wouldPick（暫停時原本會列的前 5 檔＝反事實）、uncapped（暫停前完整排名，最多 20 檔）、notChase{symbol、name}、indexSummary、ai{generatedAt、model、fellBackToLite}（撰寫解說的模型；結論由程式規則算）、degradedReasons}]；view=score：days、items[{day、group（picks｜wouldPick｜notChase）、symbol、name、basePrice、baseDate、results{1|5|20:{endDate、endPrice、returnPct、benchPct（0050 同期）、excessPct、maxDrawdownPct}|null（未到期或資料不足）}}]、stats[{group、horizon、n、winRatePct、avgReturnPct、avgExcessPct、worstDrawdownPct、avoidedPct（notChase：之後跑輸 0050 的比例）}]",
+    note: "交易日 09:05～13:30 第一次排程讀已經算好的今日建議存一份，之後同一天不再改寫（事前記錄、到期計分、不事後改口）。基準＝存檔當天官方收盤，1／5／20 個交易日後的官方收盤計分，程式計算、不經 AI。2026-12-31 起開始累積。",
+  },
   {
     group: G[5], method: "GET", path: "/api/agent/dual-board", title: "小奧加權評分 × 本站評等雙榜：前 30、分歧、進度、權重版本（每日程式計算，省 token）",
     query: "date（YYYY-MM-DD，預設最近一個交易日）、top（1～30，預設 30）、view（board 預設｜score＝1／5／20 日計分）",
@@ -530,10 +541,11 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-30",
-    catalogVersion: "3f644403f719",
+    catalogVersion: "b914fdc561ac",
     items: [
       "報價：證交所即時報價中斷時先改用 Yahoo 奇摩股市即時報價（不延遲、可成交），再不行才用延遲備援（FB18150143、FBc66dde 退回）。",
       "POST /api/strategy/sims/{id}/run：9 秒內沒做完回 pending＋runId，GET 同路徑 ?runId= 查結果；回應與 checkLog 新增 snapshot（快照編號、最後報價時間、各來源檔數）；持股沒有即時K改用最後可用的今天報價檢查停損，名單整輪 0 檔但有持股時不再整輪跳過（FB8ae9fd、FBc6bf1c、FB18150143）。",
+      "新增 GET /api/agent/action-snapshots：今日建議每天存檔一次（不改寫），view=score 看 picks／暫停反事實 wouldPick／不追 notChase 三組的 1／5／20 日報酬、超額 vs 0050、最大回撤（FBcb7e68）；GET /api/learning 新增 sample（樣本起訖與換資料庫說明）。",
       "GET /api/agent/dual-board：system 新增 status（結論原因分類與說明），divergence 新增 pendingConfirm——系統已達門檻只是在等連續 2 日確認的（例如 2379）不再算進 museOnly 分歧（FB7e4c93）。雙榜計分只算兩邊各自的前 30 名，分歧清單本來就不計分，待確認不會被算成系統看空。",
       "GET /api/quote/{symbol}：新增 prevCloseDate；延遲備援的昨收改以官方日K前一交易日為準（FBba4bc6：Yahoo 日K缺一天時曾拿前前日收盤）。模擬倉列表／明細即時估值新增 priceMix、mixedDates、dataStale（FBba4bc6）。",
       "GET /api/agent/daily-board：盤中快照超過 2 分鐘時模擬倉段（現價、今日買賣）現抓、time 為現在並附 snapshotTime；只有延遲價時顯示價格並標 priceDelayed，atCost 只在連延遲價都沒有時出現（FBc66dde）。",
