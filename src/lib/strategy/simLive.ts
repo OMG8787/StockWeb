@@ -65,18 +65,23 @@ export async function livePrices(list: Array<{ market: "TW" | "US"; symbol: stri
 /** 同 livePrices，另附每檔報價時間（priceAt，key 同上，值＝報價的 tradeTime ISO；沒有就不放）。每日布告欄用來標資料時間。 */
 export async function livePricesWithTime(
   list: Array<{ market: "TW" | "US"; symbol: string }>,
-): Promise<{ prices: Map<string, number>; priceAt: Map<string, string> }> {
+  opts: { allowDelayed?: boolean } = {},
+): Promise<{ prices: Map<string, number>; priceAt: Map<string, string>; delayed: Set<string> }> {
   const quotes = await withFreshLiveData(() => getQuotesBatch(list)).catch(() => list.map(() => null));
   const prices = new Map<string, number>();
   const priceAt = new Map<string, string>();
+  const delayed = new Set<string>();
   list.forEach((k, i) => {
-    const q = liveQuoteOnly(quotes[i]);
+    const raw = quotes[i];
+    const q = liveQuoteOnly(raw) ?? (opts.allowDelayed && raw?.tradeDateIsToday !== false ? raw : null);
     if (q && q.price > 0) {
-      prices.set(`${k.market}:${k.symbol}`, q.price);
-      if (q.tradeTime) priceAt.set(`${k.market}:${k.symbol}`, q.tradeTime);
+      const key = `${k.market}:${k.symbol}`;
+      prices.set(key, q.price);
+      if (q.tradeTime) priceAt.set(key, q.tradeTime);
+      if (q !== liveQuoteOnly(raw)) delayed.add(key);
     }
   });
-  return { prices, priceAt };
+  return { prices, priceAt, delayed };
 }
 
 /** 一次估好多個模擬倉（列表頁）：所有持股與 0050 一次批次抓報價 */

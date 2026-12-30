@@ -55,6 +55,8 @@ export interface Quote {
   noTradeYet?: boolean;
   /** 官方即時報價抓不到時的延遲備援來源（目前只有 Yahoo）；有值＝價格可能延遲，自動交易不可拿來成交。 */
   delayedSource?: "yahoo";
+  /** 證交所 MIS 抓不到、改用的另一個不延遲即時來源（Yahoo 奇摩股市，見 yahooTwRealtime.ts）；可以成交，只是標明出處。 */
+  realtimeSource?: "yahoo-tw";
   /**
    * 這筆報價所屬的交易日（YYYY-MM-DD，台北日期），只有台股帶值（MIS 的 `d`／興櫃的
    * TradeDay／日K的日期）。非交易時段用它判斷上游資料是不是「重置/測試」狀態，

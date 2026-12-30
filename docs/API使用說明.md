@@ -607,8 +607,8 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `POST /api/strategy/sims/{id}/run` — 立即依策略執行一次（收盤型同一交易日只執行一次；盤中型盤中隨時可執行）
 
 - 權限：模擬倉
-- 回傳：{ simId, ran, note, trades, runId（這次執行編號，交易紀錄 runId 相同）, slot（manual）, coverage{scanned、total}（名單有當天日K的檔數／名單檔數）, stale（盤中：批次報價一半以上是延遲或逾時未更新＝買進價可能不是即時價）, lastQuoteAt（最後報價時間，台北 HH:MM:SS）, recentCheck?（2 分鐘內剛有別的檢查時的提醒） }；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗、改用備援名單或選出 0 檔的原因
-- 💡 【併發與時程，2026-12-29】同一個模擬倉同一時間只會有一個執行（鎖）：手動 run、盤中自動檢查、收盤結算、手動下單互相排隊，後到的等前一個做完、重新讀取最新持股現金再判斷（不會重複買同一檔、檢查紀錄都保留）；手動 run 最多等 60 秒，仍輪不到回 409。盤中型時程：08:30～08:59 盤前檢查（依前一日收盤列今日觀察／預計買進，不成交，checkLog slot=0830；這段時間手動 run 也是盤前檢查）；09:00～13:25 每 30 分鐘連續檢查、有買點就成交（有交易或異常才記 slot=cont，其餘併進當天 slot=summary 摘要：次數、首末時間）；10:00、11:30、13:00 重點時點一定完整掃描並記一筆（slot=1000／1130／1300）。手動 run 與自動檢查的關係：手動 run 不受時程限制、每次都記一筆 slot=manual；自動檢查（含重點時點）若前 2 分鐘內剛有任何檢查（含手動）做完，就不重新決策——重點時點記一筆「沿用 HH:MM 檢查結果」，連續檢查則等滿 10 分鐘；手動 run 前 2 分鐘內剛有檢查時照樣執行，回應帶 recentCheck 提醒。名單完全沒有可判斷資料（例如 20 檔都抓不到今天即時K）也記一筆 scanned=0 的 checkLog，note 寫明是資料問題、缺資料原因分「延遲報價」「抓取失敗（日K／即時報價）」「停牌／無成交」並附最後報價時間。盤中同一個伺服器 2.5 分鐘內的多倉執行共用同一份報價與今日日K快照。依成交量等指標排名的來源抓不到全市場報價時，先改用上一次成功的排名、再不行用成交量歷史的昨收量能排名，note 寫「名單來源備援：…（資料時間）」，不會整份變空。股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股抓不到當天日K時 note 另寫「注意：持股…沒有檢查停損停利」。
+- 回傳：{ simId, ran, note, trades, runId（這次執行編號，交易紀錄 runId 相同）, slot（manual）, coverage{scanned、total}（名單有當天日K的檔數／名單檔數）, stale（盤中：批次報價一半以上是延遲或逾時未更新＝買進價可能不是即時價）, lastQuoteAt（最後報價時間，台北 HH:MM:SS）, snapshot{id、lastQuoteAt、sources{mis、yahooTw、delayed、stale、missing}}（盤中這次用的報價快照：id 相同＝同一份資料；各來源檔數，checkLog 同一筆也有）, recentCheck?（2 分鐘內剛有別的檢查時的提醒） }；9 秒內沒做完先回 { simId, pending: true, runId, statusUrl, note }，執行在背景跑完，用 GET /api/strategy/sims/{id}/run?runId=… 查（done、result 或 checkLog 那一筆）；note 會寫掃描檔數、交易筆數、沒有日K的檔數與代號、名單來源失敗、改用備援名單或選出 0 檔的原因
+- 💡 【併發與時程，2026-12-29】同一個模擬倉同一時間只會有一個執行（鎖）：手動 run、盤中自動檢查、收盤結算、手動下單互相排隊，後到的等前一個做完、重新讀取最新持股現金再判斷（不會重複買同一檔、檢查紀錄都保留）；手動 run 最多等 60 秒，仍輪不到回 409。盤中型時程：08:30～08:59 盤前檢查（依前一日收盤列今日觀察／預計買進，不成交，checkLog slot=0830；這段時間手動 run 也是盤前檢查）；09:00～13:25 每 30 分鐘連續檢查、有買點就成交（有交易或異常才記 slot=cont，其餘併進當天 slot=summary 摘要：次數、首末時間）；10:00、11:30、13:00 重點時點一定完整掃描並記一筆（slot=1000／1130／1300）。手動 run 與自動檢查的關係：手動 run 不受時程限制、每次都記一筆 slot=manual；自動檢查（含重點時點）若前 2 分鐘內剛有任何檢查（含手動）做完，就不重新決策——重點時點記一筆「沿用 HH:MM 檢查結果」，連續檢查則等滿 10 分鐘；手動 run 前 2 分鐘內剛有檢查時照樣執行，回應帶 recentCheck 提醒。名單完全沒有可判斷資料（例如 20 檔都抓不到今天即時K）也記一筆 scanned=0 的 checkLog，note 寫明是資料問題、缺資料原因分「延遲報價」「抓取失敗（日K／即時報價）」「停牌／無成交」並附最後報價時間。盤中同一個伺服器 2.5 分鐘內的多倉執行共用同一份報價與今日日K快照。依成交量等指標排名的來源抓不到全市場報價時，先改用上一次成功的排名、再不行用成交量歷史的昨收量能排名，note 寫「名單來源備援：…（資料時間）」，不會整份變空。股票名單為空又沒有持股時（例如今日建議因大盤跌破 60 日線暫停），note 寫「股票名單為空」與原因；盤中檢查照樣記一筆 scanned=0 的 checkLog，收盤執行會標記今天已執行。每日淨值（nav）只在收盤執行或收盤結算時寫入，盤中檢查不寫，所以新模擬倉第一天收盤前 nav 是空的、vs0050 是 null。名單掃描覆蓋率（有當天日K的比例）不到 50% 時會先重抓缺的，仍不到就暫停新買進（賣出與停損停利照常），note 寫覆蓋率、跳過的檔數與代號、缺資料原因；持股沒有即時K時改用最後可用的今天報價（延遲或逾時未更新）檢查停損停利與賣出條件，note 寫「持股 X（延遲報價 HH:MM:SS @價格）沒有即時K，改用最後可用的今天報價檢查」；連今天的報價都沒有才寫「注意：持股…沒有檢查停損停利」。名單整輪都沒有今天即時K但有持股時，不再整輪跳過：買進暫停、持股照上面方式檢查。報價來源：證交所即時（MIS）抓不到時先改用 Yahoo 奇摩股市即時報價（不延遲，可成交），再不行才是延遲約 20 分鐘的備援（不成交）。
 
 #### `GET /api/strategy/strategies` — 我的策略列表（附自動跑的 3 年歷年回測）
 
@@ -1132,7 +1132,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/agent/daily-board?format=text
   ```
-- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；priceAt＝現價的報價時間（台北 HH:MM:SS）；atCost＝沒有非延遲的即時價（證交所抓不到、只有 Yahoo 延遲價或報價逾時未更新），以成本估）}、text（同 format=text）
+- 回傳：date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、trades、holdings（多個模擬倉合併、不列倉名；priceAt＝現價的報價時間（台北 HH:MM:SS）；priceDelayed＝現價是延遲報價（即時來源都抓不到）；atCost＝連延遲報價都沒有，以成本估）}、snapshotTime（盤中排程快照超過 2 分鐘時模擬倉段現抓、time＝現在，其他段沿用的快照時間 HH:MM）、text（同 format=text）
 - 💡 排程每 5 分鐘（盤前到收盤後）先算好存快照，呼叫時直接回快照、不必等（盤中快照超過 15 分鐘、其他時段超過 12 小時才現算）；time＝快照時間，小奧最新名單段落一律即時。需要注意＝清單上的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）中的處置股、注意股，以及今天寫入的新聞裡標利空或股價背離的；今日大事件＝今天 POST /api/agent/news 寫入、importance≥4 的新聞（寫新聞時把重要性標準確，大事件段落才會準）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。需要「API 串接」權限，服務金鑰也可以。
 
 #### `POST /api/agent/daily-board/note` — 寫入每日布告欄的「小奧最新名單」段落（覆寫最新一份；GET 同路徑讀目前這份）
@@ -1241,7 +1241,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`709188134548`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`76e71fed3029`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+
+### 2026-12-30
+
+- 報價：證交所即時報價中斷時先改用 Yahoo 奇摩股市即時報價（不延遲、可成交），再不行才用延遲備援（FB18150143、FBc66dde 退回）。
+- POST /api/strategy/sims/{id}/run：9 秒內沒做完回 pending＋runId，GET 同路徑 ?runId= 查結果；回應與 checkLog 新增 snapshot（快照編號、最後報價時間、各來源檔數）；持股沒有即時K改用最後可用的今天報價檢查停損，名單整輪 0 檔但有持股時不再整輪跳過（FB8ae9fd、FBc6bf1c、FB18150143）。
+- GET /api/agent/daily-board：盤中快照超過 2 分鐘時模擬倉段（現價、今日買賣）現抓、time 為現在並附 snapshotTime；只有延遲價時顯示價格並標 priceDelayed，atCost 只在連延遲價都沒有時出現（FBc66dde）。
 
 ### 2026-12-30
 

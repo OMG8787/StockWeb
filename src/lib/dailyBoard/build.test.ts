@@ -65,11 +65,15 @@ describe("每日布告欄清單", () => {
     expect(b.sim.trades).toHaveLength(1);
     const text = dailyBoardText(b);
     expect(text).toContain("・聯發科(2454) 400股\n　均 1,375｜現 1,450｜+5.45%");
-    expect(text).toContain("現價暫缺（即時報價抓不到或只有延遲價），以成本估");
+    expect(text).toContain("現價暫缺（即時與延遲報價都抓不到），以成本估");
     expect(text).toContain("目前持股 2 檔（現價 10:29）");
     expect(b.sim.holdings.find((h) => h.symbol === "2454")).toMatchObject({ priceAt: "10:29:58" });
     expect(b.sim.holdings.find((h) => h.symbol === "2303")).toMatchObject({ atCost: true });
     expect(b.sim.holdings.find((h) => h.symbol === "2303")?.priceAt).toBeUndefined();
+    const late = buildDailyBoard(input({ sim: { ...input().sim!, prices: new Map([["TW:2454", 1450], ["TW:2303", 52]]), delayed: new Set(["TW:2303"]), priceAt: new Map([["TW:2303", "2026-12-29T02:10:00.000Z"]]) } }));
+    expect(late.sim.holdings.find((h) => h.symbol === "2303")).toMatchObject({ price: 52, priceDelayed: true, priceAt: "10:10:00" });
+    expect(dailyBoardText(late)).toContain("現 52（延遲報價 10:10）｜+4.00%");
+    expect(dailyBoardText({ ...late, time: "13:05", snapshotTime: "13:01" })).toContain("截至 13:05｜盤中即時、數字會變（模擬倉即時，其他段為 13:01 排程快照）");
     expect(text).not.toContain("1,234");
     expect(text).not.toContain("1,111");
     expect(text).toContain("■ 小奧的模擬倉\n今日買賣");

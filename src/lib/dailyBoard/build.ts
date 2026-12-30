@@ -42,6 +42,8 @@ export interface BoardHolding {
   atCost?: boolean;
   /** 現價的報價時間（台北 HH:MM:SS）；以成本估時沒有 */
   priceAt?: string;
+  /** true＝現價是延遲報價（證交所與即時備援都抓不到，Yahoo 延遲約 20 分鐘） */
+  priceDelayed?: boolean;
 }
 
 export interface BoardAiSection {
@@ -111,6 +113,8 @@ export const BOARD_EVENT_MAX = 10;
 export interface DailyBoard {
   date: string;
   time: string;
+  /** 盤中模擬倉段現抓、其他段沿用排程快照時，快照的時間（台北 HH:MM）；整份都是同一時間算的就沒有 */
+  snapshotTime?: string;
   phase: "pre-open" | "intraday" | "closed" | "holiday";
   phaseLabel: string;
   ai: BoardAiSection[];
@@ -135,6 +139,8 @@ export interface SimInput {
   prices: Map<string, number>;
   /** 現價的報價時間（key 同 prices，值＝tradeTime ISO） */
   priceAt?: Map<string, string>;
+  /** 現價是延遲報價的 key */
+  delayed?: Set<string>;
 }
 
 export interface BoardInput {
@@ -225,6 +231,7 @@ export function buildSimSection(sim: SimInput | null, day: string): BoardSimSect
       price: r.price ?? Math.round(r.avgCost * 100) / 100,
       pnlPct: r.pnlPct == null ? null : Math.round(r.pnlPct * 100) / 100,
       ...(r.price == null ? { atCost: true } : priceAtOf(sim.priceAt?.get(`${r.market}:${r.symbol}`))),
+      ...(r.price != null && sim.delayed?.has(`${r.market}:${r.symbol}`) ? { priceDelayed: true } : {}),
     })),
   };
 }
@@ -356,14 +363,14 @@ function holdingLines(holdings: BoardHolding[]): string[] {
     `目前持股 ${holdings.length} 檔${latest ? `（現價 ${latest.slice(0, 5)}）` : ""}`,
     ...holdings.flatMap((h) => [
       `・${stock(h)} ${num(h.shares)}股`,
-      h.atCost ? `　均 ${num(h.avgCost)}｜現價暫缺（即時報價抓不到或只有延遲價），以成本估` : `　均 ${num(h.avgCost)}｜現 ${num(h.price)}｜${pct(h.pnlPct)}`,
+      h.atCost ? `　均 ${num(h.avgCost)}｜現價暫缺（即時與延遲報價都抓不到），以成本估` : `　均 ${num(h.avgCost)}｜現 ${num(h.price)}${h.priceDelayed ? `（延遲報價${h.priceAt ? ` ${h.priceAt.slice(0, 5)}` : ""}）` : ""}｜${pct(h.pnlPct)}`,
     ]),
   ];
 }
 
 export function dailyBoardText(b: DailyBoard): string {
   const [y, m, d] = b.date.split("-").map(Number);
-  const out: string[] = [`【每日布告欄清單】${m}/${d}（${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}）`, `截至 ${b.time}｜${b.phaseLabel}`];
+  const out: string[] = [`【每日布告欄清單】${m}/${d}（${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}）`, `截至 ${b.time}｜${b.phaseLabel}${b.snapshotTime ? `（模擬倉即時，其他段為 ${b.snapshotTime} 排程快照）` : ""}`];
 
   out.push("", "■ 需要注意");
   if (b.alertsNote) out.push(b.alertsNote);

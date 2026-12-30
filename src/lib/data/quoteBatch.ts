@@ -5,6 +5,8 @@ import { ensureTwUniverseWarm, findInUniverse } from "./universe";
 import { resolveTwExchange } from "./symbols";
 import type { QuoteWithSector } from "@/lib/quotesBatchApi";
 import { quoteRelayOrigin, relayTwQuotes } from "./quoteRelay";
+import { fetchYahooTwRealtime } from "./yahooTwRealtime";
+import { getMarketStatus } from "@/lib/marketStatus";
 
 /**
  * 關注清單的批次報價：上市只抓清單裡這幾檔（getListedQuotesLive：一個 MIS 請求，跟全市場表
@@ -39,6 +41,11 @@ async function getQuotesBatchLocal(
 
   const listed = requests.filter((r) => r.market === "TW" && servedFromListedBatch(r.symbol)).map((r) => r.symbol);
   const live: Map<string, Quote> = listed.length > 0 ? await getListedQuotesLive(listed) : new Map();
+  // 盤中上市批次漏掉的（證交所中斷）：一次向 Yahoo 奇摩股市即時報價補齊，不逐檔各等一次 MIS 逾時
+  const missedListed = listed.filter((s) => !live.has(s));
+  if (missedListed.length > 0 && getMarketStatus("TW") === "open") {
+    for (const [s, q] of await fetchYahooTwRealtime(missedListed)) live.set(s, q);
+  }
 
   const withSector = (quote: Quote): QuoteWithSector => {
     const sector = findInUniverse(quote.symbol, quote.market)?.sector;

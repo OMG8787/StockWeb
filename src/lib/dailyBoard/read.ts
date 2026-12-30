@@ -6,7 +6,7 @@ import { SIM_PROFILE_IDS } from "@/lib/simPortfolio/profiles";
 import { getSimPortfolioView } from "@/lib/simPortfolio/view";
 import { livePricesWithTime } from "@/lib/strategy/simLive";
 import { listSimHistories, listSims } from "@/lib/strategy/store";
-import { boardWatchList, buildDailyBoard, type BoardInput, type DailyBoard, type SimInput } from "./build";
+import { boardWatchList, buildDailyBoard, buildSimSection, type BoardInput, type DailyBoard, type SimInput } from "./build";
 import { readMuseNote } from "./note";
 import { getRiskLists, getStockRiskFlags } from "@/lib/data/events";
 import { listNews } from "@/lib/agentApi/newsStore";
@@ -24,12 +24,16 @@ async function readSim(): Promise<SimInput> {
   const [sims, histories] = await Promise.all([listSims(userId), listSimHistories([userId])]);
   const positions = sims.flatMap((s) => s.positions);
   const keys = new Map(positions.map((p) => [`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol }]));
-  const { prices, priceAt } = keys.size ? await livePricesWithTime([...keys.values()]) : { prices: new Map<string, number>(), priceAt: new Map<string, string>() };
+  // 布告欄是給人看的：只有延遲價時也顯示（標「延遲」），比以成本估更接近現況；模擬倉估值 equityLive 仍只用即時價
+  const { prices, priceAt, delayed } = keys.size
+    ? await livePricesWithTime([...keys.values()], { allowDelayed: true })
+    : { prices: new Map<string, number>(), priceAt: new Map<string, string>(), delayed: new Set<string>() };
   return {
     positions,
     trades: sims.flatMap((s) => histories.get(s.id)?.trades ?? []).sort((a, b) => a.at.localeCompare(b.at)),
     prices,
     priceAt,
+    delayed,
   };
 }
 
@@ -109,12 +113,25 @@ export async function refreshDailyBoardSnapshot(): Promise<string> {
   return "ok";
 }
 
+/**
+ * 盤中快照超過這麼久，模擬倉段（持股現價、今日買賣）改成現抓（FBc66dde 退回：13:01 快照 13:06 讀，持股以成本估、
+ * 13:03 的成交沒列）。只抓小奧的持股報價與交易紀錄，其他段（AI 組合、今日建議、大事件）沿用快照，text 標出快照時間。
+ */
+export const SIM_LIVE_AFTER_MS = 2 * 60_000;
+
+const hm = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+
 async function readOrCompute(): Promise<DailyBoard> {
   const now = new Date();
   const snap = await readDurable<Snapshot>(SNAPSHOT_KEY).catch(() => undefined);
   const age = snap ? now.getTime() - Date.parse(snap.at) : Infinity;
   if (snap && age >= 0 && age < snapshotMaxAgeMs(now) && snap.board.date === taipeiDayKey(now)) {
-    return { ...snap.board, museNote: await readMuseNote().catch(() => snap.board.museNote ?? null) };
+    const museNote = await readMuseNote().catch(() => snap.board.museNote ?? null);
+    if (getTwTradingPhase(now) === "intraday" && age > SIM_LIVE_AFTER_MS) {
+      const sim = await readSim().catch(() => null);
+      if (sim) return { ...snap.board, museNote, sim: buildSimSection(sim, taipeiDayKey(now)), time: hm(now), snapshotTime: snap.board.time };
+    }
+    return { ...snap.board, museNote };
   }
   return compute();
 }

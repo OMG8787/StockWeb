@@ -1,5 +1,6 @@
 import { cached } from "./cache";
 import { quoteRelayOrigin, relayTwQuotes } from "./quoteRelay";
+import { fetchYahooTwRealtime } from "./yahooTwRealtime";
 import { cachedWithDegradedNullTtl } from "./degradedCache";
 import type { Market, Quote } from "./types";
 import { fetchTwseQuote } from "./twse";
@@ -241,6 +242,11 @@ export async function getQuote(symbolInput: string, marketHint?: Market): Promis
         if (q || market !== "TW") return q;
       } catch {
         if (market !== "TW") return null;
+      }
+      // 盤中證交所抓不到：先用不延遲的 Yahoo 奇摩股市即時報價，再不行才退回延遲 20 分鐘的備援
+      if (getMarketStatus("TW") === "open") {
+        const rt = (await fetchYahooTwRealtime([symbol])).get(symbol);
+        if (rt) return rt;
       }
       return twDelayedFallback(symbol);
     },

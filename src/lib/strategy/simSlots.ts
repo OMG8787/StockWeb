@@ -97,6 +97,11 @@ export interface SimCheck {
   note: string;
   /** 這次執行的編號（同一次執行寫的交易紀錄 RunId 相同，方便稽核） */
   runId?: string;
+  /**
+   * 這次用的盤中報價快照（FB8ae9fd／FB18150143）：id 相同＝同一份報價與今日日K；lastQuoteAt＝最後報價時間（台北 HH:MM:SS）；
+   * sources＝各來源檔數（mis＝證交所即時、yahooTw＝Yahoo 奇摩股市即時、delayed＝延遲備援、stale＝逾時未更新、missing＝抓不到）
+   */
+  snapshot?: { id: string; lastQuoteAt: string | null; sources: Record<string, number> };
   /** 每日摘要：當天第一次連續檢查時間、連續檢查次數 */
   firstAt?: string;
   count?: number;
