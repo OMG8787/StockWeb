@@ -108,5 +108,8 @@ describe("盤中即時估值", () => {
     expect(v.bench0050Live).toMatchObject({ basePrice: 88.85, baseDay: "2026-12-29", returnPct: 1.63 });
     expect(v.excessVs0050Live).toBeCloseTo(v.returnPctLive - 1.63, 2);
     expect(v.asOf).toBe("2026-12-29 10:11:00");
+    expect(v).toMatchObject({ priceMix: { today: 1, previous: 0, cost: 1 }, mixedDates: true, dataStale: true });
+    const old = liveValueOf({ ...s, positions: [s.positions[0]] }, prices, { candles, price: 90.3 }, "2026-12-29 10:11:00", true, new Map([["TW:4540", "2026-12-26T05:30:00.000Z"]]));
+    expect(old).toMatchObject({ priceMix: { today: 0, previous: 1, cost: 0 }, mixedDates: true });
   });
 });

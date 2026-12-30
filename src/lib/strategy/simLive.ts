@@ -29,6 +29,15 @@ export interface SimLiveValue {
   bench0050Live: { price: number; basePrice: number; baseDay: string; returnPct: number } | null;
   /** returnPctLive − 0050 盤中報酬（百分點） */
   excessVs0050Live: number | null;
+  /**
+   * 估值用的報價組成（FBba4bc6）：today＝今天的即時報價檔數、previous＝報價日期不是今天（今天還沒成交，用最後成交價）、
+   * cost＝抓不到或只有延遲價、以成本估的檔數
+   */
+  priceMix: { today: number; previous: number; cost: number };
+  /** true＝估值混用了不同日期的價格或成本（priceMix.previous 或 cost > 0） */
+  mixedDates: boolean;
+  /** true＝盤中且有持股不是今天的即時價（列表層級提醒：數字可能落後） */
+  dataStale: boolean;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -40,8 +49,20 @@ export function liveValueOf(
   bench: { candles: Candle[]; price: number | null },
   asOf: string,
   intraday: boolean,
+  priceAt: Map<string, string> = new Map(),
 ): SimLiveValue {
   const v = valueSim(sim, (k) => prices.get(k));
+  const today = asOf.slice(0, 10);
+  const priceMix = { today: 0, previous: 0, cost: 0 };
+  for (const r of v.rows) {
+    if (r.price == null) priceMix.cost++;
+    else {
+      const at = priceAt.get(`${r.market}:${r.symbol}`);
+      if (at && taipeiDayKey(new Date(at)) !== today) priceMix.previous++;
+      else priceMix.today++;
+    }
+  }
+  const mixedDates = priceMix.previous > 0 || priceMix.cost > 0;
   const returnPctLive = round2(returnPctOf(v.equity, sim.initialCash));
   const day = asOf.slice(0, 10);
   const base = bench.price ? benchBase(bench.candles, sim.createdAt, day) : null;
@@ -54,6 +75,9 @@ export function liveValueOf(
     costBasedSymbols: v.rows.filter((r) => r.price == null).map((r) => r.symbol),
     bench0050Live,
     excessVs0050Live: bench0050Live ? round2(returnPctLive - bench0050Live.returnPct) : null,
+    priceMix,
+    mixedDates,
+    dataStale: intraday && mixedDates,
   };
 }
 
@@ -89,15 +113,15 @@ export async function simLiveValues(sims: SimView[]): Promise<Map<string, SimLiv
   const keys = new Map<string, { market: "TW" | "US"; symbol: string }>();
   for (const s of sims) for (const p of s.positions) keys.set(`${p.market}:${p.symbol}`, { market: p.market, symbol: p.symbol });
   keys.set(`TW:${BENCH_SYMBOL}`, { market: "TW", symbol: BENCH_SYMBOL });
-  const [prices, chart] = await Promise.all([
-    livePrices([...keys.values()]),
+  const [{ prices, priceAt }, chart] = await Promise.all([
+    livePricesWithTime([...keys.values()]),
     getChart(BENCH_SYMBOL, benchRangeFor(sims.map((s) => s.createdAt.slice(0, 10)).filter((d) => /^\d{4}-/.test(d)).sort()[0] ?? taipeiDayKey(), taipeiDayKey())).catch(() => null),
   ]);
   const asOf = taipeiNow();
   const intraday = getMarketStatus("TW") === "open";
   const candles = (chart?.candles ?? []).filter((c) => !c.live && c.time <= taipeiDayKey());
   const bench = { candles, price: prices.get(`TW:${BENCH_SYMBOL}`) ?? null };
-  return new Map(sims.map((s) => [s.id, liveValueOf(s, prices, bench, asOf, intraday)]));
+  return new Map(sims.map((s) => [s.id, liveValueOf(s, prices, bench, asOf, intraday, priceAt)]));
 }
 
 /** 列表／明細 API 用：模擬倉資料加上即時估值欄位（估值失敗時不帶，不影響原本欄位） */

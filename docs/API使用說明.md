@@ -556,7 +556,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 #### `GET /api/strategy/sims` — 我的模擬倉列表
 
 - 權限：模擬倉
-- 回傳：items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易、checkLog；另附即時估值 equityLive（現金＋Σ持股股數×最新非延遲報價）、returnPctLive（%，以起始資金為基準）、asOf（估值時間，台北 YYYY-MM-DD HH:mm:ss）、intraday（是否台股盤中）、costBasedSymbols（抓不到即時價、以成本估的持股代號）、bench0050Live{price、basePrice、baseDay、returnPct}（0050 自建倉參考價起的盤中報酬）、excessVs0050Live（returnPctLive − 0050，百分點）
+- 回傳：items：每個模擬倉的現金、總值、報酬率、持股、策略、股票來源、自動交易、checkLog；另附即時估值 equityLive（現金＋Σ持股股數×最新非延遲報價）、returnPctLive（%，以起始資金為基準）、asOf（估值時間，台北 YYYY-MM-DD HH:mm:ss）、intraday（是否台股盤中）、costBasedSymbols（抓不到即時價、以成本估的持股代號）、bench0050Live{price、basePrice、baseDay、returnPct}（0050 自建倉參考價起的盤中報酬）、excessVs0050Live（returnPctLive − 0050，百分點）、priceMix{today（今天即時價檔數）、previous（報價日期不是今天、用最後成交價）、cost（以成本估）}、mixedDates（混用不同日期價格或成本）、dataStale（盤中且有持股不是今天即時價，數字可能落後）
 - 💡 equity／returnPct 是最後一次執行寫回的值（盤中只在有檢查時更新）；收盤結算的每日淨值（明細 nav）只在 16:40 寫入，不受盤中估值影響。要看盤中即時數字請用 equityLive／returnPctLive。
 
 #### `POST /api/strategy/sims` — 建立／修改模擬倉（給 id＝修改）
@@ -782,7 +782,7 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
   ```json
   /api/quote/2330
   ```
-- 回傳：price、change、changePercent、prevClose、tradeDate、tradeTime（上游最後成交時間）、updatedAt（伺服器抓取時間）；台股另有 stale（true＝延遲或過時）、staleReason、dataAgeSec（現在−tradeTime 秒數）、tradeDateIsToday；delayedSource＝"yahoo" 代表證交所抓不到、改用 Yahoo 延遲價（約晚 20 分鐘）
+- 回傳：price、change、changePercent、prevClose、tradeDate、tradeTime（上游最後成交時間）、updatedAt（伺服器抓取時間）；台股另有 stale（true＝延遲或過時）、staleReason、dataAgeSec（現在−tradeTime 秒數）、tradeDateIsToday；delayedSource＝"yahoo" 代表證交所抓不到、改用 Yahoo 延遲價（約晚 20 分鐘）；realtimeSource＝"yahoo-tw" 代表證交所抓不到、改用 Yahoo 奇摩股市即時報價（不延遲）；prevCloseDate＝prevClose 是哪一天的收盤（前一交易日，台北 YYYY-MM-DD）。延遲備援的昨收一律以官方日K前一交易日收盤為準、漲跌依它重算
 - 💡 同一檔報價時間不倒退：證交所暫時抓不到時，若手上已有比 Yahoo 延遲價更新的即時價就繼續回它（盤中超過 150 秒沒更新成功會標 stale）。模擬組合與模擬倉成交只用 stale＝false 且非延遲的報價，跟這支同一個來源。
 
 #### `GET /api/explain/{symbol}` — 為什麼這樣判斷：一檔股票目前結論的完整依據
@@ -1241,12 +1241,13 @@ D. 每次結束回報：這次整理了哪段期間、寫入幾筆事件與結�
 
 ## 9. API 更新紀錄 {#changelog}
 
-目前 API 目錄版本號：`76e71fed3029`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
+目前 API 目錄版本號：`e46238607cb6`（GET /api/agent/guide 的 catalogVersion；不一樣代表 API 有更新）。
 
 ### 2026-12-30
 
 - 報價：證交所即時報價中斷時先改用 Yahoo 奇摩股市即時報價（不延遲、可成交），再不行才用延遲備援（FB18150143、FBc66dde 退回）。
 - POST /api/strategy/sims/{id}/run：9 秒內沒做完回 pending＋runId，GET 同路徑 ?runId= 查結果；回應與 checkLog 新增 snapshot（快照編號、最後報價時間、各來源檔數）；持股沒有即時K改用最後可用的今天報價檢查停損，名單整輪 0 檔但有持股時不再整輪跳過（FB8ae9fd、FBc6bf1c、FB18150143）。
+- GET /api/quote/{symbol}：新增 prevCloseDate；延遲備援的昨收改以官方日K前一交易日為準（FBba4bc6：Yahoo 日K缺一天時曾拿前前日收盤）。模擬倉列表／明細即時估值新增 priceMix、mixedDates、dataStale（FBba4bc6）。
 - GET /api/agent/daily-board：盤中快照超過 2 分鐘時模擬倉段（現價、今日買賣）現抓、time 為現在並附 snapshotTime；只有延遲價時顯示價格並標 priceDelayed，atCost 只在連延遲價都沒有時出現（FBc66dde）。
 
 ### 2026-12-30

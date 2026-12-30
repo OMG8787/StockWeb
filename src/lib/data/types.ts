@@ -26,6 +26,8 @@ export interface Quote {
    * `prevCloseLabel`。
    */
   prevClose: number;
+  /** prevClose 是哪一天的收盤（台北 YYYY-MM-DD，台股單檔報價才有；＝tradeDate 的前一個交易日，FBba4bc6） */
+  prevCloseDate?: string;
   volume: number;
   currency: string;
   updatedAt: string;

@@ -9,7 +9,8 @@ import { fetchEmergingQuote } from "./emerging";
 import { fetchUsQuote } from "./us";
 import { fetchYahooTwMarketDepth, type MarketDepth } from "./yahooTwMarketDepth";
 import { classifyTwQuoteTradeDate, LIVE_CACHE_TTL_MS, taipeiDayKey } from "@/lib/pollingSchedule";
-import { getMarketStatus } from "@/lib/marketStatus";
+import { getMarketStatus, prevTwTradingDay } from "@/lib/marketStatus";
+import { getChart } from "./chart";
 import { reconcileTwListedQuote, type TwListedExchange } from "./twOffHoursQuote";
 import { detectMarket, normalizeSymbol, resolveTwExchange } from "./symbols";
 import { ensureTwUniverseWarm, findInUniverse } from "./universe";
@@ -62,14 +63,25 @@ async function fetchTwQuote(symbol: string): Promise<Quote> {
  * 整站台股報價變「資料暫缺」。Yahoo 盤中約延遲 20 分鐘，所以：priceNote 寫資料時間與延遲、delayedSource＝"yahoo"，
  * 模擬組合／模擬倉自動成交一律不拿它成交（liveQuoteOnly）。只有官方抓不到時才走這裡，平常仍以官方值為準。
  */
+/** 官方日K（證交所／櫃買）裡 tradeDate 之前最後一根的收盤與日期；抓不到回 null。 */
+async function officialPrevClose(symbol: string, tradeDate: string | undefined): Promise<{ close: number; date: string } | null> {
+  const day = tradeDate ?? taipeiDayKey();
+  const chart = await getChart(symbol, "10d", "TW").catch(() => null);
+  const bar = chart?.candles.filter((c) => !c.live && c.time.slice(0, 10) < day).at(-1);
+  return bar && bar.close > 0 ? { close: bar.close, date: bar.time.slice(0, 10) } : null;
+}
+
 async function twDelayedFallback(symbol: string): Promise<Quote | null> {
   const exchange = resolveTwExchange(symbol);
   if (!exchange) return null; // 不在官方清單（打錯的代號）不去問 Yahoo
   const y = await getYahooTwQuote(symbol, exchange).catch(() => null);
   if (!y || !(y.price > 0)) return null;
   const known = findInUniverse(symbol, "TW");
-  const prevClose = y.prevClose ?? y.price;
-  const change = y.change ?? y.price - prevClose;
+  // 昨收以官方日K的前一交易日收盤為準（FBba4bc6：12/30 09:02 Yahoo 日K缺 12/29 那根，0050 拿 12/28 的 88.85 當昨收，
+  // 顯示 +1.46%、實際約 −0.72%）；官方日K抓不到才用 Yahoo 自己的
+  const official = await officialPrevClose(symbol, y.tradeDate);
+  const prevClose = official?.close ?? y.prevClose ?? y.price;
+  const change = official ? y.price - prevClose : y.change ?? y.price - prevClose;
   const hhmm = y.asOf ? new Date(y.asOf).toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false }) : "未知";
   return {
     symbol,
@@ -82,6 +94,7 @@ async function twDelayedFallback(symbol: string): Promise<Quote | null> {
     high: y.price,
     low: y.price,
     prevClose,
+    ...(official ? { prevCloseDate: official.date } : {}),
     volume: y.volume ?? 0,
     currency: "TWD",
     updatedAt: new Date().toISOString(),
@@ -133,8 +146,10 @@ export function annotateQuoteFreshness(q: Quote, now: Date = new Date()): Quote 
       staleReason = `證交所即時報價已 ${fetchAgeSec} 秒沒更新成功，這是 ${taipeiHms(q.updatedAt)} 抓到的最後一筆`;
     }
   }
+  const prevCloseDate = q.prevCloseDate ?? (q.tradeDate ? prevTwTradingDay(new Date(`${q.tradeDate}T12:00:00+08:00`)) : undefined);
   return {
     ...q,
+    ...(prevCloseDate ? { prevCloseDate } : {}),
     stale: staleReason !== undefined,
     ...(staleReason ? { staleReason } : {}),
     dataAgeSec,
