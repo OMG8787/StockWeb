@@ -441,9 +441,9 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
   {
     group: G[5], method: "GET", path: "/api/agent/action-snapshots", title: "今日建議逐日存檔與 1／5／20 日計分（含大盤暫停的反事實、不追標的）",
     query: "view（list 預設｜score）、from、to（YYYY-MM-DD）",
-    example: "/api/agent/action-snapshots、/api/agent/action-snapshots?view=score",
+    example: "/api/agent/action-snapshots、/api/agent/action-snapshots?view=score、/api/agent/action-snapshots?view=score&from=2026-12-28&to=2027-01-03",
     returns:
-      "view=list：count、items[{day、takenAt（存檔時間，台北）、listAt（名單分析時間）、picks[{symbol、name、label、confidence}]（實際列出的建議買進）、pause（大盤閘門暫停原因，沒有是 null）、wouldPick（暫停時原本會列的前 5 檔＝反事實）、uncapped（暫停前完整排名，最多 20 檔）、notChase{symbol、name}、indexSummary、ai{generatedAt、model、fellBackToLite}（撰寫解說的模型；結論由程式規則算）、degradedReasons}]；view=score：days、items[{day、group（picks｜wouldPick｜notChase）、symbol、name、basePrice、baseDate、results{1|5|20:{endDate、endPrice、returnPct、benchPct（0050 同期）、excessPct、maxDrawdownPct}|null（未到期或資料不足）}}]、stats[{group、horizon、n、winRatePct、avgReturnPct、avgExcessPct、worstDrawdownPct、avoidedPct（notChase：之後跑輸 0050 的比例）}]",
+      "view=list：count、items[{day、takenAt（存檔時間，台北）、listAt（名單分析時間）、picks[{symbol、name、label、confidence}]（實際列出的建議買進）、pause（大盤閘門暫停原因，沒有是 null）、wouldPick（暫停時原本會列的前 5 檔＝反事實）、uncapped（暫停前完整排名，最多 20 檔）、notChase{symbol、name}、indexSummary、ai{generatedAt、model、fellBackToLite}（撰寫解說的模型；結論由程式規則算）、degradedReasons}]；view=score：days、items[{day、group（picks｜wouldPick｜notChase）、symbol、name、basePrice、baseDate、results{1|5|20:{endDate、endPrice、returnPct、benchPct（0050 同期）、excessPct、maxDrawdownPct}|null（未到期或資料不足）}}]、stats[{group、horizon、n、winRatePct、avgReturnPct、avgExcessPct、worstDrawdownPct、avoidedPct（notChase：之後跑輸 0050 的比例）}]、weeks[{week（週一日期）、days（這週有存檔的交易日）、stats（同上）}]（每週檢視，新到舊）",
     note: "交易日 09:05～13:30 第一次排程讀已經算好的今日建議存一份，之後同一天不再改寫（事前記錄、到期計分、不事後改口）。基準＝存檔當天官方收盤，1／5／20 個交易日後的官方收盤計分，程式計算、不經 AI。2026-12-31 起開始累積。",
   },
   {
@@ -451,17 +451,17 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     query: "date（YYYY-MM-DD，預設最近一個交易日）、top（1～30，預設 30）、view（board 預設｜score＝1／5／20 日計分）",
     example: "/api/agent/dual-board、/api/agent/dual-board?view=score",
     returns:
-      "view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence、status{kind（buy｜anti_flip_pending＝今天已達買進門檻、等連續 2 日確認｜flip_out_pending＝公布仍買進、今天已不達門檻待確認｜veto＝技術面一票否決｜chips_against＝法人賣超｜below_threshold＝支持／不支持數未達門檻）、text、progress（待確認進度，例如 1/2）}}、museError／systemError）、divergence{museOnly（小奧買、本站不買，真分歧）、systemOnly（本站買、小奧不買，真分歧）、pendingConfirm（看起來不同但系統只是在等連續 2 日確認，不算分歧）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note",
-    note: "股票池＝全市場成交值前 60 檔∪今日建議∪小奧模擬倉候選（每倉最多 20 檔，總共最多 100 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。",
+      "view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence、status{kind（buy｜anti_flip_pending＝今天已達買進門檻、等連續 2 日確認｜flip_out_pending＝公布仍買進、今天已不達門檻待確認｜veto＝技術面一票否決｜chips_against＝法人賣超｜below_threshold＝支持／不支持數未達門檻）、text、progress（待確認進度，例如 1/2）}}、museError／systemError）、divergence{museOnly（小奧買、本站不買，真分歧）、systemOnly（本站買、小奧不買，真分歧）、pendingConfirm（看起來不同但系統只是在等連續 2 日確認，不算分歧）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource（來源→檔數，同一檔可能算在多個來源）、missing（還沒納入的來源「名稱（原因）」，空陣列＝全部納入）、refillTries（已補抓次數）}、notes（股票池備註：哪個來源逾時、補抓結果、篩選 0 檔）、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note",
+    note: "股票池＝全市場成交值前 60 檔∪今日建議∪小奧模擬倉候選（每倉最多 20 檔）∪小奧九倉目前持股（總共最多 100 檔）；各倉候選並行抓，逾時或失敗的來源記在 pool.missing，之後的排程再補抓（最多 3 次，補進的股票照樣算分），補不到的在 pool.missing、/scoreboard/dual 與每日布告欄標出，不會無聲只剩成交值前 60（BP81a6）。雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。",
     extraPerm: [PERM.SCOREBOARD, PERM.API],
   },
   {
-    group: G[5], method: "GET", path: "/api/agent/daily-board", title: "每日布告欄清單：持倉比例、持股、AI推薦（雙榜前 10）、買賣建議、九倉買賣、風險提醒（可直接貼群組的純文字）",
+    group: G[5], method: "GET", path: "/api/agent/daily-board", title: "每日布告欄清單：持倉比例、持股、AI推薦（雙榜前 10）、買賣建議、九倉買賣、預測重點、風險提醒（可直接貼群組的純文字）",
     query: "format（json 預設｜text＝text/plain 純文字）",
     example: "/api/agent/daily-board?format=text",
     returns:
-      "date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]}、sim{note、totalEquity（九倉總淨值）、cash、cashPct、stockPct、trades、holdings（多個模擬倉合併、不列倉名；weightPct＝佔總淨值%；priceAt＝現價的報價時間（台北 HH:MM:SS）；priceDelayed＝現價是延遲報價（即時來源都抓不到）；atCost＝連延遲報價都沒有，以成本估）}、dual{date、complete、top[{symbol、name、museScore、museBuy、system（本站評等）、systemStatus（本站不是買進時的原因簡述）}]（雙榜前 10）、museOnly、systemOnly、pendingConfirm（「名稱(代號)」字串）}（還沒有雙榜紀錄時為 null）、snapshotTime（盤中排程快照超過 2 分鐘時模擬倉段現抓、time＝現在，其他段沿用的快照時間 HH:MM）、text（同 format=text）",
-    note: "排程每 5 分鐘（盤前到收盤後）先算好存快照，呼叫時直接回快照、不必等（盤中快照超過 15 分鐘、其他時段超過 12 小時才現算）；time＝快照時間，小奧最新名單段落一律即時。需要注意＝清單上的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）中的處置股、注意股，以及今天寫入的新聞裡標利空或股價背離的；今日大事件＝今天 POST /api/agent/news 寫入、importance≥4 的新聞（寫新聞時把重要性標準確，大事件段落才會準）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。format=text 段落順序固定：■ 持倉比例 → ■ 持股名稱、均價 → --- → ■ AI推薦（雙榜前 10＋分歧重點）→ --- → ■ 買賣建議整理（今日建議＋AI 模擬組合三派）→ ■ 今日九倉買賣 → ■ 風險提醒（需要注意＋今日大事件）→ ■ 小奧最新名單 → 免責聲明（BP81a6）。需要「API 串接」權限，服務金鑰也可以。",
+      "date、time（台北）、phase（pre-open｜intraday｜closed｜holiday）、phaseLabel、alerts[{symbol、name、kind（處置｜注意｜利空新聞｜消息背離）、text、where（出現在哪些清單）}]（需要注意：清單上的股票）、alertsNote（處置／注意股資料抓不到或不完整時的說明）、events[{title、source、at、importance、sentiment（利多／利空／中性）、symbols、verdict（股價比對結果）、url}]（今日大事件：今天寫入、重要性≥4 的新聞，最多 10 則）、ai[{profile、label（積極派／保守派／AI提議）、note（沒起跑等說明）、dayReturnPct、trades[{side、symbol、name、shares、price}]（今天成交）、pending、holdings[{symbol、name、shares、avgCost、price、pnlPct}]}]、recommend{title、listAt、pause（大盤閘門暫停原因）、note（名單尚未產生）、picks[{symbol、name、rating、confidence、zone{low、high}、addAt、price、exit}]、market（程式算的大盤摘要）、wouldPick[{symbol、name}]（大盤暫停時原本會列的前 5 檔，同 action-snapshots 的反事實）、notChase（先不要買／不建議追那一句：程式選定的標的、支持數與沒跟上的面向，AI 句子只在撰寫當下是同一檔時接上）、notChaseSymbol、watch（AI 寫的留意一句，引用新聞附日期與來源，日期對不上站內新聞會標「待查證」）、aiAt（AI 解說撰寫時間）、model（撰寫模型）、fellBackToLite}、sim{note、totalEquity（九倉總淨值）、cash、cashPct、stockPct、trades、holdings（多個模擬倉合併、不列倉名；weightPct＝佔總淨值%；priceAt＝現價的報價時間（台北 HH:MM:SS）；priceDelayed＝現價是延遲報價（即時來源都抓不到）；atCost＝連延遲報價都沒有，以成本估）}、dual{date、complete、top[{symbol、name、museScore、museBuy、system（本站評等）、systemStatus（本站不是買進時的原因簡述）}]（雙榜前 10）、museOnly、systemOnly、pendingConfirm（「名稱(代號)」字串）、pool{total、bySource、missing}（股票池組成與未納入來源）}（還沒有雙榜紀錄時為 null）、predictions{note（讀不到時的說明）、latestDate、latest[]（最新一批預測）、scored[]（近 7 天到期計分）：{source（系統｜小奧）、kind、target、claim、date、correct、actual、endDate}、accuracy[{source、scored、directionAccuracy、smallSample}]（近 30 天方向正確率）、stockVsRating{scored、museCorrect、systemCorrect、smallSample}}、snapshotTime（盤中排程快照超過 2 分鐘時模擬倉段現抓、time＝現在，其他段沿用的快照時間 HH:MM）、text（同 format=text）",
+    note: "排程每 5 分鐘（盤前到收盤後）先算好存快照，呼叫時直接回快照、不必等（盤中快照超過 15 分鐘、其他時段超過 12 小時才現算）；time＝快照時間，小奧最新名單段落一律即時。需要注意＝清單上的股票（AI 三派持股／委託／今日買賣、今日建議、小奧模擬倉）中的處置股、注意股，以及今天寫入的新聞裡標利空或股價背離的；今日大事件＝今天 POST /api/agent/news 寫入、importance≥4 的新聞（寫新聞時把重要性標準確，大事件段落才會準）。只讀既有資料：不觸發今日建議重算、不呼叫 AI、不寫入任何模擬組合或模擬倉；今天的名單還沒算出來時寫「名單尚未產生」。AI 模擬組合的損益% 已扣假設賣出成本，模擬倉的損益% 是現價對均價（跟各自網頁一致）。format=text 段落順序固定：■ 持倉比例 → ■ 持股名稱、均價 → --- → ■ AI推薦（雙榜前 10＋分歧重點）→ --- → ■ 買賣建議整理（今日建議＋AI 模擬組合三派）→ ■ 今日九倉買賣 → ■ 預測重點（預測帳本最新一批、近 7 天計分、近 30 天方向正確率）→ ■ 風險提醒（需要注意＋今日大事件）→ ■ 小奧最新名單 → 免責聲明（BP81a6）。需要「API 串接」權限，服務金鑰也可以。",
     extraPerm: [PERM.API],
   },
   {
@@ -539,6 +539,17 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-31",
+    catalogVersion: "26fffa2c3c4b",
+    items: [
+      "GET /api/agent/daily-board：新增 ■ 預測重點段（在 ■ 今日九倉買賣 與 ■ 風險提醒 之間）：預測帳本最新一批（系統與小奧，寫入後不可改）、近 7 天到期計分、近 30 天雙方方向正確率、個股預測對照本站評等；json 新增 predictions（BP81a6）。",
+      "GET /api/agent/daily-board：■ 買賣建議整理補齊大盤摘要、暫停時原本符合的前 5 檔、先不要買／不建議追與理由、留意、AI 解說撰寫時間與模型（結論由程式規則算）；json recommend 新增 market、wouldPick、notChase、notChaseSymbol、watch、aiAt、model、fellBackToLite（BP81a6）。",
+      "GET /api/agent/dual-board：股票池加入小奧九倉目前持股；今日建議與各倉候選改並行抓，逾時的來源之後排程再補抓（最多 3 次）；pool 新增 missing（未納入來源與原因）、refillTries，daily-board 的 dual.pool 與 /scoreboard/dual 同步顯示（BP81a6、FB7e4c93）。",
+      "今日建議：【近期重大消息】每則由程式標台北日期與來源（超過 3 天標舊聞），AI 的「留意」引用時要照抄；寫出的日期不在站內新聞日期或今天裡，程式就地標「日期與站內新聞不符，待查證」（FBcb7e68 需求 5）。",
+      "GET /api/agent/action-snapshots?view=score：新增 weeks（依存檔日所在週分組的統計，新到舊），每週檢視直接看這裡（FBcb7e68 需求 6）。",
+    ],
+  },
   {
     date: "2026-12-30",
     catalogVersion: "b1093cd747bd",

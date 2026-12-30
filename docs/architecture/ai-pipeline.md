@@ -113,6 +113,7 @@ flowchart TD
 | 結論／數字 | 唯一來源函式（檔案） | 常數 | 誰用 |
 |---|---|---|---|
 | 今日建議逐日存檔與計分（實際名單／暫停反事實／不追，2026-12-30 FBcb7e68） | `takeActionSnapshotDue()`（actionSnapshot.ts，讀 actionBrief.ts `peekActionListForSnapshot()` 已算好的名單，不重算）；計分 `scoreItem()`／`aggregate()`（純函式，官方收盤） | `ACTION_TOP`＝5、`SNAPSHOT_HORIZONS`＝1／5／20、存檔窗口 09:05～13:30 | 排程（cronJobs.ts「action snapshot」，GitHub Actions）、GET /api/agent/action-snapshots；一天一份不改寫 |
+| 今日建議引用新聞的日期（2026-12-31，FBcb7e68） | `newsGroundingLine()`（參考資料每則標台北日期＋來源、超過 `NEWS_STALE_DAYS` 標舊聞）＋`checkWatchDates()`（actionBrief.ts，AI 的「留意」日期不在新聞日期或今天就標 `NEWS_DATE_UNVERIFIED_MARK`） | `lib/ai/newsDates.ts` | 今日建議卡、每日布告欄（讀同一份 AI 解說層） |
 | 雙榜系統結論原因（待確認／否決／法人賣超／未達門檻） | `systemStatusOf()`（dualBoard/core.ts，讀 confirmState.pending，舊資料由 reason 推） | 門檻 `QUALIFY_MIN_SUPPORT`／`QUALIFY_MAX_AGAINST`、`VETO_FACETS` | 雙榜 divergence（pendingConfirm 不算分歧）、/api/agent/dual-board、/scoreboard/dual |
 | 題型（要不要沿用個股頁／上文的股票、要不要套個股決策卡與「第一句照抄評等」、附哪些全市場資料、組哪些題型規則） | `classifyQuestion()`（questionType.ts，純函式、無 AI 呼叫） | `SCREEN_CONCEPT_LABEL`、概念條件文字 `CONCEPT_RULE_TEXT`（grounding/conceptScreen.ts） | ask.ts（唯一使用者；所有路由旗標 `stockScoped`／`genericRouting`／`tradeJudgment` 都由它推出）、askSystemCompose（`RULE_MARKET_OUTLOOK`／`RULE_SCREEN_CONCEPT`／`RULE_GENERAL_KNOWLEDGE`） |
 | 概念篩選名單（抗壓性＝大盤下跌日少跌＋回撤≤中位數；上漲趨勢＝站上20日線、20日線＞季線且上升；低波動＝近20日日波動最低三成；高殖利率≥4%） | `computeConceptStats()`（data/conceptScreen.ts，母體＝技術篩選同一份前120檔、K線同一份 3m 快取、加權指數用 marketHistory `getTaiexDailyCloses()`）＋`pickConceptStocks()`（grounding/conceptScreen.ts）；每檔評等讀 `getStockRatings`＋`describeSiteRating` | `concept-screen:TW:v1`、`CONCEPT_SCREEN_MAX`＝6 | ask.ts（screen-concept 題型） |
@@ -220,7 +221,7 @@ flowchart TD
 | 今日快報 | ✗（不做個股結論） | ✗ | ✗ | ✗（自有時點） | ✗ | ✗ | ✗ | — |
 | /scoreboard | 讀學習彙總 | — | — | — | — | — | 冠軍／挑戰者 | — |
 | 雙榜（/scoreboard/dual、GET /api/agent/dual-board） | getStockRating（不帶 source，不寫評等紀錄）＋小奧策略經 `evaluateStrategy()` | — | ✗ | ✗ | 評等本身 | ✗ | ✗（全程程式計算） | — |
-| 每日布告欄清單（GET /api/agent/daily-board、/admin 布告欄） | 只讀：`peekActionList()`（已快取名單）、`getSimPortfolioView()`、`listSims`／`listSimHistories`＋`livePrices()`／`valueSim()` | — | ✗ | ✗ | 名單附的評等與價位 | ✗ | ✗（`lib/dailyBoard`，不重算、不寫入） | — |
+| 每日布告欄清單（GET /api/agent/daily-board、/admin 布告欄） | 只讀：`peekActionList()`（已快取名單）＋`peekActionAiText()`（AI 解說層的留意／不建議追句子與模型）、不建議追句子同今日建議卡 `notChaseSentence()`、暫停反事實同存檔 `wouldPickOf()`、預測重點讀 `listPredictions()`＋`summarize()`／`stockVsRating()`、`getSimPortfolioView()`、`listSims`／`listSimHistories`＋`livePrices()`／`valueSim()` | — | ✗ | ✗ | 名單附的評等與價位 | ✗ | ✗（`lib/dailyBoard`，不重算、不寫入） | — |
 | 回測 | computeRatingCore（同一核心） | 同一核心 | — | — | 門檻同一常數 | — | — | — |
 
 ## 5. 回答後檢查矩陣
@@ -292,7 +293,7 @@ flowchart TD
 - 日K來源與全站相同（`getChart`），已結束月份經 `lib/data/closedMonthCache.ts` 長期快取。
 - **模擬倉執行（2026-12-29）**：盤中時程唯一來源 `lib/strategy/simSlots.ts`（`planSimCheck()`：08:30 盤前觀察不成交、09:00～13:25 每 10 分鐘連續檢查、10:00／11:30／13:00 重點時點、2 分鐘內不重複決策、每日摘要 `mergeContinuousSummary()`）。所有會寫回模擬倉的入口（手動 run `runSimManual`、盤中 `simIntraday.ts`、收盤 `/api/cron/sims`、手動下單）都經 `runner.ts` 的 `withFreshSim()`＝`simLock.ts` 每倉一把鎖（kv `strategy-sim:lock:{id}`）＋鎖內 `getSimFresh()` 重讀。交易紀錄 SimTrades 新欄位 RunId／Slot／Void；`listSimHistories()` 把 Void 有值的放 `voidedTrades`，`trades` 只含有效交易，所有統計自動排除。盤中多倉共用 `sharedIntradayCache()`（2.5 分鐘）。依指標排名來源的備援在 `screen.ts` 的 `rankByMetric()`（上一次成功排名→昨收量能排名）。即時估值 `simLive.ts`（`valueSim`＋`benchBase`，不寫回）。
 
-- **小奧加權評分 × 本站評等雙榜（2026-12-29）**：`lib/dualBoard/`。`core.ts` 純邏輯（股票池合併 `mergePool()`、權重版本 `museVersionOf()`、雙榜 `museBoard()`／`systemBoard()`、分歧 `divergence()`、分批 `processBatch()`、1／5／20 日計分 `scoreBoards()`、時段 `dualBoardPhase()`）；`job.ts` 的 `runDualBoardDue()` 由 GitHub Actions 呼叫（scripts/jobs/heavy.ts 每 30 分鐘、market-loop.ts 每 5 分鐘；12/29 起）：交易日 16:50 建股票池（成交值前 60∪`getUncappedActionList()`∪小奧模擬倉 `runSources()`）並凍結小奧策略當日快照，之後每次 20 檔——小奧分數＝策略引擎 `evaluateStrategy()`（日K與其他資料用 runner 的 `DataCache`／`loadContextExtras`，跟模擬倉同一套），系統分數＝`getStockRating()`（唯一評等來源，只整理欄位不重算）；盤中不跑、沒算完延續到隔天 08:00。`store.ts`：kv `dualboard:day:v1:{日期}`（完整紀錄，180 天）、`dualboard:sums:v1`（hash，計分摘要永久保留）、`dualboard:latest:v1`、鎖 `dualboard:lock:v1`。`report.ts` 是 API 與頁面共用的組裝。系統評等版本＝`STOCK_RATING_CACHE_VERSION`（stockRating.ts），升版時雙榜計分自動分開統計。
+- **小奧加權評分 × 本站評等雙榜（2026-12-29）**：`lib/dualBoard/`。`core.ts` 純邏輯（股票池合併 `mergePool()`、權重版本 `museVersionOf()`、雙榜 `museBoard()`／`systemBoard()`、分歧 `divergence()`、分批 `processBatch()`、1／5／20 日計分 `scoreBoards()`、時段 `dualBoardPhase()`）；`job.ts` 的 `runDualBoardDue()` 由 GitHub Actions 呼叫（scripts/jobs/heavy.ts 每 30 分鐘、market-loop.ts 每 5 分鐘；12/29 起）：交易日 16:50 建股票池（成交值前 60∪`getUncappedActionList()`∪小奧模擬倉 `runSources()`（並行 3、每倉 15 秒）∪九倉持股，`fetchExtraSources()`；逾時的來源記 `missing`，之後排程 `refillPool()` 用純函式 `addToPool()` 補進、最多 `DUAL_BOARD_REFILL_MAX` 次，2026-12-31 BP81a6）並凍結小奧策略當日快照，之後每次 20 檔——小奧分數＝策略引擎 `evaluateStrategy()`（日K與其他資料用 runner 的 `DataCache`／`loadContextExtras`，跟模擬倉同一套），系統分數＝`getStockRating()`（唯一評等來源，只整理欄位不重算）；盤中不跑、沒算完延續到隔天 08:00。`store.ts`：kv `dualboard:day:v1:{日期}`（完整紀錄，180 天）、`dualboard:sums:v1`（hash，計分摘要永久保留）、`dualboard:latest:v1`、鎖 `dualboard:lock:v1`。`report.ts` 是 API 與頁面共用的組裝。系統評等版本＝`STOCK_RATING_CACHE_VERSION`（stockRating.ts），升版時雙榜計分自動分開統計。
 
 ## AI 代理 API（Muse 等；2026-12-22）
 
