@@ -105,6 +105,7 @@ describe("每日布告欄清單", () => {
     const text = dailyBoardText(b);
     expect(text).toContain("■ 持倉比例\n九倉總淨值 1,050,000｜現金 420,000（40%）｜股票 60%\n・聯發科(2454) 佔 55.2%\n・聯發科(2303) 佔 4.8%（以成本估）");
     // 段落順序固定
+    expect(text).toContain("【今日建議｜名單 12/29 10:00】"); // listAt 2026-12-29T02:00:00Z 轉台北
     const order = ["■ 持倉比例", "■ 持股名稱、均價", "■ AI推薦", "■ 買賣建議整理", "■ 今日九倉買賣", "■ 風險提醒"].map((h) => text.indexOf(h));
     expect(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1]))).toBe(true);
   });

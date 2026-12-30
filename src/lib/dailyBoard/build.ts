@@ -452,7 +452,8 @@ export function dailyBoardText(b: DailyBoard): string {
   // 三、買賣建議整理
   out.push("", "---", "", "■ 買賣建議整理");
   const r = b.recommend;
-  out.push(`【${r.title}${r.listAt ? `｜名單 ${r.listAt}` : ""}】`);
+  const listAt = r.listAt && Number.isFinite(Date.parse(r.listAt)) ? new Date(Date.parse(r.listAt) + 8 * 3600_000).toISOString() : null;
+  out.push(`【${r.title}${listAt ? `｜名單 ${Number(listAt.slice(5, 7))}/${Number(listAt.slice(8, 10))} ${listAt.slice(11, 16)}` : ""}】`);
   if (r.note) out.push(r.note);
   else {
     if (r.pause) out.push(r.pause);
