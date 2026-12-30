@@ -349,6 +349,11 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
 
+### 2026-12-30 10:30：API 說明頁好找、每支 API 可複製提示詞（`d7201f6`）
+- 使用者原話：「API全功能都要寫上去，不然我每次找功能都要問你一次，應該要在網站可以找到」「希望向這些功能一樣可以複製提示詞」。查證：116 支路由中一般功能 87 支全在目錄（差的 29 支是 admin／auth／cron／ops/comm-log，刻意不列）；問題是右上角選單沒入口、頁面沒搜尋、看不到更新紀錄。
+- 改：右上角選單加「🔌 API 使用說明」（有 API 串接權限才顯示）；/help/api 加搜尋（ApiSearch.tsx）、分組跳轉、「最近更新的 API」10 筆、每支 API「📋 複製提示詞」（prompts.ts buildEndpointPrompt 唯一來源）；提示詞列表加「每日布告欄」；docs 重新產生（順便補上 12/29 連續檢查 10→30 分的手冊文字）。
+- 驗證：本機 next dev（清空 Turso／Redis／GAS 變數）＋Chrome 實際操作：110 支、搜尋「布告欄」8 筆、不存在顯示提示、複製後剪貼簿含正確呼叫行、選單有入口；375 寬原本溢出 453px（長字串不換行）已修成 0；全套 1457 通過。
+
 ### 2026-12-30 08:50：FB56dae 宣稱未證實的背離；早班準時起跑；PROGRESS 瘦身
 - `2d4777f`：newsCheck 加 NEWS_UNVERIFIED_CLAIM_PATTERN（無證據、未證實、傳聞、網傳、勒索集團點名），背離時 flags 寫「宣稱未證實、市場未買單」、附 claimUnverified／timeline，獲利警告優先；雙榜「盤中略過」測試全套負載下 6.1 秒逾時，放寬 20 秒。全套 1454 通過。
 - 早班 market-jobs 12/30 07:50:19 由 cron-job.org dispatch 準時起跑；對照 GitHub 自己的 22:07 cron 拖到 05:07 才跑（晚 7 小時）。
