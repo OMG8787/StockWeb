@@ -9,6 +9,8 @@ import {
   type BoardEntry,
   type BoardScore,
   type DualBoardDay,
+  systemStatusOf,
+  type SystemStatus,
 } from "./core";
 import { readDay, readLatestDate, readSummaries } from "./store";
 
@@ -47,6 +49,8 @@ export interface BoardRow {
     against: number;
     net: number;
     confidence: "高" | "中" | "低" | null;
+    /** 結論原因分類（anti_flip_pending／flip_out_pending／veto／chips_against／below_threshold／buy）與一句說明 */
+    status: SystemStatus;
     facets?: Record<string, string>;
     reason?: string;
   } | null;
@@ -63,7 +67,7 @@ export interface DualBoardView {
   systemVersion: string;
   museBoard: BoardRow[];
   systemBoard: BoardRow[];
-  divergence: { museOnly: BoardRow[]; systemOnly: BoardRow[] };
+  divergence: { museOnly: BoardRow[]; systemOnly: BoardRow[]; pendingConfirm: BoardRow[] };
   dataGaps: { museMissing: number; museIncomplete: number; systemMissing: number; notBacktestable: string[] };
   pool: { total: number; bySource: Record<string, number> };
   notes: string[];
@@ -102,6 +106,7 @@ export function rowOf(day: DualBoardDay, e: BoardEntry, rank: number, detailed: 
           against: e.system.against,
           net: e.system.net,
           confidence: e.system.confidence,
+          status: systemStatusOf(e.system),
           ...(detailed ? { facets: Object.fromEntries(e.system.facets), reason: e.system.reason } : {}),
         }
       : null,
@@ -134,6 +139,7 @@ export function boardView(day: DualBoardDay, top = DUAL_BOARD_TOP): DualBoardVie
     divergence: {
       museOnly: div.museOnly.map((e, i) => rowOf(day, e, i + 1, true)),
       systemOnly: div.systemOnly.map((e, i) => rowOf(day, e, i + 1, true)),
+      pendingConfirm: div.pendingConfirm.map((e, i) => rowOf(day, e, i + 1, true)),
     },
     dataGaps: {
       museMissing: entries.filter((e) => !e.muse).length,

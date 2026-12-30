@@ -440,7 +440,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     query: "date（YYYY-MM-DD，預設最近一個交易日）、top（1～30，預設 30）、view（board 預設｜score＝1／5／20 日計分）",
     example: "/api/agent/dual-board、/api/agent/dual-board?view=score",
     returns:
-      "view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence}、museError／systemError）、divergence{museOnly（小奧買、本站不買）、systemOnly（本站買、小奧不買）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note",
+      "view=board：date（資料日＝收盤交易日）、progress{done、total、pending、complete}、createdAt、updatedAt、completedAt、museStrategy{id、name、version（權重版本雜湊，權重或參數一改就變）、buyScore、weights[{name、weight、backtestable（false＝缺逐日歷史、不可回測）}]}、systemVersion、museBoard[]／systemBoard[]（rank、symbol、name、close、turnover、from（進池來源）、muse{score、buy、passed[{name、weight}]、missing（缺資料條件，不計分、不是 0 分）、missingWeight}、system{code、label、buy、support、against、net（支持−不支持）、confidence、status{kind（buy｜anti_flip_pending＝今天已達買進門檻、等連續 2 日確認｜flip_out_pending＝公布仍買進、今天已不達門檻待確認｜veto＝技術面一票否決｜chips_against＝法人賣超｜below_threshold＝支持／不支持數未達門檻）、text、progress（待確認進度，例如 1/2）}}、museError／systemError）、divergence{museOnly（小奧買、本站不買，真分歧）、systemOnly（本站買、小奧不買，真分歧）、pendingConfirm（看起來不同但系統只是在等連續 2 日確認，不算分歧）：同上並附 muse.hits[{name、weight、pass（true／false／null＝缺資料）、detail}]、system.facets、system.reason}、dataGaps{museMissing、museIncomplete、systemMissing、notBacktestable}、pool{total、bySource}、notes、note。view=score：days、firstDate、lastDate、horizons、minSamples、scores[{board（muse｜system）、subset（top＝前30｜buy＝其中達買進門檻／建議買進）、version（all 或各版本）、days、smallSample、horizons[{horizon、n、winRate、avgReturn、avgExcess（vs 0050，百分點）、beatRate、avgMaxDrawdown、worstDrawdown、skipped}]}]、versions[{board、version、firstDate、lastDate、days}]、note",
     note: "股票池＝全市場成交值前 60 檔∪今日建議∪小奧模擬倉候選（每倉最多 20 檔，總共最多 100 檔），雙方只在這份池上、同一天收盤資料打分。小奧分數由策略引擎依小奧策略（ST46af0f9d756a4c）當天 16:50 的快照計算——改策略權重隔天自動生效、版本雜湊跟著變，舊版本成績保留。交易日 16:50 起每 5 分鐘算 20 檔，約 1 小時算完；計算中的榜單只含已算完的股票（看 progress）。沒有紀錄回 404。",
     extraPerm: [PERM.SCOREBOARD, PERM.API],
   },
@@ -530,10 +530,11 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-30",
-    catalogVersion: "e46238607cb6",
+    catalogVersion: "3f644403f719",
     items: [
       "報價：證交所即時報價中斷時先改用 Yahoo 奇摩股市即時報價（不延遲、可成交），再不行才用延遲備援（FB18150143、FBc66dde 退回）。",
       "POST /api/strategy/sims/{id}/run：9 秒內沒做完回 pending＋runId，GET 同路徑 ?runId= 查結果；回應與 checkLog 新增 snapshot（快照編號、最後報價時間、各來源檔數）；持股沒有即時K改用最後可用的今天報價檢查停損，名單整輪 0 檔但有持股時不再整輪跳過（FB8ae9fd、FBc6bf1c、FB18150143）。",
+      "GET /api/agent/dual-board：system 新增 status（結論原因分類與說明），divergence 新增 pendingConfirm——系統已達門檻只是在等連續 2 日確認的（例如 2379）不再算進 museOnly 分歧（FB7e4c93）。雙榜計分只算兩邊各自的前 30 名，分歧清單本來就不計分，待確認不會被算成系統看空。",
       "GET /api/quote/{symbol}：新增 prevCloseDate；延遲備援的昨收改以官方日K前一交易日為準（FBba4bc6：Yahoo 日K缺一天時曾拿前前日收盤）。模擬倉列表／明細即時估值新增 priceMix、mixedDates、dataStale（FBba4bc6）。",
       "GET /api/agent/daily-board：盤中快照超過 2 分鐘時模擬倉段（現價、今日買賣）現抓、time 為現在並附 snapshotTime；只有延遲價時顯示價格並標 priceDelayed，atCost 只在連延遲價都沒有時出現（FBc66dde）。",
     ],

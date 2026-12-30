@@ -85,14 +85,14 @@ function BoardTable({ title, rows }: { title: string; rows: BoardRow[] }) {
   );
 }
 
-function DivergenceList({ title, rows }: { title: string; rows: BoardRow[] }) {
+function DivergenceList({ title, rows, empty = "沒有分歧。" }: { title: string; rows: BoardRow[]; empty?: string }) {
   return (
     <section className={card}>
       <h2 className="font-semibold">
         {title}（{rows.length}）
       </h2>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-(--text-muted)">沒有分歧。</p>
+        <p className="mt-2 text-sm text-(--text-muted)">{empty}</p>
       ) : (
         <ul className="mt-2 space-y-2 text-sm">
           {rows.map((r) => (
@@ -111,6 +111,7 @@ function DivergenceList({ title, rows }: { title: string; rows: BoardRow[] }) {
                   .map((h) => `${h.pass === true ? "✓" : h.pass === false ? "✗" : "？"}${h.name}（${h.weight}）`)
                   .join("、") || "—"}
               </div>
+              {r.system?.status && <div className="text-[13px] font-medium">本站結論原因：{r.system.status.text}</div>}
               <div className="text-[13px] text-(--text-secondary)">本站：{r.system?.reason ?? "—"}</div>
             </li>
           ))}
@@ -155,6 +156,11 @@ export default async function DualBoardPage() {
             <DivergenceList title="小奧買、本站不買" rows={view.divergence.museOnly} />
             <DivergenceList title="本站買、小奧不買" rows={view.divergence.systemOnly} />
           </div>
+          <DivergenceList
+            title="本站待確認（不算分歧：已達或已跌破門檻，等連續 2 個交易日確認）"
+            rows={view.divergence.pendingConfirm ?? []}
+            empty="目前沒有待確認的股票。"
+          />
         </>
       )}
 

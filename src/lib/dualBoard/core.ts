@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { StrategyConfig, StrategyDecision, UserIndicator } from "@/lib/strategy/engine";
 import { INDICATOR_TYPE_MAP } from "@/lib/strategy/indicatorCatalog";
-import { confidenceRank, ratingConfidence } from "@/lib/ai/siteRating";
+import { confidenceRank, ratingConfidence, VETO_FACETS } from "@/lib/ai/siteRating";
+import { QUALIFY_MAX_AGAINST, QUALIFY_MIN_SUPPORT } from "@/lib/ai/actionScoring";
 import type { StockRatingResult } from "@/lib/ai/stockRating";
 
 /**
@@ -211,10 +212,53 @@ export interface SystemResult {
   confRank: number;
   facets: Array<[string, string]>;
   reason: string;
+  /** 翻轉確認中、今天資料指向的新結論（buy＝已達門檻待確認；avoid＝已轉弱待確認）；沒有＝null。舊資料沒有這欄，由 reason 推 */
+  pendingTo?: "buy" | "avoid" | null;
+}
+
+/**
+ * 系統結論的原因分類（FB7e4c93，2026-12-30：2379 支持 3、不支持 0，系統只是在等連續 2 日確認，雙榜卻標「分歧」）：
+ * anti_flip_pending＝今天已達買進門檻、等下一交易日確認（1/2）；flip_out_pending＝公布仍是建議買進、但今天資料已不達門檻（1/2）；
+ * veto＝技術面不支持一票否決；chips_against＝三大法人賣超；below_threshold＝支持／不支持數未達門檻；buy＝建議買進。
+ */
+export type SystemStatusKind = "buy" | "anti_flip_pending" | "flip_out_pending" | "veto" | "chips_against" | "below_threshold";
+export interface SystemStatus {
+  kind: SystemStatusKind;
+  text: string;
+  /** 翻轉確認進度（目前規則連續 2 日，待確認的都是 1/2） */
+  progress?: string;
+}
+
+const verdictOf = (s: SystemResult, prefix: string) => s.facets.find(([n]) => n.startsWith(prefix))?.[1];
+
+/** 唯一來源：雙榜分歧、API、頁面都用這支分類系統結論（舊資料沒有 pendingTo 時從 reason 文字推） */
+export function systemStatusOf(s: SystemResult): SystemStatus {
+  const pendingTo =
+    s.pendingTo !== undefined
+      ? s.pendingTo
+      : !s.buy && /今天已達買進門檻|今天的資料指向未持有「建議買進/.test(s.reason)
+      ? "buy"
+      : s.buy && /連續 2 個交易日確認/.test(s.reason)
+      ? "avoid"
+      : null;
+  if (!s.buy && pendingTo === "buy")
+    return { kind: "anti_flip_pending", progress: "1/2", text: "系統待確認（今天已達買進門檻，確認進度 1/2，下一個交易日仍達標就改判建議買進）" };
+  if (s.buy && pendingTo === "avoid")
+    return { kind: "flip_out_pending", progress: "1/2", text: "系統待確認轉弱（公布仍是建議買進，但今天資料已不達門檻，確認進度 1/2）" };
+  if (s.buy) return { kind: "buy", text: "建議買進" };
+  const vetoed = VETO_FACETS.filter((v) => verdictOf(s, v) === "不支持");
+  if (vetoed.length) return { kind: "veto", text: `${vetoed.join("、")}不支持，本站一票否決` };
+  if (verdictOf(s, "籌碼面") === "不支持") return { kind: "chips_against", text: "三大法人賣超（籌碼面不支持），本站不列為買進" };
+  return {
+    kind: "below_threshold",
+    text: `支持 ${s.support} 項、不支持 ${s.against} 項，未達本站買進門檻（至少 ${QUALIFY_MIN_SUPPORT} 項支持、不支持最多 ${QUALIFY_MAX_AGAINST} 項）`,
+  };
 }
 
 export function systemResultOf(r: StockRatingResult): SystemResult {
+  const pending = r.rating.confirmState?.pending;
   return {
+    pendingTo: pending ? (pending.code === "buy" ? "buy" : "avoid") : null,
     code: r.rating.code,
     label: clip(r.rating.label, 80),
     buy: r.rating.code === "buy",
@@ -309,18 +353,25 @@ export function systemBoard(entries: BoardEntry[], top = DUAL_BOARD_TOP): BoardE
 }
 
 export interface Divergence {
-  /** 小奧達買進門檻、系統先不要買 */
+  /** 小奧達買進門檻、系統先不要買（真分歧：否決、不支持或未達門檻） */
   museOnly: BoardEntry[];
-  /** 系統建議買進、小奧未達門檻 */
+  /** 系統建議買進、小奧未達門檻（真分歧） */
   systemOnly: BoardEntry[];
+  /** 看起來不同、其實只是系統在等連續 2 日確認（FB7e4c93）：小奧買＋系統已達門檻待確認，或系統待轉弱＋小奧不買 */
+  pendingConfirm: BoardEntry[];
 }
 
-/** 分歧清單：兩邊都有結果才比（缺資料的一邊不算分歧）；各自依自己的排序 */
+/** 分歧清單：兩邊都有結果才比（缺資料的一邊不算分歧）；各自依自己的排序。翻轉確認中的另列 pendingConfirm，不算真分歧 */
 export function divergence(entries: BoardEntry[], top = DUAL_BOARD_TOP): Divergence {
   const both = entries.filter((e) => e.muse && e.system);
+  const pendingKind = (e: BoardEntry) => systemStatusOf(e.system!).kind;
+  const museOnlyAll = both.filter((e) => e.muse!.buy && !e.system!.buy);
+  const systemOnlyAll = both.filter((e) => e.system!.buy && !e.muse!.buy);
+  const isPending = (e: BoardEntry) => pendingKind(e) === "anti_flip_pending" || pendingKind(e) === "flip_out_pending";
   return {
-    museOnly: museBoard(both.filter((e) => e.muse!.buy && !e.system!.buy), top),
-    systemOnly: systemBoard(both.filter((e) => e.system!.buy && !e.muse!.buy), top),
+    museOnly: museBoard(museOnlyAll.filter((e) => !isPending(e)), top),
+    systemOnly: systemBoard(systemOnlyAll.filter((e) => !isPending(e)), top),
+    pendingConfirm: museBoard([...museOnlyAll, ...systemOnlyAll].filter(isPending), top),
   };
 }
 
