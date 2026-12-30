@@ -1,4 +1,5 @@
 import { peekActionAiModel, peekActionListForSnapshot } from "./actionBrief";
+import { WOULD_PICK_TOP, wouldPickOf } from "./actionPicks";
 import { getChart } from "@/lib/data/chart";
 import { readDurable, writeDurable } from "@/lib/data/durable";
 import { cached } from "@/lib/data/cache";
@@ -17,8 +18,8 @@ import { taipeiDayKey } from "@/lib/pollingSchedule";
  */
 
 export const ACTION_SNAPSHOT_KEEP_MS = 400 * 86400_000;
-/** 反事實取暫停前排名前幾檔（今日建議平常列出的檔數） */
-export const ACTION_TOP = 5;
+/** 反事實取暫停前排名前幾檔（今日建議平常列出的檔數；唯一來源 actionPicks.WOULD_PICK_TOP） */
+export const ACTION_TOP = WOULD_PICK_TOP;
 export const SNAPSHOT_HORIZONS = [1, 5, 20] as const;
 const SNAPSHOT_FROM_MIN = 9 * 60 + 5;
 const SNAPSHOT_UNTIL_MIN = 13 * 60 + 30;
@@ -68,7 +69,7 @@ export async function takeActionSnapshotDue(now = new Date()): Promise<string> {
     listAt: list.listAt,
     picks: list.picks.map((p) => ({ symbol: p.symbol, name: p.name, label: p.label, ...(p.confidence ? { confidence: p.confidence } : {}) })),
     pause: list.pause,
-    wouldPick: list.pause && list.picks.length === 0 ? list.uncapped.slice(0, ACTION_TOP) : [],
+    wouldPick: wouldPickOf(list.pause, list.picks, list.uncapped),
     uncapped: list.uncapped.slice(0, 20),
     notChase: list.notChase,
     indexSummary: list.indexSummary,
@@ -172,9 +173,36 @@ export function aggregate(items: ScoredItem[]): GroupStat[] {
   return out;
 }
 
+/** 存檔日所在週的週一（YYYY-MM-DD） */
+export function weekStartOf(day: string): string {
+  const t = Date.parse(`${day}T00:00:00Z`);
+  const dow = new Date(t).getUTCDay(); // 0＝週日
+  return new Date(t - ((dow + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+}
+
+export interface WeekStat {
+  /** 週一日期 */
+  week: string;
+  /** 這週有存檔的交易日 */
+  days: string[];
+  stats: GroupStat[];
+}
+
+/** 每週檢視（FBcb7e68 需求 6）：依存檔日所在週分組，各組各天數的統計（同 aggregate；還沒到期的不計）。新到舊。 */
+export function weeklyStats(items: ScoredItem[]): WeekStat[] {
+  const byWeek = new Map<string, ScoredItem[]>();
+  for (const it of items) {
+    const w = weekStartOf(it.day);
+    byWeek.set(w, [...(byWeek.get(w) ?? []), it]);
+  }
+  return [...byWeek.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([week, its]) => ({ week, days: [...new Set(its.map((i) => i.day))].sort(), stats: aggregate(its) }));
+}
+
 /** 讀檔＋抓日K＋計分（30 分鐘快取）：小奧每週檢視用 */
-export async function actionSnapshotScore(from?: string, to?: string): Promise<{ days: number; items: ScoredItem[]; stats: GroupStat[] }> {
-  return cached(`action-snapshot-score:v1:${from ?? ""}:${to ?? ""}`, 30 * 60_000, async () => {
+export async function actionSnapshotScore(from?: string, to?: string): Promise<{ days: number; items: ScoredItem[]; stats: GroupStat[]; weeks: WeekStat[] }> {
+  return cached(`action-snapshot-score:v2:${from ?? ""}:${to ?? ""}`, 30 * 60_000, async () => {
     const snaps = await readActionSnapshots(from, to);
     const want: Array<{ day: string; group: SnapshotGroup; s: { symbol: string; name: string } }> = [];
     for (const sn of snaps) {
@@ -186,6 +214,6 @@ export async function actionSnapshotScore(from?: string, to?: string): Promise<{
     const charts = new Map<string, Candle[] | null>();
     for (const sym of symbols) charts.set(sym, (await getChart(sym, "6m", "TW").catch(() => null))?.candles ?? null);
     const items = want.map((w) => scoreItem(w.day, w.group, w.s, charts.get(w.s.symbol) ?? null, charts.get(BENCH) ?? null));
-    return { days: snaps.length, items, stats: aggregate(items) };
+    return { days: snaps.length, items, stats: aggregate(items), weeks: weeklyStats(items) };
   });
 }

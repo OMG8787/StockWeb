@@ -4,17 +4,15 @@ import { useState } from "react";
 import type { getLinkageForecastView } from "@/lib/global/linkageForecastView";
 import type { LinkageImpact } from "@/lib/global/linkageForecast";
 import type { predictionsReport } from "@/lib/predictions/ledger";
+import { PREDICTION_DIR_LABEL as DIR, PREDICTION_KIND_LABEL as KIND, predictionActualText, predictionClaimText } from "@/lib/predictions/labels";
 import { LoadState, Panel, useJson } from "./shared";
 
 type View = Awaited<ReturnType<typeof getLinkageForecastView>>;
 type Report = Awaited<ReturnType<typeof predictionsReport>>;
 
 const pct = (x: number | null) => (x == null ? "—" : `${Math.round(x * 100)}%`);
-const DIR = { up: "上漲", down: "下跌" } as const;
 const SOURCE = { system: "系統", muse: "小奧（Muse）" } as const;
-const KIND = { all: "全部", linkage: "跨指數連動", "rrg-rotation": "類股輪動", stock: "個股" } as const;
 const TRIG: Record<string, string> = { bigMove: "大漲跌後", maBreak: "突破均線後" };
-const QUAD: Record<string, string> = { leading: "進入領先", weakening: "進入轉弱", lagging: "進入落後", improving: "進入改善" };
 
 const IMPACT_SHOW = 12;
 
@@ -144,15 +142,13 @@ export default function ForecastPanel() {
                     <span className="mr-1 text-[11px] text-(--text-muted)">{p.date}</span>
                     <b>{SOURCE[p.source]}</b>：{p.targetName}{" "}
                     {p.kind === "stock" && <span className="text-(--text-muted)">（{p.target}）</span>}
-                    {p.kind === "linkage" || p.kind === "stock"
-                      ? `${p.horizon} 個交易日內${DIR[p.expect as "up" | "down"] ?? p.expect}${p.expectedMove != null ? ` ${p.expectedMove > 0 ? "+" : ""}${p.expectedMove}%` : ""}`
-                      : `下週${QUAD[p.expect] ?? p.expect}`}
+                    {predictionClaimText(p)}
                     {p.hitRate != null && <span className="text-(--text-secondary)">（歷史命中 {pct(p.hitRate)}、基準 {pct(p.baseRate)}、{p.sampleSize} 次）</span>}
                     {"　"}
                     {p.score ? (
                       <span className={p.score.directionCorrect ? "text-(--price-up)" : "text-(--price-down)"}>
                         {p.score.directionCorrect ? "✔ 方向正確" : "✘ 方向錯誤"}
-                        {typeof p.score.actual === "number" ? `（實際 ${p.score.actual > 0 ? "+" : ""}${p.score.actual.toFixed(2)}）` : `（實際 ${QUAD[p.score.actual]?.replace("進入", "") ?? p.score.actual}）`}
+                        {`（實際 ${predictionActualText(p.score.actual)}）`}
                       </span>
                     ) : (
                       <span className="text-(--text-muted)">待計分</span>

@@ -20,6 +20,7 @@ import type { ChipsRatios, Earnings, Fundamentals, MaterialAnnouncement } from "
 import type { Signal } from "@/lib/signals";
 import { getNewsFeed, type NewsFeed } from "@/lib/ai/newsfeed";
 import { formatSharesWithLots } from "@/lib/format";
+import { newsDateOf, newsGroundingLine } from "./newsDates";
 import { buildMarketOverviewText } from "./marketOverview";
 import { getStockRating, getStockRatings, type StockRatingResult } from "./stockRating";
 import { describeSiteRating, isRecommendable, WEAK_MARKET_RET60_PCT, weakMarketNote } from "./siteRating";
@@ -255,6 +256,8 @@ export interface ActionGrounding {
    * 空陣列＝輸入完整。非空時名單只快取很短（見 actionBrief.ts），且不當作「上一份名單」存檔。
    */
   degradedReasons: string[];
+  /** 【近期重大消息】各則的台北日期（M/D），AI 寫完後檢查「留意」引用的日期用（newsDates.markUnverifiedDates） */
+  newsDates: string[];
 }
 
 /**
@@ -455,11 +458,10 @@ export async function buildActionGrounding(opts: ActionGroundingOptions = {}): P
     "【美股技術訊號共振股（美股沒有公開的法人籌碼資料源，這是資料源限制不是抓取失敗，不要說成「查無」以外的理由）】",
     usMomentum.length > 0 ? listUsMomentum(usMomentum.slice(0, MOMENTUM_LIMIT), usExtras) : "（今日無）",
     "",
-    "【近期重大消息（AI 已判斷為可能影響整體大盤等級）】",
-    newsFeed.pinned.length > 0
-      ? newsFeed.pinned.map((n) => `- ${n.title}${n.summary ? `：${n.summary}` : ""}`).join("\n")
-      : "（目前沒有夠格的重大消息）",
+    "【近期重大消息（AI 已判斷為可能影響整體大盤等級；方括號＝台北日期與來源，引用時照抄）】",
+    newsFeed.pinned.length > 0 ? newsFeed.pinned.map((n) => newsGroundingLine(n)).join("\n") : "（目前沒有夠格的重大消息）",
   ].join("\n");
+  const newsDates = [...new Set(newsFeed.pinned.map((n) => newsDateOf(n.pubDate)?.md).filter((x): x is string => !!x))];
 
-  return { text, qualified, picks, listPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable: liquidGainers.length > 0, marketNote, listCapNote, degradedReasons };
+  return { text, qualified, picks, listPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable: liquidGainers.length > 0, marketNote, listCapNote, degradedReasons, newsDates };
 }

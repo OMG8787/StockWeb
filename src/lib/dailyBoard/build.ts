@@ -1,4 +1,5 @@
-import type { ActionListPeek } from "@/lib/ai/actionBrief";
+import type { ActionAiPeek, ActionListPeek } from "@/lib/ai/actionBrief";
+import { NOT_CHASE_TITLE, notChaseSentence, wouldPickOf } from "@/lib/ai/actionPicks";
 import type { MuseNote } from "./note";
 import { ratingConfidence } from "@/lib/ai/siteRating";
 import { twHolidayNameOn } from "@/lib/marketStatus";
@@ -10,6 +11,9 @@ import type { SimPosition } from "@/lib/strategy/engine";
 import type { StockRiskFlag } from "@/lib/data/events/types";
 import type { NewsView } from "@/lib/agentApi/newsStore";
 import { NEWS_SENTIMENT_LABEL } from "@/lib/agentApi/newsCheck";
+import type { PredictionRow } from "@/lib/predictions/ledger";
+import { summarize, stockVsRating } from "@/lib/predictions/ledger";
+import { PREDICTION_KIND_LABEL, predictionActualText, predictionClaimText } from "@/lib/predictions/labels";
 
 /**
  * 每日布告欄清單（純函式）：把三種來源（AI 模擬組合三派、今日建議、小奧模擬倉）組成結構化資料，再轉成可直接貼 LINE 的純文字。
@@ -77,6 +81,19 @@ export interface BoardPickSection {
   pause: string | null;
   note?: string;
   picks: BoardPick[];
+  /** 程式算的大盤摘要（各指數漲跌）；舊快照沒有 */
+  market?: string | null;
+  /** 大盤暫停時原本會列出的名單（同今日建議存檔的反事實 wouldPick） */
+  wouldPick?: Array<{ symbol: string; name: string }>;
+  /** 「先不要買／不建議追」那一句（同今日建議卡；結論與理由程式選定，AI 句子只在同一檔時接上） */
+  notChase?: string;
+  notChaseSymbol?: string | null;
+  /** AI 寫的「留意」一句（AI 解說還沒產生是 null） */
+  watch?: string | null;
+  /** AI 解說撰寫時間（ISO）與模型；沒有 AI 解說是 null */
+  aiAt?: string | null;
+  model?: string | null;
+  fellBackToLite?: boolean;
 }
 
 export interface BoardSimSection {
@@ -98,7 +115,42 @@ export interface BoardDualSection {
   museOnly: string[];
   systemOnly: string[];
   pendingConfirm: string[];
+  /** 股票池組成（來源→檔數）與還沒納入的來源；舊快照沒有 */
+  pool?: { total: number; bySource: Record<string, number>; missing: string[] };
 }
+
+/** 預測重點（BP81a6「■ 預測重點」）：預測帳本（系統與小奧各自寫、不可改）最新一批、近期計分結果、雙方方向正確率 */
+export interface BoardPredictionItem {
+  source: string;
+  kind: string;
+  target: string;
+  claim: string;
+  date: string;
+  /** 計分結果（沒計分是 null） */
+  correct: boolean | null;
+  actual: string | null;
+  endDate: string | null;
+}
+export interface BoardPredictionSection {
+  /** 讀取失敗時的說明（有這欄就沒有下面的內容） */
+  note?: string;
+  /** 最新一批預測的帳本日期（近 BOARD_PREDICTION_RECENT_DAYS 天都沒有是 null） */
+  latestDate: string | null;
+  latest: BoardPredictionItem[];
+  /** 最新一批的總筆數（latest 最多列 BOARD_PREDICTION_MAX 筆） */
+  latestTotal?: number;
+  /** 近 BOARD_PREDICTION_SCORED_DAYS 天到期計分的 */
+  scored: BoardPredictionItem[];
+  /** 近 BOARD_PREDICTION_SUMMARY_DAYS 天的方向正確率（依來源） */
+  accuracy: Array<{ source: string; scored: number; directionAccuracy: number | null; smallSample: boolean }>;
+  /** 個股預測：小奧 vs 寫入當下的本站評等方向 */
+  stockVsRating: { scored: number; museCorrect: number; systemCorrect: number; smallSample: boolean } | null;
+}
+export const BOARD_PREDICTION_RECENT_DAYS = 3;
+export const BOARD_PREDICTION_SCORED_DAYS = 7;
+export const BOARD_PREDICTION_SUMMARY_DAYS = 30;
+export const BOARD_PREDICTION_MAX = 8;
+const PRED_SOURCE_LABEL: Record<string, string> = { system: "系統", muse: "小奧" };
 
 /** 需要注意的一檔（同一檔多個原因各一筆）。where＝在哪些清單上出現。 */
 export interface BoardAlert {
@@ -147,6 +199,8 @@ export interface DailyBoard {
   events: BoardEvent[];
   /** 小奧自己寫入的最新名單段落（POST /api/agent/daily-board/note）；沒寫過＝null */
   museNote: MuseNote | null;
+  /** 預測重點；舊快照沒有這欄 */
+  predictions?: BoardPredictionSection;
 }
 
 export type AiInput = { profile: SimProfileId; view: SimPortfolioView | null };
@@ -167,8 +221,8 @@ export interface SimInput {
 export interface BoardInput {
   now: Date;
   ai: AiInput[];
-  /** null＝今天的名單還沒算出來 */
-  action: (ActionListPeek & { title: string }) | null;
+  /** null＝今天的名單還沒算出來；aiText＝同一時段的 AI 解說層（沒有＝null／省略） */
+  action: (ActionListPeek & { title: string; aiText?: ActionAiPeek | null }) | null;
   /** 名單股票的現價（代號→價） */
   pickPrices: Map<string, number>;
   /** null＝讀取失敗 */
@@ -182,6 +236,8 @@ export interface BoardInput {
   riskPartial?: boolean;
   /** 今天寫入的新聞（listNews，新到舊）；null＝讀取失敗 */
   news?: NewsView[] | null;
+  /** 近 BOARD_PREDICTION_SUMMARY_DAYS 天的預測帳本（listPredictions）；null＝讀取失敗；省略＝沒讀 */
+  predictions?: PredictionRow[] | null;
 }
 
 const PHASE_LABEL: Record<DailyBoard["phase"], string> = {
@@ -285,10 +341,21 @@ export function buildSimSection(sim: SimInput | null, day: string): BoardSimSect
 export function buildPickSection(action: BoardInput["action"], prices: Map<string, number>): BoardPickSection {
   if (!action) return { title: "今日建議", listAt: null, pause: null, note: "名單尚未產生", picks: [] };
   const ratingOf = new Map(action.ratings.map((r) => [r.symbol.toUpperCase(), r]));
+  const ai = action.aiText ?? null;
+  const nc = action.notChase ?? null;
+  const sameNc = !!nc && !!ai?.notChaseSymbol && ai.notChaseSymbol.toUpperCase() === nc.symbol.toUpperCase();
   return {
     title: action.title,
     listAt: action.listAt,
     pause: action.marketPause,
+    market: action.indexSummary ?? null,
+    wouldPick: wouldPickOf(action.marketPause, action.picks, action.uncapped ?? []),
+    notChase: notChaseSentence(nc, sameNc ? { notChase: ai?.notChase ?? undefined } : null, action.gainersAvailable ?? true),
+    notChaseSymbol: nc?.symbol ?? null,
+    watch: ai?.watch ?? null,
+    aiAt: ai?.generatedAt ?? null,
+    model: ai?.model ?? null,
+    fellBackToLite: !!ai?.fellBackToLite,
     picks: action.picks.map((p) => {
       const r = ratingOf.get(p.symbol.toUpperCase());
       return {
@@ -366,6 +433,43 @@ export function buildEvents(news: NewsView[] | null | undefined, day: string): B
     }));
 }
 
+const dayMinus = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+function predictionItem(r: PredictionRow): BoardPredictionItem {
+  return {
+    source: PRED_SOURCE_LABEL[r.source] ?? r.source,
+    kind: PREDICTION_KIND_LABEL[r.kind as keyof typeof PREDICTION_KIND_LABEL] ?? r.kind,
+    target: r.kind === "stock" ? `${r.targetName}(${r.target})` : r.targetName,
+    claim: predictionClaimText(r),
+    date: r.date,
+    correct: r.score ? r.score.directionCorrect : null,
+    actual: r.score ? predictionActualText(r.score.actual) : null,
+    endDate: r.score?.endDate ?? null,
+  };
+}
+
+/** 預測重點（純函式）：rows＝近 BOARD_PREDICTION_SUMMARY_DAYS 天的帳本；計分、正確率都沿用 ledger.ts 的結果與 summarize，不另算。 */
+export function buildPredictionSection(rows: PredictionRow[] | null | undefined, day: string): BoardPredictionSection {
+  if (rows === null) return { note: "預測帳本暫時讀不到", latestDate: null, latest: [], scored: [], accuracy: [], stockVsRating: null };
+  const all = (rows ?? []).filter((r) => r.date <= day);
+  const latestDate = all.map((r) => r.date).filter((d) => d >= dayMinus(day, BOARD_PREDICTION_RECENT_DAYS)).sort().at(-1) ?? null;
+  const latestAll = all.filter((r) => r.date === latestDate);
+  const latest = latestAll
+    .sort((a, b) => a.source.localeCompare(b.source) || a.kind.localeCompare(b.kind) || a.target.localeCompare(b.target))
+    .slice(0, BOARD_PREDICTION_MAX)
+    .map(predictionItem);
+  const scored = all
+    .filter((r) => r.score && r.score.endDate >= dayMinus(day, BOARD_PREDICTION_SCORED_DAYS))
+    .sort((a, b) => b.score!.endDate.localeCompare(a.score!.endDate) || a.source.localeCompare(b.source))
+    .slice(0, BOARD_PREDICTION_MAX)
+    .map(predictionItem);
+  const accuracy = summarize(all)
+    .filter((s) => s.kind === "all" && s.total > 0)
+    .map((s) => ({ source: PRED_SOURCE_LABEL[s.source] ?? s.source, scored: s.scored, directionAccuracy: s.directionAccuracy, smallSample: s.smallSample }));
+  const vs = stockVsRating(all);
+  return { latestDate, latest, latestTotal: latestAll.length, scored, accuracy, stockVsRating: vs.scored > 0 ? vs : null };
+}
+
 export function buildDailyBoard(input: BoardInput): DailyBoard {
   const day = taipeiDayKey(input.now);
   const phase = boardPhase(input.now);
@@ -388,6 +492,7 @@ export function buildDailyBoard(input: BoardInput): DailyBoard {
     events: buildEvents(input.news, day),
     museNote: input.museNote ?? null,
     dual: input.dual ?? null,
+    ...(input.predictions !== undefined ? { predictions: buildPredictionSection(input.predictions, day) } : {}),
   };
 }
 
@@ -397,6 +502,13 @@ const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 
 const pct = (n: number | null) => (n == null ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)}%`);
 const stock = (s: { symbol: string; name: string }) => `${s.name}(${s.symbol})`;
 const WEEKDAY = ["日", "一", "二", "三", "四", "五", "六"];
+/** ISO 時間 → 台北「M/D HH:MM」；格式錯回 null */
+function taipeiMdHm(iso: string): string | null {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  const s = new Date(t + 8 * 3600_000).toISOString();
+  return `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} ${s.slice(11, 16)}`;
+}
 
 function tradeLines(trades: BoardTrade[]): string[] {
   if (!trades.length) return ["今日買賣：無"];
@@ -417,7 +529,7 @@ function holdingLines(holdings: BoardHolding[]): string[] {
 
 /**
  * 純文字版（LINE 群組直接貼）。區塊順序與標題固定（BP81a6，2026-12-30 董峻宏：供本人、LINE 與其他 AI 依區塊抓取，標題不可任意改名）：
- * 持倉比例 → 持股名稱、均價 → --- → AI推薦（雙榜前 10）→ --- → 買賣建議整理（今日建議＋AI 模擬組合三派）→ 今日九倉買賣 → 風險提醒（需要注意＋今日大事件）→ 小奧最新名單 → 免責。
+ * 持倉比例 → 持股名稱、均價 → --- → AI推薦（雙榜前 10）→ --- → 買賣建議整理（今日建議＋AI 模擬組合三派）→ 今日九倉買賣 → 預測重點 → 風險提醒（需要注意＋今日大事件）→ 小奧最新名單 → 免責。
  */
 export function dailyBoardText(b: DailyBoard): string {
   const [y, m, d] = b.date.split("-").map(Number);
@@ -447,21 +559,38 @@ export function dailyBoardText(b: DailyBoard): string {
       b.dual.systemOnly.length ? `本站買、小奧不買：${b.dual.systemOnly.join("、")}` : "",
     ].filter(Boolean);
     out.push(`分歧重點：${div.length ? div.join("；") : "沒有分歧"}`);
+    const pool = b.dual.pool;
+    if (pool) {
+      const parts = Object.entries(pool.bySource).map(([k, v]) => `${k.replace(/^小奧模擬倉：/, "")} ${v}`);
+      out.push(`股票池 ${pool.total} 檔（${parts.join("、")}；同一檔可能來自多個來源）`);
+      if (pool.missing.length) out.push(`未納入：${pool.missing.join("、")}`);
+    }
   }
 
   // 三、買賣建議整理
   out.push("", "---", "", "■ 買賣建議整理");
   const r = b.recommend;
-  const listAt = r.listAt && Number.isFinite(Date.parse(r.listAt)) ? new Date(Date.parse(r.listAt) + 8 * 3600_000).toISOString() : null;
-  out.push(`【${r.title}${listAt ? `｜名單 ${Number(listAt.slice(5, 7))}/${Number(listAt.slice(8, 10))} ${listAt.slice(11, 16)}` : ""}】`);
+  out.push(`【${r.title}${r.listAt ? `｜名單 ${taipeiMdHm(r.listAt) ?? r.listAt}` : ""}】`);
   if (r.note) out.push(r.note);
   else {
+    if (r.market) out.push(r.market);
     if (r.pause) out.push(r.pause);
+    if (r.wouldPick?.length) out.push(`原本符合的前 ${r.wouldPick.length} 檔（暫停未列，照常計分對照）：${r.wouldPick.map(stock).join("、")}`);
     if (!r.picks.length && !r.pause) out.push("目前沒有建議買進的股票");
     for (const p of r.picks) {
       out.push(`・${stock(p)} ${p.rating}${p.confidence ? `（把握${p.confidence}）` : ""}`);
       const zone = p.zone ? `${num(p.zone.low)}～${num(p.zone.high)}` : "—";
       out.push(`　買點 ${zone}｜現 ${p.price == null ? "—" : num(p.price)}｜出場 ${p.exit == null ? "—" : num(p.exit)}`);
+    }
+    if (r.notChase) out.push(`${NOT_CHASE_TITLE}：${r.notChase}`);
+    if (r.watch) out.push(`留意：${r.watch}`);
+    if (r.notChase !== undefined) {
+      const aiAt = r.aiAt ? taipeiMdHm(r.aiAt) : null;
+      out.push(
+        aiAt
+          ? `結論由程式規則算；文字解說 ${aiAt} 由 ${r.model ?? "AI"}${r.fellBackToLite ? "（較強模型額度用完，改用輕量模型）" : ""} 撰寫`
+          : "結論由程式規則算；AI 文字解說尚未產生",
+      );
     }
   }
   for (const s of b.ai) {
@@ -481,7 +610,32 @@ export function dailyBoardText(b: DailyBoard): string {
   if (b.sim.note) out.push(b.sim.note);
   else out.push(...tradeLines(b.sim.trades));
 
-  // 五、風險提醒（需要注意＋今日大事件）
+  // 五、預測重點（預測帳本；舊快照沒有這段就不印）
+  if (b.predictions) {
+    const p = b.predictions;
+    out.push("", "■ 預測重點");
+    if (p.note) out.push(p.note);
+    else {
+      const line = (x: BoardPredictionItem) => `・${x.source}｜${x.kind} ${x.target} ${x.claim}`;
+      if (!p.latestDate) out.push(`近 ${BOARD_PREDICTION_RECENT_DAYS} 天沒有新的預測`);
+      else out.push(`最新預測（${Number(p.latestDate.slice(5, 7))}/${Number(p.latestDate.slice(8, 10))} 寫入，不可修改，到期計分${(p.latestTotal ?? 0) > p.latest.length ? `；共 ${p.latestTotal} 筆，列前 ${p.latest.length} 筆` : ""}）`, ...p.latest.map(line));
+      if (p.scored.length)
+        out.push(
+          `近 ${BOARD_PREDICTION_SCORED_DAYS} 天到期計分`,
+          ...p.scored.map((x) => `${line(x)}：${x.correct ? "方向正確" : "方向錯誤"}（實際 ${x.actual}，${x.endDate} 收盤）`),
+        );
+      if (p.accuracy.length)
+        out.push(
+          `近 ${BOARD_PREDICTION_SUMMARY_DAYS} 天方向正確率：${p.accuracy
+            .map((a) => `${a.source} ${a.directionAccuracy == null ? "尚無計分" : `${a.directionAccuracy}%`}（已計分 ${a.scored} 筆${a.smallSample ? "，樣本少" : ""}）`)
+            .join("｜")}`,
+        );
+      if (p.stockVsRating)
+        out.push(`個股預測對照本站評等：小奧對 ${p.stockVsRating.museCorrect}／本站評等對 ${p.stockVsRating.systemCorrect}（共 ${p.stockVsRating.scored} 題${p.stockVsRating.smallSample ? "，樣本少" : ""}）`);
+    }
+  }
+
+  // 六、風險提醒（需要注意＋今日大事件）
   out.push("", "■ 風險提醒");
   out.push("需要注意");
   if (b.alertsNote) out.push(b.alertsNote);

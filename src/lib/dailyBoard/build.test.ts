@@ -206,4 +206,64 @@ describe("AI 模擬組合空手原因（BP81a6）", () => {
     } as never;
     expect(idleReasonOf("conservative", cons, "x")).toBe("目前空手（2026-12-29 起跑）：急跌避險中：持股壓在 3 檔內；候選 2 檔都沒買：只買把握程度高的");
   });
+
+  it("買賣建議整理：大盤、暫停時原本符合名單、不建議追與理由、留意、撰寫模型（BP81a6）", () => {
+    const nc = { symbol: "3051", name: "力特", changePercent: 9.8, supportCount: 1, weakFacets: ["籌碼面", "財報面"] };
+    const paused = {
+      ...action!,
+      picks: [],
+      marketPause: "大盤轉弱：加權指數跌破 60 日均線，暫停新的建議買進（原本 11 檔符合）",
+      indexSummary: "大盤：加權指數 -0.55%、櫃買指數 -0.8%。",
+      uncapped: ["2330", "2454", "2303", "2317", "3711", "2382"].map((symbol) => ({ symbol, name: `股${symbol}` })),
+      notChase: nc,
+      gainersAvailable: true,
+      aiText: { generatedAt: "2026-12-29T05:01:00Z", model: "Gemini 3.5 Flash", fellBackToLite: false, market: null, watch: "12/29 鉅亨網報導美股科技股回檔，留意權值股賣壓", notChase: "力特漲停但籌碼沒跟上，追高風險大", notChaseSymbol: "3051" },
+    } as unknown as BoardInput["action"];
+    const b = buildDailyBoard(input({ action: paused }));
+    expect(b.recommend.wouldPick).toHaveLength(5);
+    const text = dailyBoardText(b);
+    expect(text).toContain("大盤：加權指數 -0.55%、櫃買指數 -0.8%。\n大盤轉弱：");
+    expect(text).toContain("原本符合的前 5 檔（暫停未列，照常計分對照）：股2330(2330)、股2454(2454)、股2303(2303)、股2317(2317)、股3711(3711)");
+    expect(text).toContain("先不要買／不建議追：力特(3051) 今日 +9.8%，但面向支持數只有 1，漲停但籌碼沒跟上，追高風險大");
+    expect(text).toContain("留意：12/29 鉅亨網報導美股科技股回檔");
+    expect(text).toContain("結論由程式規則算；文字解說 12/29 13:01 由 Gemini 3.5 Flash 撰寫");
+    // AI 句子是別檔寫的就不接，只用程式理由
+    const other = buildDailyBoard(input({ action: { ...paused!, aiText: { ...paused!.aiText!, notChaseSymbol: "2603" } } }));
+    expect(other.recommend.notChase).toBe("力特(3051) 今日 +9.8%，但面向支持數只有 1（籌碼面、財報面沒跟上）");
+    // 沒有 AI 解說
+    expect(dailyBoardText(buildDailyBoard(input({ action: { ...paused!, aiText: null } })))).toContain("結論由程式規則算；AI 文字解說尚未產生");
+    // 沒暫停就沒有原本符合名單
+    expect(buildDailyBoard(input()).recommend.wouldPick).toEqual([]);
+  });
+
+  it("預測重點：最新一批、近期計分、雙方方向正確率；讀不到寫說明；沒傳就不出這段", () => {
+    const row = (over: object) => ({
+      id: "x", source: "muse", kind: "stock", date: "2026-12-29", createdAt: "", target: "2330", targetName: "台積電", expect: "up", horizon: 5, baseDate: "2026-12-29",
+      expectedMove: 3, basis: "", hitRate: null, baseRate: null, sampleSize: null, score: null, ...over,
+    });
+    const rows = [
+      row({}),
+      row({ id: "y", source: "system", kind: "linkage", target: "^SOX", targetName: "費城半導體", expect: "down", horizon: 2, expectedMove: null }),
+      row({ id: "z", date: "2026-12-20", score: { id: "z", scoredAt: "", endDate: "2026-12-27", actual: 2.5, directionCorrect: true, hit: true, error: null, systemCorrect: false } }),
+      row({ id: "old", date: "2026-12-01" }),
+    ] as never;
+    const b = buildDailyBoard(input({ predictions: rows }));
+    expect(b.predictions).toMatchObject({ latestDate: "2026-12-29" });
+    expect(b.predictions!.latest).toHaveLength(2);
+    const text = dailyBoardText(b);
+    expect(text).toContain("■ 預測重點\n最新預測（12/29 寫入，不可修改，到期計分）\n・小奧｜個股 台積電(2330) 5 個交易日內上漲 +3%\n・系統｜跨指數連動 費城半導體 2 個交易日內下跌");
+    expect(text).toContain("近 7 天到期計分\n・小奧｜個股 台積電(2330) 5 個交易日內上漲 +3%：方向正確（實際 +2.50，2026-12-27 收盤）");
+    expect(text).toContain("近 30 天方向正確率：系統 尚無計分（已計分 0 筆，樣本少）｜小奧 100%（已計分 1 筆，樣本少）");
+    expect(text).toContain("個股預測對照本站評等：小奧對 1／本站評等對 0（共 1 題，樣本少）");
+    expect(text.indexOf("■ 今日九倉買賣")).toBeLessThan(text.indexOf("■ 預測重點"));
+    expect(text.indexOf("■ 預測重點")).toBeLessThan(text.indexOf("■ 風險提醒"));
+    expect(dailyBoardText(buildDailyBoard(input({ predictions: null })))).toContain("■ 預測重點\n預測帳本暫時讀不到");
+    expect(dailyBoardText(buildDailyBoard(input()))).not.toContain("■ 預測重點");
+  });
+
+  it("AI推薦段列出雙榜股票池組成與未納入來源", () => {
+    const dual = { date: "2026-12-29", complete: true, top: [], museOnly: [], systemOnly: [], pendingConfirm: [], pool: { total: 60, bySource: { 成交值前60: 60, "小奧模擬倉：小奧趨勢倉": 0 }, missing: ["今日建議（名單逾時）"] } };
+    const text = dailyBoardText(buildDailyBoard(input({ dual })));
+    expect(text).toContain("股票池 60 檔（成交值前60 60、小奧趨勢倉 0；同一檔可能來自多個來源）\n未納入：今日建議（名單逾時）");
+  });
 });

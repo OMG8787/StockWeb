@@ -7,7 +7,7 @@ import { actionSnapshotScore, readActionSnapshots } from "@/lib/ai/actionSnapsho
 /**
  * 今日建議逐日存檔與計分（lib/ai/actionSnapshot.ts，FBcb7e68）：
  * - GET（預設 view=list）：每天的存檔（實際名單、暫停原因與原本會列的名單、不追標的、大盤摘要、撰寫模型、存檔時間）。
- * - GET ?view=score：逐檔 1／5／20 交易日報酬、相對 0050 超額、最大回撤，與 picks／wouldPick（反事實）／notChase 三組統計。
+ * - GET ?view=score：逐檔 1／5／20 交易日報酬、相對 0050 超額、最大回撤，與 picks／wouldPick（反事實）／notChase 三組統計；weeks＝依存檔週分組（每週檢視）。
  * from／to＝YYYY-MM-DD。權限＝「API 串接」或管理員；服務金鑰也可以。
  */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,7 +26,7 @@ async function handleGET(req: NextRequest) {
       const r = await actionSnapshotScore(from, to);
       return NextResponse.json({
         ...r,
-        note: "基準＝存檔當天官方收盤；1／5／20 個交易日後收盤算報酬，超額＝同期 0050；還沒到期或日K抓不到的不計（不當 0）。picks＝實際列出、wouldPick＝大盤暫停時原本會列的前 5 檔（反事實）、notChase＝不建議追的那檔（avoidedPct＝之後跑輸 0050 的比例，越高代表避開越對）。",
+        note: "基準＝存檔當天官方收盤；1／5／20 個交易日後收盤算報酬，超額＝同期 0050；還沒到期或日K抓不到的不計（不當 0）。picks＝實際列出、wouldPick＝大盤暫停時原本會列的前 5 檔（反事實）、notChase＝不建議追的那檔（avoidedPct＝之後跑輸 0050 的比例，越高代表避開越對）。weeks＝依存檔日所在週（週一起算）分組的同樣統計，新到舊，每週檢視看這裡。",
       });
     }
     const items = await readActionSnapshots(from, to);

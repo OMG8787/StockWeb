@@ -4,7 +4,7 @@ vi.mock("./actionBrief", () => ({ peekActionListForSnapshot: vi.fn(), peekAction
 vi.mock("@/lib/data/chart", () => ({ getChart: vi.fn() }));
 vi.mock("@/lib/data/durable", () => ({ readDurable: vi.fn(), writeDurable: vi.fn() }));
 
-import { aggregate, scoreItem, snapshotKey, takeActionSnapshotDue } from "./actionSnapshot";
+import { aggregate, scoreItem, snapshotKey, takeActionSnapshotDue, weekStartOf, weeklyStats } from "./actionSnapshot";
 import { peekActionListForSnapshot } from "./actionBrief";
 import { readDurable, writeDurable } from "@/lib/data/durable";
 
@@ -63,3 +63,17 @@ describe("今日建議存檔（一天一份、不改寫）", () => {
     expect(await takeActionSnapshotDue(new Date("2027-01-02T02:00:00Z"))).toBe("skipped");
   });
 });
+
+describe("今日建議每週檢視（FBcb7e68 需求 6）", () => {
+  it("依存檔日所在週（週一起算）分組，新到舊", () => {
+    expect(weekStartOf("2026-12-31")).toBe("2026-12-28");
+    expect(weekStartOf("2026-12-28")).toBe("2026-12-28");
+    expect(weekStartOf("2027-01-03")).toBe("2026-12-28"); // 週日歸前一週
+    const it0 = (day: string, ret: number) => ({ day, group: "picks" as const, symbol: "2330", name: "台積電", basePrice: 100, baseDate: day, results: { 1: { endDate: day, endPrice: 100 + ret, returnPct: ret, benchPct: 0, excessPct: ret, maxDrawdownPct: 0 }, 5: null, 20: null } });
+    const w = weeklyStats([it0("2026-12-29", 1), it0("2026-12-31", -1), it0("2027-01-04", 2)]);
+    expect(w.map((x) => x.week)).toEqual(["2027-01-04", "2026-12-28"]);
+    expect(w[1].days).toEqual(["2026-12-29", "2026-12-31"]);
+    expect(w[1].stats.find((s) => s.group === "picks" && s.horizon === 1)).toMatchObject({ n: 2, winRatePct: 50, avgReturnPct: 0 });
+  });
+});
+

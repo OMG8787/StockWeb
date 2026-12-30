@@ -22,12 +22,14 @@ import {
   parseActionBriefJson,
   renderActionBrief,
   type ActionAiLayer,
+  type ActionBriefAiJson,
   type ActionBriefPick,
   type NotChasePick,
 } from "./actionPicks";
 import { getAiJudgments } from "./aiJudge";
 import type { AiJudgment } from "./learning/aiAdjust";
 import { guardAnswerNumbers } from "./numberGuard";
+import { allowedNewsDates, markUnverifiedDates } from "./newsDates";
 import { modelInfo, type ModelInfo } from "./modelName";
 import { getTradingStance, type BriefMode, type TradingStance } from "./tradingStance";
 import { HOLDING_STRUCTURE_FACET_NAME } from "./actionScoring";
@@ -114,7 +116,7 @@ function actionFormat(stance: TradingStance): string {
     "- picks：名單裡每一檔都要有。reason＝2~3個最關鍵的數字（≤60字，術語第一次出現帶括號白話，例：三大法人（外資、投信、自營商）買超6,592張、本益比（股價是年獲利幾倍）11.74倍）；risk＝一句風險，只能根據體檢表裡的數字（評等理由有「短線風險」時就寫這句：短線常回檔、宜分批）。",
     "- view：1~2句表達你自己的排序與把握（2026-10-05 使用者：AI 變太保守、不敢表達）：最看好哪一檔、其次哪一檔、各為什麼（一個關鍵數字），語氣果斷；名單順序與每檔「本站把握程度」由程式決定，不要自己另寫把握程度。名單 0 檔時給空字串。",
     "- notChase：只針對【先不要買／不建議追（程式已選定）】那一檔寫一句（≤40字）講它哪些面向沒跟上；程式寫沒有要點名的就給空字串。",
-    "- watch：一句要注意的風險（不是利多），取材只能來自【近期重大消息】或體檢結果，參考資料沒提到的總經事件一律不可寫。",
+    "- watch：一句要注意的風險（不是利多），取材只能來自【近期重大消息】或體檢結果，參考資料沒提到的總經事件一律不可寫。引用消息時照抄那則方括號裡的日期與來源（例：12/29 鉅亨網），不可自己改日期或補參考資料沒有的日期；標「舊聞」的要寫出是舊聞。",
     "措辭不可暗示「照建議買會贏大盤」；回測說明放在網站頁首，內文不用寫免責或回測句。不要開場白、客套或免責聲明。",
   ].join("\n");
 }
@@ -195,6 +197,8 @@ interface ActionListLayer {
   listAt: string;
   /** 輸入不完整的原因（空陣列＝完整）；非空時只快取 ACTION_LIST_DEGRADED_TTL_MS */
   degradedReasons: string[];
+  /** 【近期重大消息】各則的台北日期（M/D）；舊快取沒有（沒有就不檢查留意的日期） */
+  newsDates?: string[];
 }
 
 /** 「資料已定」時段內上一份名單的存檔（見 actionStability.ts）：只存完整輸入算出來的名單評等。 */
@@ -221,7 +225,7 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
   // 上游抓失敗不會讓整份名單重排（見 actionStability.ts；盤中與 14:30～22:00 資料在變，不套用）。
   const epoch = frozenListEpochKey(new Date());
   const last = epoch ? await readDurable<LastActionList>(lastActionListKey(epoch)).catch(() => undefined) : undefined;
-  const { text: grounding, picks: ratedPicks, listPicks: ratedListPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, degradedReasons } =
+  const { text: grounding, picks: ratedPicks, listPicks: ratedListPicks, uncappedListPicks, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, degradedReasons, newsDates } =
     await buildActionGrounding({ previousPicks: last?.picks });
   if (degradedReasons.length > 0) console.warn("[action-list] 輸入不完整：", degradedReasons.join("、"));
   const toBriefPick = (p: (typeof ratedPicks)[number]): ActionBriefPick => ({
@@ -278,7 +282,7 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
     await writeDurable<LastActionList>(lastActionListKey(epoch), { at: new Date().toISOString(), picks: ratings }, LAST_LIST_TTL_MS).catch(() => {});
   }
   const uncapped = uncappedListPicks.map((p) => ({ symbol: p.rating.symbol, name: p.rating.name }));
-  return { grounding, picks, listPicks, uncapped, ratings, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, listAt: new Date().toISOString(), degradedReasons };
+  return { grounding, picks, listPicks, uncapped, ratings, indexSummary, notChase, gainersAvailable, marketNote, listCapNote, listAt: new Date().toISOString(), degradedReasons, newsDates };
 }
 
 /** 程式即時名單的快取 key（寫入與只讀都用這支）。 */
@@ -361,6 +365,14 @@ export interface ActionListPeek {
   /** 大盤閘門暫停／縮量說明；沒有是 null */
   marketPause: string | null;
   listAt: string;
+  /** 不套用大盤暫停的排名（暫停時「原本會列出」的名單看這個）；舊快取沒有 uncapped 時用 listPicks */
+  uncapped: Array<{ symbol: string; name: string }>;
+  /** 先不要買／不建議追那一檔（程式選定）；沒有是 null */
+  notChase: NotChasePick | null;
+  /** 程式算的大盤摘要（各指數漲跌） */
+  indexSummary: string;
+  /** 漲幅榜有沒有資料（沒有不建議追時，用來分「體質大多說得過去」與「漲幅榜無資料」） */
+  gainersAvailable: boolean;
 }
 
 /**
@@ -375,7 +387,18 @@ export async function peekActionList(now = new Date()): Promise<ActionListPeek |
     const l =
       (await peekStaleCached<ActionListLayer>(actionListKey(day, mode)).catch(() => undefined)) ??
       (await readDurable<ActionListLayer>(sharedActionListKey(day, mode)).catch(() => undefined));
-    if (l) return { mode, picks: l.picks, ratings: l.ratings, marketPause: l.listCapNote ?? null, listAt: l.listAt };
+    if (l)
+      return {
+        mode,
+        picks: l.picks,
+        ratings: l.ratings,
+        marketPause: l.listCapNote ?? null,
+        listAt: l.listAt,
+        uncapped: l.uncapped ?? l.listPicks.map((p) => ({ symbol: p.symbol, name: p.name })),
+        notChase: l.notChase,
+        indexSummary: l.indexSummary,
+        gainersAvailable: l.gainersAvailable,
+      };
   }
   return null;
 }
@@ -406,12 +429,48 @@ export async function peekActionListForSnapshot(day: string, mode: BriefMode): P
   };
 }
 
-/** 今日建議 AI 解說層的模型與時間（存檔記「撰寫模型」用）；還沒產生回 null。 */
-export async function peekActionAiModel(day: string, mode: BriefMode): Promise<{ generatedAt: string; model: string | null; fellBackToLite: boolean } | null> {
+/**
+ * AI 寫完後由程式檢查「留意」引用的日期（FBcb7e68 需求 5）：不在【近期重大消息】日期或今天裡的，就地標「日期待查證」，不讓錯的日期無聲上線。
+ * 舊快取沒有 newsDates 就不檢查。
+ */
+export function checkWatchDates(ai: ActionBriefAiJson | null, newsDates: readonly string[] | undefined, now = Date.now()): ActionBriefAiJson | null {
+  if (!ai?.watch || !newsDates) return ai;
+  const r = markUnverifiedDates(ai.watch, allowedNewsDates(newsDates, now));
+  if (r.flagged.length) console.warn(`[action-brief] 留意引用的日期不在站內新聞裡：${r.flagged.join("、")}`);
+  return r.flagged.length ? { ...ai, watch: r.text } : ai;
+}
+
+/** 今日建議 AI 解說層（只讀）：撰寫時間、模型，以及 AI 寫的大盤／留意／不建議追句子（結論由程式算，這些只是文字）。 */
+export interface ActionAiPeek {
+  generatedAt: string;
+  model: string | null;
+  fellBackToLite: boolean;
+  market: string | null;
+  watch: string | null;
+  /** AI 的不建議追句子只對撰寫當下那一檔有效（同 mergeAiExplanation 規則），呼叫端要比對 notChaseSymbol */
+  notChase: string | null;
+  notChaseSymbol: string | null;
+}
+export async function peekActionAiText(day: string, mode: BriefMode): Promise<ActionAiPeek | null> {
   // slotCached 每個時點寫一份、成功的另存 `${prefix}:latest`（slotCache.ts）
   const l = await peekCached<StoredAiLayer>(`${actionAiLayerPrefix(day, mode)}:latest`).catch(() => undefined);
   if (!l) return null;
-  return { generatedAt: l.generatedAt, model: l.model?.name ?? null, fellBackToLite: !!l.fellBackToLite };
+  const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return {
+    generatedAt: l.generatedAt,
+    model: l.model?.name ?? null,
+    fellBackToLite: !!l.fellBackToLite,
+    market: txt(l.ai?.market),
+    watch: txt(l.ai?.watch),
+    notChase: txt(l.ai?.notChase),
+    notChaseSymbol: l.notChaseSymbol,
+  };
+}
+
+/** 今日建議 AI 解說層的模型與時間（存檔記「撰寫模型」用）；還沒產生回 null。 */
+export async function peekActionAiModel(day: string, mode: BriefMode): Promise<{ generatedAt: string; model: string | null; fellBackToLite: boolean } | null> {
+  const l = await peekActionAiText(day, mode);
+  return l ? { generatedAt: l.generatedAt, model: l.model, fellBackToLite: l.fellBackToLite } : null;
 }
 
 /**
@@ -444,7 +503,7 @@ ${list.grounding}` }], {
         }),
         getAiJudgments(list.ratings, "today-brief").catch(() => new Map<string, AiJudgment>()),
       ]);
-      const ai = result.usedAi ? parseActionBriefJson(result.answer) : null;
+      const ai = result.usedAi ? checkWatchDates(parseActionBriefJson(result.answer), list.newsDates) : null;
       if (result.usedAi && !ai) console.warn("[action-brief] AI 回傳不是 JSON，改用程式版");
       return {
         ai,

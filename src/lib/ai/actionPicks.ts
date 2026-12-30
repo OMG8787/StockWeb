@@ -133,6 +133,13 @@ export function applyAiOrder<T extends { symbol: string }>(list: T[], order: unk
     .map((x) => x.p);
 }
 
+/** 大盤暫停新推薦時「原本會列出」的檔數（今日建議平常列出的檔數；存檔反事實計分與每日布告欄共用） */
+export const WOULD_PICK_TOP = 5;
+/** 暫停時原本會列出的名單（反事實）：有暫停說明且實際名單是空的才有，取暫停前排名前 WOULD_PICK_TOP 檔。 */
+export function wouldPickOf<T>(pause: string | null, picks: readonly unknown[], uncapped: readonly T[]): T[] {
+  return pause && picks.length === 0 ? uncapped.slice(0, WOULD_PICK_TOP) : [];
+}
+
 export interface NotChasePick {
   symbol: string;
   name: string;
@@ -294,6 +301,18 @@ export function groupedPickLines(
 }
 
 /**
+ * 「先不要買／不建議追」那一句（標題後面的內容，不含句號）：今日建議卡與每日布告欄共用。
+ * 結論與理由（支持數、沒跟上的面向）由程式決定；AI 句子只在撰寫當下是同一檔時才傳進來（呼叫端負責比對）。
+ */
+export function notChaseSentence(nc: NotChasePick | null, ai: Pick<ActionBriefAiJson, "notChase"> | null, gainersAvailable: boolean): string {
+  if (!nc) return gainersAvailable ? "漲幅榜前段體質大多說得過去" : "今日漲幅榜無資料";
+  const t = notChaseText(ai as ActionBriefAiJson | null, nc);
+  return `${nc.name}(${nc.symbol}) ${nc.livePrice ?? `今日 ${nc.changePercent >= 0 ? "+" : ""}${nc.changePercent}%`}，但面向支持數只有 ${nc.supportCount}${
+    t ? `，${t}` : nc.weakFacets.length ? `（${nc.weakFacets.join("、")}沒跟上）` : ""
+  }`;
+}
+
+/**
  * 組出今日建議全文（AI 版與 fallback 共用同一個函式，名單、分組、價位一定一致）。
  */
 export function renderActionBrief(input: RenderInput): string {
@@ -308,16 +327,7 @@ export function renderActionBrief(input: RenderInput): string {
     // 把握程度改由程式判定、逐檔顯示（siteRating.ratingConfidence），AI 的 confidence 不再顯示（各入口才會一致）。
     out.push(`**我的看法**：${sentence(view)}。`);
   }
-  const nc = input.notChase;
-  out.push(
-    nc
-      ? `**${NOT_CHASE_TITLE}**：${nc.name}(${nc.symbol}) ${nc.livePrice ?? `今日 ${nc.changePercent >= 0 ? "+" : ""}${nc.changePercent}%`}，但面向支持數只有 ${nc.supportCount}${
-          notChaseText(ai, nc) ? `，${notChaseText(ai, nc)}` : nc.weakFacets.length ? `（${nc.weakFacets.join("、")}沒跟上）` : ""
-        }。`
-      : input.gainersAvailable
-        ? `**${NOT_CHASE_TITLE}**：漲幅榜前段體質大多說得過去。`
-        : `**${NOT_CHASE_TITLE}**：今日漲幅榜無資料。`
-  );
+  out.push(`**${NOT_CHASE_TITLE}**：${notChaseSentence(input.notChase, ai, input.gainersAvailable)}。`);
   const watch = str(ai?.watch, 120);
   if (ai && watch) out.push(`**留意**：${sentence(watch)}。`);
   if (!ai) out.push(`**留意**：AI 白話說明暫時無法產生（${(input.failureNote ?? "未知原因").replace(/。$/, "")}），以上為程式依各面向評分與價位算出的評等。`);
