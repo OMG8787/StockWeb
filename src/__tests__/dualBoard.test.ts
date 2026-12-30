@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_STRATEGY_CONFIG, evaluateStrategy, type StrategyConfig, type UserIndicator } from "@/lib/strategy/engine";
 import type { EvalContext } from "@/lib/strategy/indicatorCatalog";
 import {
+  addToPool,
+  DUAL_BOARD_REFILL_MAX,
+  needsRefill,
   buildMuseSnapshot,
   divergence,
   dualBoardPhase,
@@ -82,6 +85,24 @@ describe("雙榜：股票池", () => {
     expect(pool.find((p) => p.symbol === "2317")!.from).toEqual(["成交值前200", "今日建議"]);
     expect(pool.find((p) => p.symbol === "2330")!.from).toEqual(["成交值前200", "小奧模擬倉：價值倉"]);
     expect(mergePool([{ label: "x", items: [{ symbol: "1101" }, { symbol: "1102" }, { symbol: "1103" }] }], 2)).toHaveLength(2);
+  });
+
+  it("補抓：新股票接在後面（不動原順序）、已在池裡只補記來源、總上限、補滿次數就不再補（BP81a6）", () => {
+    const pool = [
+      { symbol: "2330", name: "台積電", turnover: 9e10, from: ["成交值前60"] },
+      { symbol: "2317", name: "鴻海", turnover: 3e10, from: ["成交值前60"] },
+    ];
+    const r = addToPool(pool, [{ label: "今日建議", items: [{ symbol: "2317" }, { symbol: "5388", name: "中磊" }, { symbol: "0050" }] }], 3);
+    expect(r.added).toEqual(["5388"]);
+    expect(r.pool.map((p) => p.symbol)).toEqual(["2330", "2317", "5388"]);
+    expect(r.pool[1].from).toEqual(["成交值前60", "今日建議"]);
+    expect(pool[1].from).toEqual(["成交值前60"]); // 原陣列不被改
+    expect(addToPool(r.pool, [{ label: "x", items: [{ symbol: "1101" }] }], 3).added).toEqual([]);
+    const m = [{ key: "action", label: "今日建議", reason: "逾時" }];
+    expect(needsRefill({ missing: m, refillTries: 0 })).toBe(true);
+    expect(needsRefill({ missing: m, refillTries: DUAL_BOARD_REFILL_MAX })).toBe(false);
+    expect(needsRefill({ missing: [], refillTries: 0 })).toBe(false);
+    expect(needsRefill({})).toBe(false);
   });
 
   it("收盤價追蹤＝股票池＋近期上榜", () => {

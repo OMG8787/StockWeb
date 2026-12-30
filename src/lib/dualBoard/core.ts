@@ -103,6 +103,43 @@ export function mergePool(sources: PoolSource[], max = DUAL_BOARD_POOL_MAX): Poo
   return [...out.values()];
 }
 
+/** 建池時沒納入的來源（逾時、失敗）：之後的排程再補抓最多 DUAL_BOARD_REFILL_MAX 次 */
+export interface PoolMissing {
+  /** "action"＝今日建議；"sim:<模擬倉ID>"＝小奧某一倉的候選 */
+  key: string;
+  label: string;
+  reason: string;
+}
+export const DUAL_BOARD_REFILL_MAX = 3;
+
+/**
+ * 補進股票池（純函式）：新來源的股票接在原股票池後面（總數上限 max），已在池裡的只補記來源。回傳新加入的代號（呼叫端放進 pending）。
+ * 不動原股票池的順序與已算好的結果。
+ */
+export function addToPool(pool: PoolMember[], sources: PoolSource[], max = DUAL_BOARD_POOL_MAX): { pool: PoolMember[]; added: string[] } {
+  const out = pool.map((p) => ({ ...p, from: [...p.from] }));
+  const bySym = new Map(out.map((p) => [p.symbol, p]));
+  const added: string[] = [];
+  for (const m of mergePool(sources, Number.POSITIVE_INFINITY)) {
+    const cur = bySym.get(m.symbol);
+    if (cur) {
+      for (const f of m.from) if (!cur.from.includes(f)) cur.from.push(f);
+      if (!cur.name && m.name) cur.name = m.name;
+      continue;
+    }
+    if (out.length >= max) continue;
+    out.push(m);
+    bySym.set(m.symbol, m);
+    added.push(m.symbol);
+  }
+  return { pool: out, added };
+}
+
+/** 還要不要補抓沒納入的來源 */
+export function needsRefill(day: Pick<DualBoardDay, "missing" | "refillTries">): boolean {
+  return (day.missing?.length ?? 0) > 0 && (day.refillTries ?? 0) < DUAL_BOARD_REFILL_MAX;
+}
+
 // ============================================================
 // 小奧策略快照與權重版本
 // ============================================================
@@ -306,6 +343,10 @@ export interface DualBoardDay {
   entries: Record<string, BoardEntry>;
   /** 股票池來源的備註（某個來源失敗、截斷…） */
   notes: string[];
+  /** 還沒納入的來源（之後排程補抓；補到或補滿 DUAL_BOARD_REFILL_MAX 次就不再試）；舊紀錄沒有 */
+  missing?: PoolMissing[];
+  /** 已補抓幾次 */
+  refillTries?: number;
   /** 當日收盤價（全市場報價表；股票池＋過去 25 天上榜股票），計分用 */
   closes: Record<string, number>;
   /** 0050 當日收盤 */

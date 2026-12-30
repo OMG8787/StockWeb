@@ -10,7 +10,10 @@ import { evaluateStrategy } from "@/lib/strategy/engine";
 import { DataCache, needsOf, rangeFor } from "@/lib/strategy/runner";
 import { listIndicators, listSims, listStrategies, type StrategyView } from "@/lib/strategy/store";
 import {
+  addToPool,
   buildMuseSnapshot,
+  DUAL_BOARD_REFILL_MAX,
+  needsRefill,
   dualBoardPhase,
   DUAL_BOARD_BATCH,
   DUAL_BOARD_BUDGET_MS,
@@ -29,13 +32,15 @@ import {
   type DualBoardDay,
   type MuseSnapshot,
   type PoolMember,
+  type PoolMissing,
   type PoolSource,
 } from "./core";
 import { acquireLock, readDay, readLatestDate, readSummaries, releaseLock, writeDay, writeSummary } from "./store";
 
 /**
  * 雙榜每日計算（由 /api/cron/warm-cache 每 5 分鐘呼叫一次；時段外立刻略過、不碰資料庫）：
- *  ① 交易日 16:50 後第一次：讀小奧策略（當日快照＋權重版本）、建股票池（成交值前 N ∪ 今日建議 ∪ 小奧模擬倉候選）、記收盤價；
+ *  ① 交易日 16:50 後第一次：讀小奧策略（當日快照＋權重版本）、建股票池（成交值前 N ∪ 今日建議 ∪ 小奧模擬倉候選 ∪ 九倉持股）、記收盤價；
+ *     逾時沒納入的來源記在 missing，之後的排程再補抓（最多 DUAL_BOARD_REFILL_MAX 次），沒補到的在 API／頁面／布告欄標出；
  *  ② 之後每次算 DUAL_BOARD_BATCH 檔（小奧分數＝策略引擎、系統分數＝getStockRating），寫回同一筆紀錄；
  *  ③ 全部算完寫計分摘要（雙榜前 30＋收盤價）。全程程式計算，不呼叫 AI。
  */
@@ -82,63 +87,95 @@ export async function loadMuseStrategy(): Promise<{ snap: MuseSnapshot; strategi
   return { snap: buildMuseSnapshot({ id: s.id, name: s.name, userId, config: s.config }, indicators), strategies };
 }
 
-/** 小奧模擬倉的候選來源（每倉最多 DUAL_BOARD_SIM_SOURCE_CAP 檔；單倉失敗只記備註） */
-async function museSimSources(userId: string, strategies: StrategyView[], notes: string[]): Promise<PoolSource[]> {
+/** 小奧模擬倉候選並行數（每倉跑一次篩選，會抓證交所資料；太多會被限流） */
+const SIM_SOURCES_CONCURRENCY = 3;
+const SIM_SOURCE_TIMEOUT_MS = 15_000;
+/** 小奧九倉目前持股（不用篩選、一定拿得到）的來源名稱 */
+export const DUAL_BOARD_HOLDINGS_LABEL = "小奧九倉持股";
+
+interface ExtraSources {
+  sources: PoolSource[];
+  missing: PoolMissing[];
+  notes: string[];
+}
+
+/**
+ * 股票池的額外來源（2026-12-30 BP81a6：「雙榜股票池須含今日建議與九倉候選、不可只剩成交值前60且逾時未納入無標示」）：
+ * 今日建議、小奧各倉候選並行抓（12/29 原本逐一抓，前幾倉逾時就把後面全部擠掉）；九倉持股直接從持倉讀、一定納入。
+ * want＝只抓這些 key（補抓用）；沒給＝全部。
+ */
+async function fetchExtraSources(userId: string, strategies: StrategyView[], want?: Set<string>): Promise<ExtraSources> {
+  const notes: string[] = [];
+  const missing: PoolMissing[] = [];
   const sims = await listSims(userId).catch((e) => {
     notes.push(`小奧模擬倉讀取失敗：${(e as Error).message}`);
+    missing.push({ key: "sims", label: "小奧模擬倉", reason: "讀取失敗" });
     return [];
   });
+  const wantKey = (k: string) => !want || want.has(k) || (k.startsWith("sim:") && want.has("sims"));
+  const actionP = wantKey("action") ? withinMs(getUncappedActionList(), ACTION_LIST_WAIT_MS).catch(() => null) : Promise.resolve(undefined);
   const { runSources } = await import("@/lib/strategy/screen");
-  const out: PoolSource[] = [];
   const deadline = Date.now() + SIM_SOURCES_BUDGET_MS;
-  for (const sim of sims) {
-    if (Date.now() > deadline) {
-      notes.push(`小奧模擬倉「${sim.name}」：時間不夠，這次沒有納入`);
-      continue;
-    }
-    const cfg = strategies.find((s) => s.id === sim.strategyId)?.config;
-    try {
-      const r = await withinMs(
-        runSources(sim.sources, sim.sourceMode, userId, { strategySources: cfg?.screens.length ? { sources: cfg.screens, mode: cfg.screenMode } : null }),
-        15_000,
-      );
-      if (!r) {
-        notes.push(`小奧模擬倉「${sim.name}」：名單逾時，這次沒有納入`);
+  const targets = sims.filter((sim) => wantKey(`sim:${sim.id}`));
+  const simResults: Array<PoolSource | null> = new Array(targets.length).fill(null);
+  let next = 0;
+  const worker = async () => {
+    while (next < targets.length) {
+      const i = next++;
+      const sim = targets[i];
+      const key = `sim:${sim.id}`;
+      const label = `小奧模擬倉：${sim.name}`;
+      if (Date.now() > deadline) {
+        missing.push({ key, label, reason: "時間不夠" });
         continue;
       }
-      if (r.errors.length) notes.push(`小奧模擬倉「${sim.name}」：部分來源失敗（${r.errors.map((e) => e.message).join("；").slice(0, 120)}）`);
-      out.push({ label: `小奧模擬倉：${sim.name}`, items: r.items.map((i) => ({ symbol: i.symbol, name: i.name })), cap: DUAL_BOARD_SIM_SOURCE_CAP });
-    } catch (e) {
-      notes.push(`小奧模擬倉「${sim.name}」：名單失敗（${(e as Error).message.slice(0, 80)}）`);
+      const cfg = strategies.find((x) => x.id === sim.strategyId)?.config;
+      try {
+        const r = await withinMs(
+          runSources(sim.sources, sim.sourceMode, userId, { strategySources: cfg?.screens.length ? { sources: cfg.screens, mode: cfg.screenMode } : null }),
+          SIM_SOURCE_TIMEOUT_MS,
+        );
+        if (!r) {
+          missing.push({ key, label, reason: "名單逾時" });
+          continue;
+        }
+        if (r.errors.length) notes.push(`${label}：部分來源失敗（${r.errors.map((e) => e.message).join("；").slice(0, 120)}）`);
+        if (r.items.length === 0) notes.push(`${label}：今天篩選結果 0 檔`);
+        simResults[i] = { label, items: r.items.map((it) => ({ symbol: it.symbol, name: it.name })), cap: DUAL_BOARD_SIM_SOURCE_CAP };
+      } catch (e) {
+        missing.push({ key, label, reason: `名單失敗（${(e as Error).message.slice(0, 80)}）` });
+      }
     }
+  };
+  const [action] = await Promise.all([actionP, Promise.all(Array.from({ length: Math.min(SIM_SOURCES_CONCURRENCY, targets.length) }, worker))]);
+  const sources: PoolSource[] = [];
+  if (action) sources.push({ label: "今日建議", items: action.list });
+  else if (action === null) missing.push({ key: "action", label: "今日建議", reason: "名單抓不到（逾時或失敗）" });
+  sources.push(...simResults.filter((x): x is PoolSource => !!x));
+  if (!want) {
+    const held = sims.flatMap((sim) => sim.positions.filter((p) => p.market === "TW").map((p) => ({ symbol: p.symbol, name: p.name ?? "" })));
+    if (held.length) sources.push({ label: DUAL_BOARD_HOLDINGS_LABEL, items: held });
   }
-  return out;
+  return { sources, missing, notes };
 }
+
+const missingNote = (m: PoolMissing) => `${m.label}：${m.reason}，這次沒有納入`;
 
 /** 建當日紀錄：股票池、收盤價、小奧策略快照 */
 async function createDay(date: string, nowIso: string): Promise<DualBoardDay> {
-  const notes: string[] = [];
   const { snap, strategies } = await loadMuseStrategy();
   const table = await searchStocks({ market: "TW", sortBy: "turnover", sortDir: "desc" });
   if (table.length === 0) throw new Error("全市場報價表為空，下次再建股票池");
   const top = table.filter((i) => DUAL_BOARD_STOCK_RE.test(i.symbol)).slice(0, DUAL_BOARD_POOL_TOP_N);
-  const action = await withinMs(getUncappedActionList(), ACTION_LIST_WAIT_MS).catch(() => null);
-  if (!action) notes.push("今日建議名單抓不到（逾時或失敗），這次股票池沒有納入");
-  const sims = await museSimSources(snap.userId, strategies, notes);
+  const extra = await fetchExtraSources(snap.userId, strategies);
+  const notes = [...extra.notes, ...extra.missing.map(missingNote)];
   const pool: PoolMember[] = mergePool([
     { label: `成交值前${DUAL_BOARD_POOL_TOP_N}`, items: top.map((i) => ({ symbol: i.symbol, name: i.name, turnover: i.turnover })) },
-    ...(action ? [{ label: "今日建議", items: action.list }] : []),
-    ...sims,
+    ...extra.sources,
   ]);
   // 非成交值排行來的股票補上成交值與名稱（排序同分時用）
   const bySym = new Map(table.map((i) => [i.symbol.toUpperCase(), i]));
-  for (const p of pool) {
-    const t = bySym.get(p.symbol);
-    if (t) {
-      p.turnover ??= t.turnover;
-      if (!p.name) p.name = t.name;
-    }
-  }
+  fillFromTable(pool, bySym);
   const recent = (await readSummaries().catch(() => [])).slice(-TRACK_RECENT_DAYS);
   const closes: Record<string, number> = {};
   for (const sym of trackedSymbols(pool, recent)) {
@@ -158,9 +195,54 @@ async function createDay(date: string, nowIso: string): Promise<DualBoardDay> {
     pending: pool.map((p) => p.symbol),
     entries: {},
     notes,
+    missing: extra.missing,
+    refillTries: 0,
     closes,
     bench: bench && bench > 0 ? bench : null,
   };
+}
+
+type TableRow = Awaited<ReturnType<typeof searchStocks>>[number];
+function fillFromTable(pool: PoolMember[], bySym: Map<string, TableRow>): void {
+  for (const p of pool) {
+    const t = bySym.get(p.symbol);
+    if (t) {
+      p.turnover ??= t.turnover;
+      if (!p.name) p.name = t.name;
+    }
+  }
+}
+
+/**
+ * 補抓建池時沒納入的來源（逾時、失敗）：新股票接到股票池後面、放進待算，收盤價同一天（計算時段 16:50～隔天 08:00 報價表仍是當天收盤）。
+ * 每次補抓都寫備註；補滿 DUAL_BOARD_REFILL_MAX 次仍沒納入的，備註標「放棄」。
+ */
+async function refillPool(day: DualBoardDay): Promise<string> {
+  const tries = (day.refillTries ?? 0) + 1;
+  const want = new Set((day.missing ?? []).map((m) => m.key));
+  const { strategies } = await loadMuseStrategy();
+  const extra = await fetchExtraSources(day.muse.userId, strategies, want);
+  const { pool, added } = addToPool(day.pool, extra.sources);
+  if (added.length) {
+    const table = await searchStocks({ market: "TW", sortBy: "turnover", sortDir: "desc" }).catch(() => []);
+    const bySym = new Map(table.map((i) => [i.symbol.toUpperCase(), i]));
+    fillFromTable(pool, bySym);
+    for (const sym of added) {
+      const px = bySym.get(sym)?.price;
+      if (px && px > 0) day.closes[sym] = px;
+    }
+  }
+  day.pool = pool;
+  day.pending = [...day.pending, ...added];
+  if (added.length) day.completedAt = null;
+  day.missing = extra.missing;
+  day.refillTries = tries;
+  const got = extra.sources.map((x) => x.label);
+  const msg = `第 ${tries} 次補抓：${got.length ? `補進 ${got.join("、")}（新增 ${added.length} 檔）` : "沒有補到"}${
+    extra.missing.length ? `；仍未納入 ${extra.missing.map((m) => m.label).join("、")}${tries >= DUAL_BOARD_REFILL_MAX ? "（已試 " + tries + " 次，放棄）" : ""}` : ""
+  }`;
+  day.notes = [...day.notes, ...extra.notes, msg];
+  return msg;
 }
 
 /** 算一檔：小奧分數（策略引擎）＋系統評等（getStockRating）；缺資料寫原因，不當 0 分 */
@@ -207,7 +289,7 @@ async function advance(day: DualBoardDay, deadline: number): Promise<string> {
   const pr = progressOf(day);
   if (pr.complete) {
     await writeSummary(summaryOf(day));
-    doneDates.add(day.date);
+    if (!needsRefill(day)) doneDates.add(day.date);
   }
   return `${day.date} 已算 ${pr.done}/${pr.total} 檔（本次 ${done.size} 檔）${pr.complete ? "，全部完成、已寫計分摘要" : ""}`;
 }
@@ -256,12 +338,16 @@ export async function runDualBoardDue(now: Date = new Date()): Promise<string> {
   try {
     const day = await readDay(latest);
     if (!day) return `略過：讀不到 ${latest} 的紀錄`;
+    const tooOld = Date.now() - Date.parse(day.createdAt) > CONTINUE_MAX_AGE_MS;
+    let refillMsg = "";
+    if (needsRefill(day) && !tooOld && dualBoardPhase(now) !== "idle") refillMsg = `${await refillPool(day)}；`;
     if (progressOf(day).complete) {
-      doneDates.add(latest);
-      return `略過：${latest} 已完成`;
+      if (refillMsg) await writeDay(day);
+      if (!needsRefill(day) || tooOld) doneDates.add(latest);
+      return `${refillMsg}略過：${latest} 已完成`;
     }
-    if (Date.now() - Date.parse(day.createdAt) > CONTINUE_MAX_AGE_MS) return `略過：${latest} 的紀錄超過 ${CONTINUE_MAX_AGE_MS / 3600_000} 小時沒算完，不再補（避免用隔天資料）`;
-    return await advance(day, deadline);
+    if (tooOld) return `略過：${latest} 的紀錄超過 ${CONTINUE_MAX_AGE_MS / 3600_000} 小時沒算完，不再補（避免用隔天資料）`;
+    return `${refillMsg}${await advance(day, deadline)}`;
   } finally {
     await releaseLock(token);
   }

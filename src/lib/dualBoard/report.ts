@@ -69,7 +69,8 @@ export interface DualBoardView {
   systemBoard: BoardRow[];
   divergence: { museOnly: BoardRow[]; systemOnly: BoardRow[]; pendingConfirm: BoardRow[] };
   dataGaps: { museMissing: number; museIncomplete: number; systemMissing: number; notBacktestable: string[] };
-  pool: { total: number; bySource: Record<string, number> };
+  /** missing＝還沒納入的來源（「名稱（原因）」；之後排程補抓，補滿次數仍沒有就放棄）；refillTries＝已補抓次數 */
+  pool: { total: number; bySource: Record<string, number>; missing: string[]; refillTries: number };
   notes: string[];
   note: string;
 }
@@ -147,7 +148,7 @@ export function boardView(day: DualBoardDay, top = DUAL_BOARD_TOP): DualBoardVie
       systemMissing: entries.filter((e) => !e.system).length,
       notBacktestable: day.muse.weights.filter((w) => !w.backtestable).map((w) => w.name),
     },
-    pool: { total: day.pool.length, bySource },
+    pool: { total: day.pool.length, bySource, missing: (day.missing ?? []).map((m) => `${m.label}（${m.reason}）`), refillTries: day.refillTries ?? 0 },
     notes: day.notes,
     note: pr.complete
       ? "雙方都只在同一份股票池、同一天收盤資料上打分。小奧分數＝策略引擎依小奧策略當日快照計算；系統＝本站綜合評等（getStockRating）。缺資料的條件列在 missing、不計分（不是 0 分）。"

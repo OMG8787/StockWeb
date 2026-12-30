@@ -130,7 +130,7 @@ export default async function DualBoardPage() {
         <h1 className="text-xl font-semibold">⚖️ 雙榜比較</h1>
         <p className="text-sm leading-relaxed text-(--text-secondary)">
           小奧的加權評分規則（策略庫裡的計分策略，由同一個策略引擎計算）與本站綜合評等，每個交易日收盤後在同一份股票池（成交值前 {DUAL_BOARD_POOL_TOP_N}{" "}
-          名＋今日建議＋小奧模擬倉候選）上各自排名；缺資料的條件不計分並標「缺」。全程程式計算，不用 AI。回到{" "}
+          名＋今日建議＋小奧模擬倉候選＋九倉持股）上各自排名；缺資料的條件不計分並標「缺」。全程程式計算，不用 AI。回到{" "}
           <Link href="/scoreboard" className="text-(--accent) underline">
             成績看板
           </Link>
@@ -141,6 +141,17 @@ export default async function DualBoardPage() {
             ? `資料日 ${view.date}：已算 ${view.progress.done}/${view.progress.total} 檔${view.progress.complete ? "" : "（計算中，交易日 16:50 起每 5 分鐘一批）"}；小奧策略「${view.museStrategy.name}」權重版本 ${view.museStrategy.version}、買進門檻 ${view.museStrategy.buyScore} 分；本站評等版本 ${view.systemVersion}`
             : "還沒有雙榜紀錄（交易日 16:50 後開始計算）。"}
         </p>
+        {view && (
+          <p className="text-[13px] text-(--text-muted)">
+            股票池 {view.pool.total} 檔：
+            {Object.entries(view.pool.bySource)
+              .map(([k, v]) => `${k} ${v}`)
+              .join("、")}
+            （同一檔可能來自多個來源）。
+            {view.pool.missing.length > 0 && <span className="font-medium text-(--text-secondary)">未納入：{view.pool.missing.join("、")}。</span>}
+          </p>
+        )}
+        {view && view.notes.length > 0 && <p className="text-[13px] text-(--text-muted)">股票池備註：{view.notes.join("；")}</p>}
         {view && view.dataGaps.notBacktestable.length > 0 && (
           <p className="text-[13px] text-(--text-muted)">沒有逐日歷史、目前不能回測的條件：{view.dataGaps.notBacktestable.join("、")}（每日紀錄照常累積，之後用真實紀錄計分）。</p>
         )}
