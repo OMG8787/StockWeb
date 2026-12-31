@@ -60,7 +60,45 @@ export default function MarketsPanel({ groups, title, defaultKeys }: { groups: A
       <OverlayPanel items={data.items} options={data.items.filter((i) => groups.includes(i.group) || i.key === "taiex")} defaultKeys={defaultKeys} />
 
       <Panel title="明細" note="時間是台北時間。「對台股」是今天這個變動通常的影響；「跟加權」是近一年每 5 日變化的相關係數，越接近 1 越常同方向。">
-        <div className="overflow-x-auto">
+        {/* 手機：一項一張卡片（2026-12-31 使用者：每頁都要手機版；表格 56rem 寬只看得到前三欄）；md 以上照舊表格 */}
+        <ul className="space-y-2 md:hidden">
+          {items.map((i) => (
+            <li key={i.key} className="rounded-lg border border-(--gridline) p-3 text-[13px] tabular-nums">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium">{i.name}</div>
+                  {i.contract && <div className="text-xs text-(--text-muted)">{i.contract.month.replace("-", "/")} 合約・{i.contract.symbol.split(".")[0]}</div>}
+                  <div className="text-xs text-(--text-muted)">{i.status}・{fmtTaipei(i.tradeTime)}</div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="whitespace-nowrap font-medium">{fmtPrice(i)}</div>
+                  <div className="text-xs text-(--text-muted)">{i.isRate ? "" : i.group === "equity" ? `${i.unit}・${i.currency}` : i.unit || i.currency}</div>
+                </div>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                {PERIODS.map((p) => (
+                  <span key={p.id} className="whitespace-nowrap">
+                    <span className="text-(--text-muted)">{p.label} </span>
+                    <span className={pctTextClass(valueOf(i, p.id))}>{fmtChange(valueOf(i, p.id)).replace(i.isRate ? "%" : "", "")}</span>
+                  </span>
+                ))}
+              </div>
+              {i.twImpact && (
+                <div className="mt-1.5 text-xs">
+                  <span className="text-(--text-muted)">對台股 </span>
+                  <ToneBadge tone={i.twImpact.tone} />
+                  <span className="ml-1 text-(--text-muted)">{i.twImpact.text}</span>
+                </div>
+              )}
+              {i.twCorrelation != null && (
+                <div className="mt-0.5 text-xs text-(--text-muted)">
+                  跟加權 {i.twCorrelation.toFixed(2)}{i.twCorrelationText ? `（${i.twCorrelationText}）` : ""}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[56rem] text-[13px] tabular-nums">
             <thead>
               <tr className="border-b border-(--gridline) text-left text-(--text-muted)">

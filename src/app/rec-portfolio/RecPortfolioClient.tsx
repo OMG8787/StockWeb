@@ -97,15 +97,16 @@ export default function RecPortfolioClient() {
                       <div>
                         <Link href={`/stock/${p.symbol}`} className="font-medium text-(--accent)">{p.name} {p.symbol}</Link>
                         {p.paused && <PausedTag />}
-                        <div className="text-[12px] text-(--text-muted)">{p.label}{p.confidence ? `・${p.confidence.replace(/^本站/, "")}` : ""}</div>
                       </div>
                       <div className="shrink-0 whitespace-nowrap text-right tabular-nums">
                         <div>{money(p.pnl)} 元</div>
                         <div className="text-[12px]">{pctCell(p.pct)}</div>
                       </div>
                     </div>
+                    {/* 建議說明放整列寬（2026-12-31：原本跟右側損益並排，被擠成窄欄） */}
+                    <div className="mt-0.5 text-[12px] text-(--text-muted)">{p.label}{p.confidence ? `・${p.confidence.replace(/^本站/, "")}` : ""}</div>
                     <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px] text-(--text-secondary) tabular-nums">
-                      <span>買進 {p.buyDay.slice(5)} {p.buyTime}</span><span>買價 {p.buyPrice}・現價 {p.last ?? "—"}</span>
+                      <span>買進 {p.buyDay.slice(5)} {p.buyTime}</span><span className="whitespace-nowrap">買價 {p.buyPrice}・現價 {p.last ?? "—"}</span>
                       <span>出場價 {p.stop ?? "—"}</span><span>持有 {p.heldDays} 天</span>
                     </div>
                     <div className="mt-1 text-[12px] text-(--text-muted)">{p.weightNote}</div>

@@ -11,7 +11,7 @@ export default function SignalTags({ signals }: { signals: Signal[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {signals.map((s) => (
-        <span key={s.label} className={`rounded-full px-2.5 py-1 text-xs font-medium ${TONE_CLASS[s.tone]}`}>
+        <span key={s.label} className={`rounded-full px-2 py-0.5 text-xs font-medium sm:px-2.5 sm:py-1 ${TONE_CLASS[s.tone]}`}>
           {s.label}
         </span>
       ))}

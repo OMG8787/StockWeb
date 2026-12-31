@@ -36,7 +36,7 @@ export default function StockGaugesView({ data, marketReference = [] }: { data: 
       {marketReference.length > 0 && (
         <div className="mt-4">
           <h3 className="text-sm font-bold text-(--text-secondary)">大盤參考</h3>
-          <div className="mt-2 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-2 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4">
             {marketReference.map((g) => (
               <GaugeCard key={g.key} gauge={g} compact />
             ))}

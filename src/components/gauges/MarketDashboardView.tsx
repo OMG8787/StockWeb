@@ -47,7 +47,7 @@ export default function MarketDashboardView({ data }: { data: MarketDashboard })
 export function GaugeGrid({ gauges, wide = false }: { gauges: Gauge[]; wide?: boolean }) {
   if (gauges.length === 0) return <p className="mt-3 text-sm text-(--text-muted)">指標資料暫缺，請稍後再試。</p>;
   return (
-    <div className={`mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 ${wide ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+    <div className={`mt-3 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 md:grid-cols-3 ${wide ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
       {gauges.map((g) => (
         <GaugeCard key={g.key} gauge={g} />
       ))}
@@ -60,7 +60,7 @@ export function DashboardSkeleton({ label = "台股市場儀表板" }: { label?:
     <div className="rounded-2xl border border-(--gridline) bg-(--surface-1) p-4 sm:p-5" aria-busy="true" aria-label={`${label}載入中`}>
       <div className="h-6 w-32 animate-pulse rounded-lg bg-(--gridline)" />
       <div className="mt-3 h-16 w-64 max-w-full animate-pulse rounded-2xl bg-(--gridline)" />
-      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="h-52 animate-pulse rounded-xl bg-(--gridline) opacity-60" />
         ))}

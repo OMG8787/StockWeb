@@ -204,8 +204,15 @@ function Overview() {
                       </Link>
                     </div>
                     <div className="shrink-0 text-right text-sm tabular-nums">
-                      <div>{q ? formatPrice(q.price, "TWD") : "—"}</div>
-                      <div className={`text-xs ${q ? priceDirectionClass(q.changePercent) : "text-(--text-muted)"}`}>{q ? formatPercent(q.changePercent) : "—"}</div>
+                      {/* 報價還沒到時只顯示一個淡色「…」（2026-12-31：原本兩行孤立的「—」看起來像壞掉） */}
+                      {q ? (
+                        <>
+                          <div>{formatPrice(q.price, "TWD")}</div>
+                          <div className={`text-xs ${priceDirectionClass(q.changePercent)}`}>{formatPercent(q.changePercent)}</div>
+                        </>
+                      ) : (
+                        <div className="text-xs text-(--text-muted)">…</div>
+                      )}
                     </div>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">

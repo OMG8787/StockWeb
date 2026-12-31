@@ -68,7 +68,7 @@ export default function SimListClient() {
               </div>
               <div className="text-right">
                 <div className={`text-lg font-bold ${upDownCls(shownReturn(s))}`}>{pct(shownReturn(s))}</div>
-                {s.excessVs0050Live != null && <div className="text-xs text-(--text-muted)">vs 0050 {s.excessVs0050Live >= 0 ? "+" : ""}{s.excessVs0050Live.toFixed(2)} 百分點</div>}
+                {s.excessVs0050Live != null && <div className="whitespace-nowrap text-xs text-(--text-muted)">vs 0050 {s.excessVs0050Live >= 0 ? "+" : ""}{s.excessVs0050Live.toFixed(2)} 百分點</div>}
               </div>
             </div>
             <div className="text-xs text-(--text-muted)">

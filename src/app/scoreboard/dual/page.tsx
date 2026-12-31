@@ -50,7 +50,23 @@ function BoardTable({ title, rows }: { title: string; rows: BoardRow[] }) {
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-(--text-muted)">還沒有資料。</p>
       ) : (
-        <div className="mt-2 overflow-x-auto">
+        <>
+        {/* 手機：一檔一張（2026-12-31：表格在手機上「本站評等」欄被切掉，而那正是雙榜比較的重點）；md 以上照舊表格 */}
+        <ul className="mt-2 divide-y divide-(--gridline) text-sm md:hidden">
+          {rows.map((r) => (
+            <li key={r.symbol} className="py-2">
+              <div>
+                <span className="mr-1.5 text-(--text-muted) tabular-nums">{r.rank}</span>
+                <Link href={`/stock/${r.symbol}`} className="text-(--accent) underline">
+                  {r.name} {r.symbol}
+                </Link>
+              </div>
+              <div className="mt-0.5 text-[13px]"><span className="text-(--text-muted)">小奧評分 </span><MuseCell r={r} /></div>
+              <div className="text-[13px]"><span className="text-(--text-muted)">本站評等 </span><SystemCell r={r} /></div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
             <thead>
               <tr>
@@ -80,6 +96,7 @@ function BoardTable({ title, rows }: { title: string; rows: BoardRow[] }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );

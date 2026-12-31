@@ -92,14 +92,15 @@ function NavChart({ nav, initialCash }: { nav: NavPoint[]; initialCash: number }
         <polyline points={line(simR)} fill="none" stroke="var(--accent)" strokeWidth={2.5} />
       </svg>
       </ChartHover>
-      <div className="flex justify-between text-xs text-(--text-muted)">
+      {/* 起訖日一列、圖例另一列（2026-12-31：手機上三者擠同一列，日期被折成兩行） */}
+      <div className="flex justify-between text-xs text-(--text-muted) tabular-nums">
         <span>{nav[0].day}</span>
-        <span>
-          <span className="text-(--accent)">━ 模擬倉 {pct(simR.at(-1)!)}</span>
-          {idxR.at(-1) != null && <span className="ml-3">━ 加權指數 {pct(idxR.at(-1)!)}</span>}
-          {benchR.at(-1) != null && <span className="ml-3">┅ 0050 {pct(benchR.at(-1)!)}</span>}
-        </span>
         <span>{nav.at(-1)!.day}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-xs text-(--text-muted)">
+        <span className="whitespace-nowrap text-(--accent)">━ 模擬倉 {pct(simR.at(-1)!)}</span>
+        {idxR.at(-1) != null && <span className="whitespace-nowrap">━ 加權指數 {pct(idxR.at(-1)!)}</span>}
+        {benchR.at(-1) != null && <span className="whitespace-nowrap">┅ 0050 {pct(benchR.at(-1)!)}</span>}
       </div>
     </div>
   );

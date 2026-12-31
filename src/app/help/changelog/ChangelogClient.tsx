@@ -54,7 +54,7 @@ export default function ChangelogClient() {
               <span className="rounded bg-(--accent-soft) px-1.5 text-xs">{v.source === "auto-fix" ? "🤖 自動修改" : "手動"}</span>
               <span className="ml-auto text-xs text-(--text-muted)">{new Date(v.at).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false })}</span>
             </div>
-            {v.body && <p className="mt-1 whitespace-pre-wrap text-xs text-(--text-secondary)">{v.body}</p>}
+            {cleanBody(v.body) && <p className="mt-1 whitespace-pre-wrap text-xs text-(--text-secondary)">{cleanBody(v.body)}</p>}
             {(v.issueIds || v.testResult) && (
               <p className="mt-1 text-xs text-(--text-muted)">
                 {v.issueIds && <>相關回報：{v.issueIds}　</>}
@@ -66,4 +66,9 @@ export default function ChangelogClient() {
       </ul>
     </div>
   );
+}
+
+/** commit 內文去掉 Co-Authored-By 署名行（2026-12-31：每筆都有兩行署名與 email，手機上卡片被拉長、看不到重點） */
+function cleanBody(body: string | undefined): string {
+  return (body ?? "").split("\n").filter((l) => !/^\s*Co-Authored-By:/i.test(l)).join("\n").trim();
 }

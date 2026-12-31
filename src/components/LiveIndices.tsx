@@ -38,7 +38,7 @@ export default function LiveIndices({ market, initialIndices }: { market: Market
       <div className="mb-2 flex justify-end">
         <MarketStatusBadge status={status} />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
         {indices.map((idx) => (
           <IndexCard key={idx.symbol} index={idx} />
         ))}

@@ -21,9 +21,9 @@ export default function MomentumTable({ items, showAdvice = false }: { items: Mo
           key={`${item.market}:${item.symbol}`}
           className="flex items-center justify-between gap-3 rounded-md border border-(--gridline) p-3"
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <WatchlistButton symbol={item.symbol} market={item.market} name={item.name} />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <Link href={`/stock/${item.symbol}?market=${item.market}`} prefetch={false} className="font-medium hover:text-(--accent)">
                 {item.name}
                 <span className="ml-1.5 text-(--text-muted) tabular-nums">{item.symbol}</span>

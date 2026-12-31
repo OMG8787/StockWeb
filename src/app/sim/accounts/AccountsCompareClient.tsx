@@ -49,7 +49,28 @@ function Performance({ accounts }: { accounts: AccountSummary[] }) {
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-(--text-muted)">還沒有模擬倉。</p>
       ) : (
-        <div className="mt-3 overflow-x-auto">
+        <>
+        {/* 手機：一個模擬倉一張小卡（2026-12-31：表格右側欄位被切掉、只剩「同」）；md 以上照舊表格 */}
+        <ul className="mt-3 divide-y divide-(--gridline) text-sm tabular-nums md:hidden">
+          {rows.map(({ a, s }) => (
+            <li key={s.id} className="py-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  {s.name}
+                  <span className="block text-xs text-(--text-muted)">{a.self ? `${a.account}（自己）` : a.account}</span>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className={upDownCls(s.returnPct)}>{pct(s.returnPct)}</div>
+                  <div className={`text-xs ${upDownCls(s.excessVs0050Pct ?? 0)}`}>贏 0050 {s.excessVs0050Pct == null ? "—" : `${s.excessVs0050Pct > 0 ? "+" : ""}${s.excessVs0050Pct.toFixed(2)}`}</div>
+                </div>
+              </div>
+              <div className="mt-0.5 text-xs text-(--text-muted)">
+                同期 0050 {pct(s.bench0050Pct)}・最大回撤 {pct(s.maxDrawdownPct)}・勝率 {s.winRate == null ? "—" : `${s.winRate}%（${s.sells} 筆）`}・{s.from ? `${s.from} 起` : "還沒有淨值紀錄"}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 hidden overflow-x-auto md:block">
           <table className="w-full min-w-[36rem] text-sm tabular-nums">
             <thead className="border-b border-(--gridline) text-xs text-(--text-muted)">
               <tr>
@@ -79,6 +100,7 @@ function Performance({ accounts }: { accounts: AccountSummary[] }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
       <p className="mt-2 text-xs text-(--text-muted)">「總報酬」用即時報價算。「贏 0050」是百分點，從模擬倉有第一筆每日淨值那天算起，所以可能跟總報酬的起點差一天。期間不同的模擬倉，請看「贏 0050」比較，不要直接比總報酬。</p>
     </section>

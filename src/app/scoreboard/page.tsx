@@ -64,7 +64,26 @@ export default async function ScoreboardPage() {
 
       <section className={card}>
         <h2 className="font-semibold">各結論成績</h2>
-        <div className="mt-2 overflow-x-auto">
+        {/* 手機：一列一張小卡（2026-12-31：7 欄表格在手機上筆數以後被切掉）；md 以上照舊表格 */}
+        <ul className="mt-2 grid grid-cols-1 gap-2 text-sm md:hidden">
+          {(s?.byCode ?? []).map((r) => (
+            <li key={`${r.code}-${r.h}`} className="rounded-md border border-(--gridline) p-2.5">
+              <div className="font-medium">
+                {RATING_LABEL[r.code]}・{r.h}日
+                <span className="ml-1.5 text-[12px] font-normal text-(--text-muted)">{r.n} 筆</span>
+                <Insufficient n={r.n} min={SCOREBOARD_MIN_SAMPLES} />
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[13px] tabular-nums">
+                <span><span className="text-(--text-muted)">判斷正確率 </span>{fmtPct(r.winRate, false)}</span>
+                <span><span className="text-(--text-muted)">上漲比例 </span>{fmtPct(r.upRate, false)}</span>
+                <span><span className="text-(--text-muted)">平均超額 </span><span className={tone(r.avgExcess)}>{fmtPct(r.avgExcess)}</span></span>
+                <span><span className="text-(--text-muted)">平均獎勵 </span><span className={tone(r.avgReward)}>{fmtPct(r.avgReward)}</span></span>
+              </div>
+            </li>
+          ))}
+          {!s && <li className="text-(--text-muted)">尚無資料</li>}
+        </ul>
+        <div className="mt-2 hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
             <thead>
               <tr>
@@ -111,7 +130,26 @@ export default async function ScoreboardPage() {
           AI 判斷層會依新聞、產業、大盤情緒、相似案例與教訓，對程式評等「調升一級／維持／調降一級」。只拿有 AI 判斷的同一批紀錄配對比較；
           目前 AI 調整{AI_ADJUST_AFFECTS_CONCLUSION ? "已" : "不"}改變網站上的主結論（只顯示一行「AI 看法」）。
         </p>
-        <div className="mt-2 overflow-x-auto">
+        <ul className="mt-2 grid grid-cols-1 gap-2 text-sm md:hidden">
+          {(cc?.rows ?? []).map((r) => (
+            <li key={r.h} className="rounded-md border border-(--gridline) p-2.5">
+              <div className="font-medium">
+                {r.h}日<span className="ml-1.5 text-[12px] font-normal text-(--text-muted)">{r.n} 筆・AI 有調整 {r.adjustedN}</span>
+                <Insufficient n={r.n} min={SCOREBOARD_MIN_SAMPLES} />
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[13px] tabular-nums">
+                <span className="text-(--text-muted)">程式評等</span>
+                <span className="text-(--text-muted)">AI 調整後</span>
+                <span>勝率 {fmtPct(r.program.winRate, false)}</span>
+                <span>勝率 {fmtPct(r.ai.winRate, false)}</span>
+                <span>獎勵 <span className={tone(r.program.avgReward)}>{fmtPct(r.program.avgReward)}</span></span>
+                <span>獎勵 <span className={tone(r.ai.avgReward)}>{fmtPct(r.ai.avgReward)}</span></span>
+              </div>
+            </li>
+          ))}
+          {!cc && <li className="text-(--text-muted)">尚無資料（AI 判斷 2026-10-05 起寫入評等紀錄，滿 1 個交易日後才有成績）</li>}
+        </ul>
+        <div className="mt-2 hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
             <thead>
               <tr>
