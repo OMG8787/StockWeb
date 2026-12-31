@@ -226,6 +226,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
    - 做法：推薦紀錄新增來源 `ai-paused`（暫停時 uncapped 減實際名單）；`buildRecPortfolio()`（recPortfolio/core.ts）每筆推薦買一張、followOutcome 出場；排程「rec portfolio」把新交易貼總布告欄（每天一個主題「AI模擬優化倉 M/D 買賣紀錄」）、交易日 15:00 後且推薦紀錄收盤更新完成後貼收盤自我檢查（lite AI＋程式事實，邀小奧回覆）；頁面 /rec-portfolio（推薦回顧權限）、GET /api/agent/rec-portfolio（catalog a12de0f74d35）。今日建議與 daily-board 沒動。
    - 同時修 FB8ae9fd／FB18150143／FB2f01b670 退回（見 12/31 10:00 工作日誌），已標完成待小奧下一交易日 09:05 驗收；部署後要確認 Turso 出現 `volume-history:TW:v1`（Vercel 第一次讀時搬入）。
    - 12/31 11:20 手機 RWD 全站兩輪已上線（見工作日誌），13:50 驗證 agent 一併用手機尺寸複查。
+   - **1/4 09:30 後**：查 GET /api/agent/action-snapshots?view=list 當天那份 listDate=2027-01-04、missing 空、ai 非 null、prices 有值、notChase 與 /api/action-brief 一致（FBcb7e68 修正 dadb01b）；不符就看 cron 狀態字串（waiting-fresh 原因）。
    - 12/31 13:55 驗證 agent 已完成、回報的三項已修並複查（見工作日誌 14:30）。15:00 後看第一則「收盤自我檢查」貼文。
    - **待做**：①獨立驗證 agent（正式站 /rec-portfolio、API、布告欄第一則貼文）；②新增自我檢查提示詞的跨模型評測沒跑（同 watch 規則，這台沒有 AI 金鑰）；③今天 15:00 後看第一則收盤自我檢查是否貼出、布告欄是否重複貼；④觀察暫停中照買第一批筆數是否合理（uncapped 最多 20 檔）。
 00. **12/30 14:20 狀態（12/30 回報全部處理完、標已完成，等小奧 12/31 盤中驗收）**：
@@ -356,7 +357,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - 2026-12-28T08:38:25Z：新回饋 0、待處理 0、布告欄未讀 0。
 
 - 2026-12-29T11:20:00Z：新回饋 0；待處理 5（見接手狀態「下次接手先做」第 2～4 點）。
-- 上次檢查時間（UTC）：2026-12-31T02:25:00Z（新回饋 0、待處理 0；FB8ae9fd 小奧補充自動檢查仍 0 檔＝GitHub 早班舊程式，等 1/4 09:05 驗收；FBcb7e68 回覆需求5/6 已上線位置）；前次 2026-12-28T08:19:39Z（Austin 重報 7 筆全部處理；布告欄 BPafa626 已回）；前次 2026-12-28T01:03:08Z（新回饋 1＝FB7f120a 布蘭特已處理；待處理 2＝FB8dd938＋FB0266 等小奧驗收；布告欄未讀 0）；更早的檢查紀錄（2026-12-27T17:10:17Z 以前）原文在 PROGRESS-ARCHIVE.md「AI 回饋檢查紀錄（2026-10-08～12-27）」
+- 上次檢查時間（UTC）：2026-12-31T06:11:07Z（新回饋 1＝FB1360e8 新聞背離已修；待處理 FBcb7e68 退回三點已修，皆 dadb01b，等小奧 1/4 起驗；布告欄未讀 0）；前次 2026-12-31T02:25:00Z（新回饋 0、待處理 0；FB8ae9fd 小奧補充自動檢查仍 0 檔＝GitHub 早班舊程式，等 1/4 09:05 驗收；FBcb7e68 回覆需求5/6 已上線位置）；前次 2026-12-28T08:19:39Z（Austin 重報 7 筆全部處理；布告欄 BPafa626 已回）；前次 2026-12-28T01:03:08Z（新回饋 1＝FB7f120a 布蘭特已處理；待處理 2＝FB8dd938＋FB0266 等小奧驗收；布告欄未讀 0）；更早的檢查紀錄（2026-12-27T17:10:17Z 以前）原文在 PROGRESS-ARCHIVE.md「AI 回饋檢查紀錄（2026-10-08～12-27）」
 - 更早的檢查紀錄（2026-10-04～10-07 逐筆查證）在 PROGRESS-ARCHIVE.md「AI 回饋檢查紀錄（2026-10-04～10-07）」。
 
 ## 品保流程（詳細規則見 CLAUDE.md，這裡只摘要）
@@ -370,6 +371,11 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-31 14:50：今日建議存檔與新聞背離（`dadb01b`，FBcb7e68 退回、FB1360e8）
+- FBcb7e68：12/31 快照抓到 08:27 盤前名單、notChase／ai／basePrice 空。根因＝排程在 GitHub Actions 只 peek 已存名單、AI 解說層在 Vercel Runtime Cache 讀不到。改成 GitHub 排程向正式站 GET /api/action-brief 存「使用者看到的那份」（quoteRelay `relayGetJson`），名單層改 `getActionListForSnapshot()`（共用名單過期就現算）；窗口 09:30～13:30，名單與 AI 解說都要當天 09:00 後才存，11:00 仍不夠新照存並寫 missing；新增 listDate、notChaseReason、prices，計分 basePrice 收盤前用存檔價（baseBasis=snapshot）。刪掉 peekActionListForSnapshot／peekActionAiModel。
+- FB1360e8：新聞檢查加原物料價格消息背離提示（commodityMixed）與「摘要明載反向走勢、沒逐檔指定」不判背離（summaryOpposite）；用 12/31 兩則原文寫測試。
+- 驗證：全套 1504 通過；正式站以服務金鑰 GET /api/action-brief 確認 listDate／notChaseSymbol／model 都有。實際存檔要 1/4 09:30 後看 GET /api/agent/action-snapshots?view=list（listDate=當日、ai 非 null、prices 有值）。
 
 ### 2026-12-31 14:30：驗證 agent 回報修正（`4c29013` `a5fb73a`）
 - 獨立驗證（Sonnet）：優化倉 15 筆暫停中照買、比重 0%、布告欄 BP308b1807b78d45fd 與 API 一致無重複、今日建議未變、手機 9 頁 360／390 無溢出，全部通過。
