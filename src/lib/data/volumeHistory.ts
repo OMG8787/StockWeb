@@ -1,6 +1,6 @@
 import { peekCached } from "./cache";
 import { readDurable, writeDurable } from "./durable";
-import { getMarketStatus } from "@/lib/marketStatus";
+import { getMarketStatus, MARKET_SESSIONS } from "@/lib/marketStatus";
 import type { Candle, Market, Quote, VolumeTrend } from "./types";
 
 /**
@@ -88,6 +88,10 @@ function localDateKey(date: Date, timeZone: string): string {
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function localMinuteOfDay(date: Date, timeZone: string): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date).split(":").map(Number);
+  return h * 60 + m;
+}
 function localWeekday(date: Date, timeZone: string): number {
   const wd = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(date);
   return WEEKDAYS.indexOf(wd);
@@ -109,6 +113,9 @@ export async function maybeRecordDailyVolumeSnapshot(market: Market, quoteMap: M
     const now = new Date();
     const weekday = localWeekday(now, tz);
     if (weekday === 0 || weekday === 6) return;
+    // 「closed」也包含當天開盤前（00:00～開盤）：那時報價表還是前一天的量，記下去會把昨天的量標成今天、
+    // 收盤後反而因為「今天記過了」不再記（2026-12-31 回填時發現 lastRecordedDate 早上就是今天）。收盤後才記。
+    if (localMinuteOfDay(now, tz) < MARKET_SESSIONS[market].closeMinutes) return;
     const today = localDateKey(now, tz);
 
     const existing = (await readHistory(market, true)) ?? { lastRecordedDate: "", bySymbol: {} };
