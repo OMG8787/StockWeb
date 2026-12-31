@@ -311,7 +311,34 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
         {live.rows.length === 0 ? (
           <p className="text-sm text-(--text-muted)">目前沒有持股。</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
+          <>
+          {/* 手機：一檔一張卡片（2026-12-31 使用者：模擬倉手機跑版）；md 以上照舊表格 */}
+          <ul className="space-y-2 md:hidden">
+            {live.rows.map((r) => (
+              <li key={`${r.market}:${r.symbol}`} className="rounded-lg border border-(--gridline) bg-(--surface-1) p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link href={`/stock/${r.symbol}`} prefetch={false} className="font-medium hover:underline">
+                      {r.name} <span className="text-xs text-(--text-muted)">{r.symbol}</span>
+                    </Link>
+                    {risk && r.market === "TW" && <StockRiskBadge flag={risk.flags[r.symbol.toUpperCase()]} today={risk.today} className="ml-1" />}
+                  </div>
+                  <div className={`shrink-0 whitespace-nowrap text-right font-semibold tabular-nums ${upDownCls(r.pnlPct ?? 0)}`}>{r.pnlPct == null ? "—" : pct(r.pnlPct)}</div>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px] text-(--text-secondary) tabular-nums">
+                  <span>股數 {r.shares.toLocaleString()}</span><span>市值 {money(r.value)}</span>
+                  <span>成本 {r.avgCost.toFixed(2)}</span><span>現價 {r.price ?? "—"}</span>
+                  <span>買進 {r.buyDay}</span>
+                </div>
+                {canOperate && (
+                  <button type="button" className={`${btnGhost} mt-2 text-xs`} onClick={() => { setSide("sell"); setSymbol(r.symbol); setShares(r.shares); }}>
+                    賣出
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1) md:block">
             <table className="w-full">
               <thead className="border-b border-(--gridline)">
                 <tr>
@@ -347,6 +374,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
@@ -359,7 +387,21 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
           {sim.checkLog.length === 0 ? (
             <p className="text-sm text-(--text-muted)">還沒有檢查紀錄（下一個交易日 08:30 盤前檢查起開始）。</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
+            <>
+            <ul className="space-y-2 md:hidden">
+              {[...sim.checkLog].reverse().map((c, i) => (
+                <li key={`${c.day}-${c.slot}-${c.at}-${i}`} className="rounded-lg border border-(--gridline) bg-(--surface-1) p-3 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="font-medium tabular-nums">{c.day.slice(5)} {c.at}・{slotLabel(c.slot)}</span>
+                    <span className="text-[12px] text-(--text-muted) tabular-nums">掃描 {c.scanned} 檔・買 {c.buys}・賣 {c.sells}</span>
+                  </div>
+                  <div className="mt-1 text-[13px] [overflow-wrap:anywhere]">
+                    {c.trades.length === 0 ? <span className="text-(--text-muted)">沒有符合條件的交易</span> : c.trades.map((t) => <div key={t}>{t}</div>)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1) md:block">
               <table className="w-full">
                 <thead className="border-b border-(--gridline)">
                   <tr>
@@ -387,6 +429,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
       )}
@@ -402,7 +445,25 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
         {trades.length === 0 ? (
           <p className="text-sm text-(--text-muted)">還沒有交易。</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
+          <>
+          <ul className="space-y-2 md:hidden">
+            {trades.map((t) => (
+              <li key={t.id} className="rounded-lg border border-(--gridline) bg-(--surface-1) p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className={`mr-1.5 font-medium ${t.side === "buy" ? "text-(--price-up)" : "text-(--price-down)"}`}>{t.side === "buy" ? "買進" : "賣出"}</span>
+                    {t.name} <span className="text-xs text-(--text-muted)">{t.symbol}</span>
+                    <div className="text-[12px] text-(--text-muted) tabular-nums">
+                      {t.day}・{t.shares.toLocaleString()} 股 @ {t.price}・費用 {money(t.fee)}・{t.source === "auto" ? "策略" : "手動"}
+                    </div>
+                  </div>
+                  {t.pnl != null && <div className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${upDownCls(t.pnl)}`}>{money(t.pnl)}</div>}
+                </div>
+                {t.reason && <p className="mt-1 text-[12px] text-(--text-secondary) [overflow-wrap:anywhere]">{t.reason}</p>}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1) md:block">
             <table className="w-full">
               <thead className="border-b border-(--gridline)">
                 <tr>
@@ -432,6 +493,7 @@ export default function SimDetailClient({ id, account }: { id: string; account?:
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
     </div>

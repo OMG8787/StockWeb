@@ -354,6 +354,24 @@ body {
 
 /* 手機（2026-12-31 使用者：「整體網站現在用手機開都會跑板很醜」）：卡片左右內距縮小，
    卡片裡再包卡片時兩層內距疊加，內容只剩一半寬、文字一行三四個字。只改左右內距，上下不動；不放 @layer，蓋過 p-5／p-6 等 utility。 */
+/*
+ * 格線／彈性排版的子項目預設「不能比內容窄」（min-width:auto）：卡片裡一行 truncate 的長字（例如模擬倉「最近執行：…」）
+ * 會把整欄撐得比手機螢幕還寬，truncate 也失效。2026-12-31 使用者回報模擬倉頁手機跑版；全站統一讓格線子項目、
+ * 以及含 truncate 的彈性子項目可以縮，長字才會照設計截斷或換行。
+ */
+.grid > * {
+  min-width: 0;
+}
+.flex > .truncate,
+.flex > :has(> .truncate) {
+  min-width: 0;
+}
+/* 下拉選單預設依最長選項撐寬（策略名稱很長時撐破手機版面，2026-12-31）：最寬不超過容器，選項文字由瀏覽器截斷 */
+select {
+  max-width: 100%;
+  min-width: 0;
+}
+
 @media (max-width: 639.98px) {
   :is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl).border:is([class~="bg-(--surface-1)"], [class~="bg-(--surface-2)"]):is(.p-4, .p-5, .p-6, .p-8, .px-4, .px-5, .px-6, .px-8) {
     padding-left: 0.75rem;

@@ -154,8 +154,8 @@ export default function IndicatorsClient() {
         <div className="grid gap-2 sm:grid-cols-2">
           {items?.map((ind) => (
             <div key={ind.id} className={`${cardCls} !p-4 text-sm`}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
                   <div className="font-medium">{ind.name}</div>
                   <div className="text-xs text-(--text-muted)">
                     {typeMap.get(ind.typeId)?.label ?? ind.typeId}・{ind.summary}

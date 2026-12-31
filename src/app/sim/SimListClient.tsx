@@ -49,9 +49,9 @@ export default function SimListClient() {
       {sims.items?.length === 0 && !creating && <p className="text-sm text-(--text-muted)">還沒有模擬倉。</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {sims.items && sortByReturn(sims.items).map((s) => (
-          <Link key={s.id} href={`/sim/${s.id}`} prefetch={false} className={`${cardCls} group relative block space-y-2 hover:border-(--accent)`}>
+          <Link key={s.id} href={`/sim/${s.id}`} prefetch={false} className={`${cardCls} group relative block min-w-0 space-y-2 hover:border-(--accent)`}>
             <div className="flex items-start justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <div className="font-semibold">{s.name}</div>
                 <div className="text-xs text-(--text-muted)">
                   {stName(s.strategyId)}・{universeLabel(s)}

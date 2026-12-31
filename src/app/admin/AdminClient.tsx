@@ -188,6 +188,7 @@ export default function AdminClient() {
       {data && tab === "users" && (
         <>
           <CreateUserForm isSuper={isSuper} busy={busy} run={run} />
+          <p className="text-xs text-(--text-muted) md:hidden">權限表很寬，請左右滑動看所有權限與操作（建議用電腦管理權限）。</p>
           <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
             <table className="w-full min-w-[1500px]">
               <thead className="border-b border-(--gridline)">
@@ -227,7 +228,42 @@ export default function AdminClient() {
       )}
 
       {data && tab === "sessions" && (
-        <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
+        <>
+        {/* 手機：一台裝置一張卡片（2026-12-31 使用者：每頁都要手機版）；md 以上照舊表格 */}
+        <ul className="space-y-2 md:hidden">
+          {data.sessions.length === 0 && <li className="text-sm text-(--text-muted)">目前沒有登入中的裝置</li>}
+          {data.sessions.map((s) => (
+            <li key={s.sessionId} className="rounded-lg border border-(--gridline) bg-(--surface-1) p-3 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <OnlineDot online={s.online} /> {s.name}
+                  <span className="ml-1 text-xs text-(--text-muted)">{s.account}</span>
+                  <div className="text-[12px] text-(--text-secondary) [overflow-wrap:anywhere]">{s.device}</div>
+                  <div className="text-[12px] text-(--text-muted)">登入 {s.loginAt}・最後活動 {s.lastActiveAt}</div>
+                </div>
+                {s.isMe ? (
+                  <span className="shrink-0 text-xs text-(--text-muted)">（目前這台）</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${btnGhost} shrink-0 text-xs`}
+                    disabled={busy}
+                    onClick={() =>
+                      confirm(`確定讓 ${s.name} 的「${s.device}」登出？`) &&
+                      run(async () => {
+                        await sendJson("/api/admin/kick", { sessionId: s.sessionId });
+                        return `已讓 ${s.name} 的「${s.device}」登出`;
+                      })
+                    }
+                  >
+                    強制登出
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1) md:block">
           <table className="w-full min-w-[700px]">
             <thead className="border-b border-(--gridline)">
               <tr>
@@ -284,10 +320,33 @@ export default function AdminClient() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {data && tab === "log" && (
-        <div className="overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1)">
+        <>
+        <ul className="space-y-2 md:hidden">
+          {data.loginLog.map((l) => (
+            <li key={l.id} className="rounded-lg border border-(--gridline) bg-(--surface-1) p-3 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  {l.name || "—"}
+                  <span className="ml-1 text-xs text-(--text-muted)">{l.account}</span>
+                </div>
+                <span className={`shrink-0 text-xs ${l.result === "成功" ? "text-(--text-muted)" : "text-(--price-up)"}`}>{l.result}</span>
+              </div>
+              <div className="text-[12px] text-(--text-secondary) [overflow-wrap:anywhere]">
+                {l.device}
+                {l.ip && `・${l.ip}`}
+              </div>
+              <div className="text-[12px] text-(--text-muted)">
+                登入 {l.loginAt}・最後活動 {l.lastActiveAt}
+                {l.endAt ? `・結束 ${l.endAt}（${l.endReason}）` : l.result === "成功" ? "・登入中" : ""}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-lg border border-(--gridline) bg-(--surface-1) md:block">
           <table className="w-full min-w-[800px]">
             <thead className="border-b border-(--gridline)">
               <tr>
@@ -328,6 +387,7 @@ export default function AdminClient() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

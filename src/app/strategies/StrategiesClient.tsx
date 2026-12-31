@@ -328,8 +328,8 @@ export default function StrategiesClient() {
         <div className="grid gap-2">
           {st.items?.map((s) => (
             <div key={s.id} className={`${cardCls} min-w-0 !p-4 text-sm`}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
                   <div className="font-medium">{s.name}</div>
                   <div className="text-xs text-(--text-muted)">{s.summary}</div>
                   {s.note && <div className="mt-1 text-xs text-(--text-secondary)">{s.note}</div>}
