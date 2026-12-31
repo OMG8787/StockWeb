@@ -99,7 +99,7 @@ export default function RecPortfolioClient() {
                         {p.paused && <PausedTag />}
                         <div className="text-[12px] text-(--text-muted)">{p.label}{p.confidence ? `・${p.confidence.replace(/^本站/, "")}` : ""}</div>
                       </div>
-                      <div className="text-right tabular-nums">
+                      <div className="shrink-0 whitespace-nowrap text-right tabular-nums">
                         <div>{money(p.pnl)} 元</div>
                         <div className="text-[12px]">{pctCell(p.pct)}</div>
                       </div>
@@ -162,7 +162,7 @@ export default function RecPortfolioClient() {
                         <div className="text-[12px] text-(--text-muted) tabular-nums">{t.day.slice(5)} {t.time ?? ""}・@{t.price}・{t.amount.toLocaleString("en-US")} 元</div>
                       </div>
                       {t.side === "sell" && (
-                        <div className="text-right tabular-nums">
+                        <div className="shrink-0 whitespace-nowrap text-right tabular-nums">
                           <div>{money(t.pnl)} 元</div>
                           <div className="text-[12px]">{pctCell(t.pct)}<span className="text-(--text-muted)"> ／0050 </span>{pctCell(t.benchPct)}</div>
                         </div>

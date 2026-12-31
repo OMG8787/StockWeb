@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { activeNavHref, type NavItem } from "@/lib/navItems";
 
 /**
@@ -65,10 +66,19 @@ export function MobileNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   const active = activeNavHref(pathname, items);
   const group = items.find((i) => i.href === active && i.children && i.children.length > 1);
+  const mainRef = useRef<HTMLElement>(null);
+  const subRef = useRef<HTMLElement>(null);
+  // 手機橫向捲動列：目前所在的項目可能在畫面右緣外，換頁後把它捲到中間（只捲導覽列本身，不動整頁）
+  useEffect(() => {
+    for (const nav of [mainRef.current, subRef.current]) {
+      const el = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (nav && el) nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
+    }
+  }, [pathname]);
   return (
     <div className="sm:hidden">
       {/* 項目一多一行放不下，用橫向捲動保持每個標籤完整（不會從字中間斷行） */}
-      <nav className="flex items-center gap-1 overflow-x-auto px-4 pb-2 text-sm" aria-label="主選單">
+      <nav ref={mainRef} className="relative flex items-center gap-1 overflow-x-auto px-4 pb-2 text-sm" aria-label="主選單">
         {items.map((item) => (
           <Link
             key={item.href}
@@ -84,12 +94,13 @@ export function MobileNav({ items }: { items: NavItem[] }) {
         ))}
       </nav>
       {group?.children && (
-        <nav className="flex items-center gap-1 overflow-x-auto border-t border-(--gridline) px-4 py-1.5 text-xs" aria-label={`${group.label}子頁面`}>
+        <nav ref={subRef} className="relative flex items-center gap-1 overflow-x-auto border-t border-(--gridline) px-4 py-1.5 text-xs" aria-label={`${group.label}子頁面`}>
           {group.children.map((c) => (
             <Link
               key={c.href}
               href={c.href}
               prefetch={false}
+              aria-current={pathname === c.href ? "page" : undefined}
               className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 hover:bg-(--page-plane) ${
                 pathname === c.href ? "bg-(--page-plane) font-semibold" : "text-(--text-secondary)"
               }`}
