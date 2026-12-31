@@ -234,6 +234,13 @@ export async function readRecLedger(): Promise<RecLedgerView> {
   return view;
 }
 
+/** 今天的收盤更新（補收盤價）做完了沒（休市日回 holiday）：AI模擬優化倉的收盤自我檢查要等它（recPortfolio/job.ts） */
+export async function recLedgerDailyStatus(day: string): Promise<"done" | "holiday" | null> {
+  if (!kvEnabled || !redis) return null;
+  const v = await redis.get(K.done(day)).catch(() => null);
+  return v == null ? null : String(v) === "holiday" ? "holiday" : "done";
+}
+
 /** 收盤後的每日工作要在台北幾點幾分之後才做（盤後定價 14:30 撮合完，收盤價定案） */
 const DAILY_AFTER_MIN = 14 * 60 + 40;
 const doneMemo = new Set<string>();

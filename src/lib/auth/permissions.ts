@@ -56,7 +56,7 @@ export const PERMISSION_LIST: Array<{ code: PermCode; label: string; detail: str
   { code: PERM.AI_CHAT, label: "AI 問答", detail: "右下角 AI 問答、個股 AI 分析、回報", group: "AI 與建議" },
   { code: PERM.ACTION, label: "今日建議", detail: "今日建議／明日操作、每日快報", group: "AI 與建議" },
   { code: PERM.OVERVIEW, label: "推薦總覽", detail: "一次看 AI 建議、訊號共振、提醒與 AI 持股", group: "AI 與建議" },
-  { code: PERM.REVIEW, label: "推薦回顧", detail: "每次推薦的買點與照做報酬", group: "AI 與建議" },
+  { code: PERM.REVIEW, label: "推薦回顧", detail: "每次推薦的買點與照做報酬、AI模擬優化倉", group: "AI 與建議" },
   { code: PERM.SCOREBOARD, label: "評等看板", detail: "評等紀錄、勝率統計、學習紀錄", group: "AI 與建議" },
   { code: PERM.SIM_PORTFOLIO, label: "AI 模擬組合", detail: "AI 模擬投資組合", group: "AI 與建議" },
   { code: PERM.STRATEGY_LAB, label: "模擬倉", detail: "自己的模擬倉、合併比較", group: "模擬倉與策略" },
@@ -160,7 +160,7 @@ const ANY_USER_PREFIXES = ["/account", "/api/auth/", "/api/watchlist", "/help", 
 const LAB_SHARED: PermCode[] = [PERM.STRATEGY_LAB, PERM.STRATEGY_LIB, PERM.BACKTEST, PERM.SMART_LIST, PERM.ALERTS];
 export const ROUTE_RULES: Array<{ prefixes: string[]; need: PermCode[] }> = [
   { prefixes: ["/admin", "/api/admin"], need: [PERM.ADMIN] },
-  { prefixes: ["/review", "/api/rec-ledger"], need: [PERM.REVIEW] },
+  { prefixes: ["/review", "/rec-portfolio", "/api/rec-ledger"], need: [PERM.REVIEW] },
   { prefixes: ["/overview"], need: [PERM.OVERVIEW] },
   { prefixes: ["/action", "/api/action-brief", "/api/action-list-log", "/api/daily-brief", "/api/brief-archive"], need: [PERM.ACTION] },
   { prefixes: ["/portfolio", "/api/sim-portfolio"], need: [PERM.SIM_PORTFOLIO] },

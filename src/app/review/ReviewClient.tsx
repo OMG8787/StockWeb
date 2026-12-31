@@ -15,6 +15,7 @@ import {
   returnCurve,
   REC_MAX_HOLD_DAYS,
   REC_SOURCE_LABEL,
+  REC_SOURCES,
   type RecEntry,
   type RecSource,
 } from "@/lib/ai/recLedgerMath";
@@ -66,7 +67,7 @@ export default function ReviewClient() {
     .map((e) => ({ e, o: followOutcome(e, live[e.symbol.toUpperCase()]) }))
     .filter(({ o }) => status === "all" || (status === "open" ? !o.closed : o.closed));
   const stats = recStats(inPeriod, bench, live);
-  const curves = (["ai", "momentum"] as RecSource[])
+  const curves = REC_SOURCES
     .filter((s) => source === "all" || source === s)
     .map((s) => ({ s, curve: returnCurve(inPeriod.filter((e) => e.source === s), bench) }));
   const benchCurve = returnCurve(inPeriod, bench);
@@ -93,7 +94,7 @@ export default function ReviewClient() {
       </details>
 
       <div className="flex flex-wrap gap-2 text-sm">
-        {(["all", "ai", "momentum"] as const).map((s) => (
+        {(["all", ...REC_SOURCES] as const).map((s) => (
           <button
             key={s}
             type="button"

@@ -10,6 +10,9 @@ vi.mock("@/lib/data/universe", () => ({
   findInUniverse: (symbol: string) => (symbol === "9999" ? undefined : { symbol, sector: "測試業" }),
 }));
 vi.mock("@/lib/data/symbols", () => ({ resolveTwExchange: () => "TWSE" }));
+// 盤中備援（Yahoo 即時、正式站轉抓）不能真的連網：盤中跑測試時會拿到真實股價（2026-12-31 開盤時段失敗：6016 收到 14.7）
+vi.mock("@/lib/data/yahooTwRealtime", () => ({ fetchYahooTwRealtime: async () => new Map() }));
+vi.mock("@/lib/data/quoteRelay", () => ({ quoteRelayOrigin: () => null, relayTwQuotes: async () => null }));
 
 import { getQuotesBatch } from "@/lib/data/quoteBatch";
 

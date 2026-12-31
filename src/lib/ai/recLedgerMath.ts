@@ -6,10 +6,18 @@
  * 之後每個交易日收盤記一次收盤價（path），最多追蹤 REC_TRACK_DAYS 個交易日，所以不用再抓歷史K線就能算報酬。
  */
 
-export type RecSource = "ai" | "momentum";
+/**
+ * ai-paused（2026-12-31 AI模擬優化倉）：大盤跌破 60 日線暫停新推薦時，「原本會列進 AI 建議名單」但被暫停擋掉的股票；
+ * 出場規則與 ai 相同，只是另外統計（看暫停規則擋掉的是對是錯）。
+ */
+export type RecSource = "ai" | "ai-paused" | "momentum";
+
+/** 所有來源（頁面下拉選單、曲線用這份，新增來源只改這裡） */
+export const REC_SOURCES: readonly RecSource[] = ["ai", "ai-paused", "momentum"];
 
 export const REC_SOURCE_LABEL: Record<RecSource, string> = {
   ai: "AI 建議名單",
+  "ai-paused": "AI 建議（大盤暫停中，原本會推薦）",
   momentum: "技術訊號共振股",
 };
 

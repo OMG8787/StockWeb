@@ -250,31 +250,47 @@ async function computeActionList(stance: TradingStance): Promise<ActionListLayer
       mode: stance.briefMode,
     }).catch(() => 0);
     // 推薦紀錄（歷史回顧，見 recLedger.ts）：完整排名名單（最多 AI_LIST_MAX 檔）新進入的記推薦價、買點區間、出場價；移出的記移出價
-    const priceNow = new Map(ratedListPicks.map((p) => [p.rating.symbol.toUpperCase(), p.rating.price]));
-    await recordRecommendations({
-      source: "ai",
-      items: ratedListPicks.map((p, i) => ({
+    const priceNow = new Map(uncappedListPicks.map((p) => [p.rating.symbol.toUpperCase(), p.rating.price]));
+    const toRecItem = (p: (typeof ratedListPicks)[number], i: number) => {
+      const b = toBriefPick(p);
+      return {
         symbol: p.rating.symbol,
         name: p.rating.name,
         price: p.rating.price,
         rank: i + 1,
         label: p.rating.rating.label,
-        plan: listPicks[i].plan,
-        confidence: listPicks[i].confidence,
+        plan: b.plan,
+        confidence: b.confidence,
         reason: p.rating.rating.reason,
         zoneLow: p.rating.rating.zone?.low ?? null,
         zoneHigh: p.rating.rating.zone?.high ?? null,
         stop: p.rating.rating.exit,
         addAt: p.rating.rating.pullbackAdd ?? null,
-      })),
+      };
+    };
+    // 只是被排名擠出、評等仍是建議買進：照持有中處理（之後跌破出場價或持有滿天數才結算）
+    const keepOpen = async (sym: string) => {
+      const r = await getStockRating(sym, "TW").catch(() => null);
+      return !!r && (r.rating.code === "buy" || r.rating.code === "buy-on-pullback");
+    };
+    const exitPriceOf = async (sym: string) =>
+      priceNow.get(sym.toUpperCase()) ?? (await getQuote(sym, "TW").then((q) => (q && q.price > 0 ? q.price : null)).catch(() => null));
+    await recordRecommendations({
+      source: "ai",
+      items: ratedListPicks.map(toRecItem),
       exitReason: "移出 AI 建議名單（評等轉為先不要買）",
-      // 只是被排名擠出、評等仍是建議買進：照持有中處理（之後跌破出場價或持有滿天數才結算）
-      keepOpen: async (sym) => {
-        const r = await getStockRating(sym, "TW").catch(() => null);
-        return !!r && (r.rating.code === "buy" || r.rating.code === "buy-on-pullback");
-      },
-      exitPriceOf: async (sym) =>
-        priceNow.get(sym.toUpperCase()) ?? (await getQuote(sym, "TW").then((q) => (q && q.price > 0 ? q.price : null)).catch(() => null)),
+      keepOpen,
+      exitPriceOf,
+    }).catch(() => 0);
+    // AI模擬優化倉（recPortfolio）：大盤暫停新推薦時「原本會列進名單」的股票另記一個來源，照同樣規則買賣、成績分開統計；
+    // 沒暫停時傳空名單（之前記的照 keepOpen 規則續抱到跌破出場價／持有滿天數）。
+    const listed = new Set(ratedListPicks.map((p) => p.rating.symbol.toUpperCase()));
+    await recordRecommendations({
+      source: "ai-paused",
+      items: listCapNote ? uncappedListPicks.map(toRecItem).filter((it) => !listed.has(it.symbol.toUpperCase())) : [],
+      exitReason: "移出原本會推薦的名單（評等轉為先不要買）",
+      keepOpen,
+      exitPriceOf,
     }).catch(() => 0);
   }
   // 只有輸入完整的這次才存檔當「上一份名單」（不完整的名單不能當之後的基準）。

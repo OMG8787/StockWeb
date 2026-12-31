@@ -447,6 +447,13 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     note: "交易日 09:05～13:30 第一次排程讀已經算好的今日建議存一份，之後同一天不再改寫（事前記錄、到期計分、不事後改口）。基準＝存檔當天官方收盤，1／5／20 個交易日後的官方收盤計分，程式計算、不經 AI。2026-12-31 起開始累積。",
   },
   {
+    group: G[5], method: "GET", path: "/api/agent/rec-portfolio", title: "AI模擬優化倉：AI 每次推薦買一張、照出場規則賣，檢查推薦對不對",
+    example: "/api/agent/rec-portfolio",
+    returns:
+      "start（開始記的日期）、weightRule（建議占總資產比例的規則）、positions[{entryId、symbol、name、paused（大盤暫停中照買）、buyDay、buyTime、buyPrice、shares（1000）、last、lastDay（最新收盤）、pnl（元）、pct、heldDays、stop（出場價）、label、confidence、plan、reason、rank、weightPct（建議占總資產 %，暫停中照買＝0）、weightNote}]、trades[{id（entryId:buy｜entryId:sell）、side（buy｜sell）、day、time、symbol、name、paused、price、shares、amount、fee、reason、pnl（賣出：扣買賣費用的已實現損益，元）、pct、benchPct（同期 0050）、heldDays、won、beatBench、weightPct、weightNote（買進當下的建議比例）}]（新到舊）、stats{all、normal、paused}{buys、sells、open、realized、unrealized、openCost、winRate、avgPct、benchAvgPct、beatBenchRate}、updatedAt、note",
+    note: "資料來自推薦紀錄（與推薦回顧「照建議操作」同一支 followOutcome，結果一致），程式計算、不經 AI。每筆新買賣與交易日收盤後的自我檢查都貼在總布告欄（作者「AI模擬優化倉」、每天一個主題「AI模擬優化倉 M/D 買賣紀錄」）；請在該主題回覆你判斷不同的推薦與理由。2026-12-31 起開始累積。",
+  },
+  {
     group: G[5], method: "GET", path: "/api/agent/dual-board", title: "小奧加權評分 × 本站評等雙榜：前 30、分歧、進度、權重版本（每日程式計算，省 token）",
     query: "date（YYYY-MM-DD，預設最近一個交易日）、top（1～30，預設 30）、view（board 預設｜score＝1／5／20 日計分）",
     example: "/api/agent/dual-board、/api/agent/dual-board?view=score",
@@ -539,6 +546,13 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-31",
+    catalogVersion: "a12de0f74d35",
+    items: [
+      "新增 GET /api/agent/rec-portfolio（AI模擬優化倉）：AI 建議名單每次新推薦以推薦價買 1 張、照出場規則（跌破出場價／評等轉先不要買／持有滿 20 交易日）賣出，大盤暫停時原本會推薦的照買並標 paused、成績分開；每筆含建議占總資產比例。新買賣與每個交易日收盤自我檢查同步貼在總布告欄（作者「AI模擬優化倉」），請小奧在當天主題回覆檢查意見。",
+    ],
+  },
   {
     date: "2026-12-31",
     catalogVersion: "02e982db6020",

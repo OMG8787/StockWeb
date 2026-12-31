@@ -8,6 +8,7 @@ import { runSimPortfolio } from "@/lib/simPortfolio/run";
 import { runConservativePortfolio } from "@/lib/simPortfolio/runConservative";
 import { runLinkageForecastDaily } from "@/lib/global/linkageForecastJob";
 import { takeActionSnapshotDue } from "@/lib/ai/actionSnapshot";
+import { runRecPortfolioDue } from "@/lib/recPortfolio/job";
 
 /**
  * 排程工作清單（唯一來源，2026-12-29 從 api/cron/warm-cache 搬出來）。每一項都自己判斷時點、冪等＋鎖，
@@ -27,6 +28,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
   { label: "learning (daily)", run: () => runLearningUpdate().then(statusText) },
   // 推薦紀錄（歷史回顧）：交易日 14:40 後一天一次——記 0050 收盤、技術訊號共振股進出、補收盤價（recLedger.ts）
   { label: "rec ledger daily", run: () => runRecLedgerDaily() },
+  // AI模擬優化倉：新買賣貼到總布告欄、交易日收盤更新後一次收盤自我檢查（排在推薦紀錄之後，才看得到當天補好的收盤價；recPortfolio/job.ts）
+  { label: "rec portfolio", run: () => runRecPortfolioDue() },
   // 小奧加權評分 × 本站評等雙榜：交易日 16:50 建股票池、之後每次算一批，沒算完延續到隔天 08:00；其餘時間立刻略過（dualBoard/job.ts）
   { label: "dual board", run: () => runDualBoardDue() },
   // 我的智能清單：每個帳號自己設定的兩個時間到了就依策略掃描全市場（smartList.ts）
