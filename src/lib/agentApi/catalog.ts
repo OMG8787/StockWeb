@@ -103,7 +103,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。消息屬未經證實的宣稱（無證據、未證實、傳聞、網傳、勒索集團點名等）且背離時，flags 改寫「宣稱未證實、市場未買單」（不代表消息寫錯），check.symbols 該檔加 claimUnverified: true 與 timeline。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。消息屬未經證實的宣稱（無證據、未證實、傳聞、網傳、勒索集團點名等）且背離時，flags 改寫「宣稱未證實、市場未買單」（不代表消息寫錯），check.symbols 該檔加 claimUnverified: true 與 timeline。處置／注意股公告（處置、分盤撮合、N 分鐘撮合、注意股）且背離時，flags 改寫「處置不必然下跌」（處置只限制撮合方式、不代表利空，同一則各檔反應可能不同），check.symbols 該檔加 disposalMixed: true。開盤前 08:30～09:00 證交所試撮價不算成交：這段時間報價一律是前一交易日收盤，盤前寫入的消息會判「待下一個交易時段驗證」。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
@@ -541,8 +541,10 @@ export interface ApiChange {
 export const API_CHANGELOG: ApiChange[] = [
   {
     date: "2026-12-31",
-    catalogVersion: "26fffa2c3c4b",
+    catalogVersion: "02e982db6020",
     items: [
+      "報價：開盤前 08:30～09:00 證交所試撮（模擬撮合、尚未成交）不再當成交價——上市櫃單檔與全市場報價這段時間一律是前一交易日官方收盤（跟 08:30 以前一致），盤前寫入的新聞比對會判「待下一個交易時段驗證」（FB55435：08:31 台林 +7.13%、全景 −9.98% 都是試撮價）。",
+      "POST /api/agent/news：處置／注意股公告股價反向達背離時，flags 改寫「處置不必然下跌」，check.symbols 該檔加 disposalMixed: true（FB55435）。",
       "GET /api/agent/daily-board：新增 ■ 預測重點段（在 ■ 今日九倉買賣 與 ■ 風險提醒 之間）：預測帳本最新一批（系統與小奧，寫入後不可改）、近 7 天到期計分、近 30 天雙方方向正確率、個股預測對照本站評等；json 新增 predictions（BP81a6）。",
       "GET /api/agent/daily-board：■ 買賣建議整理補齊大盤摘要、暫停時原本符合的前 5 檔、先不要買／不建議追與理由、留意、AI 解說撰寫時間與模型（結論由程式規則算）；json recommend 新增 market、wouldPick、notChase、notChaseSymbol、watch、aiAt、model、fellBackToLite（BP81a6）。",
       "GET /api/agent/dual-board：股票池加入小奧九倉目前持股；今日建議與各倉候選改並行抓，逾時的來源之後排程再補抓（最多 3 次）；pool 新增 missing（未納入來源與原因）、refillTries，daily-board 的 dual.pool 與 /scoreboard/dual 同步顯示（BP81a6、FB7e4c93）。",

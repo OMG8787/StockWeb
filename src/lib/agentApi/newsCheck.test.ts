@@ -198,3 +198,19 @@ describe("宣稱未證實、市場未買單（2026-12-30 FB56dae）", () => {
     expect(g.flags[0]).toContain("消息有誤");
   });
 });
+
+describe("處置股公告反向（FB55435）", () => {
+  it("同一則處置公告：跌的一致、漲的標處置不必然下跌（不是一般背離）", () => {
+    const q = (symbol: string, name: string, changePercent: number): NewsQuoteSnap => ({ symbol, name, price: 40, changePercent, tradeTime: "2026-12-31T02:00:00Z" });
+    const r = checkNews(
+      { sentiment: "negative", publishedAt: "2026-12-30T21:10:00Z", symbols: ["8272", "5353"], title: "全景軟體、台林自12/31起處置，2分鐘撮合" },
+      new Map([["8272", q("8272", "全景軟體", -9.98)], ["5353", q("5353", "台林", 7.13)]]),
+      new Date("2026-12-31T02:05:00Z"),
+    );
+    expect(r.symbols.map((s) => s.verdict)).toEqual(["一致", "背離"]);
+    expect(r.symbols[1].disposalMixed).toBe(true);
+    expect(r.symbols[0].disposalMixed).toBeUndefined();
+    expect(r.flags.some((f) => f.startsWith("處置不必然下跌：台林(5353)"))).toBe(true);
+  });
+});
+

@@ -119,6 +119,16 @@ export function isUnverifiedClaimNews(item: { title?: string; summary?: string; 
   return NEWS_UNVERIFIED_CLAIM_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
 }
 
+/**
+ * 處置／注意股公告（分盤撮合、列處置、列注意股）。2026-12-31 小奧回報 FB55435：台林、全景同列處置，台林反漲——處置只限制撮合頻率與
+ * 交易方式，不代表基本面利空，題材或籌碼常壓過它。這種背離要跟一般背離分開，標「處置不必然下跌」，不暗示消息寫錯。
+ */
+export const NEWS_DISPOSAL_PATTERN = /處置股?|列入處置|分盤(交易|撮合)|\d+\s*分鐘撮合|注意股|列為注意|disposition stock/i;
+
+export function isDisposalNews(item: { title?: string; summary?: string; tags?: string[] }): boolean {
+  return NEWS_DISPOSAL_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
+}
+
 /** 公告時間軸預設天數（GET /api/agent/news?symbol=…&timeline=天數）。 */
 export const NEWS_TIMELINE_DAYS = 30;
 export const NEWS_TIMELINE_MAX_DAYS = 90;
@@ -144,6 +154,8 @@ export interface NewsSymbolCheck {
   pricedIn?: true;
   /** 消息屬未經證實的宣稱、股價反向＝市場未買單（2026-12-30 FB56dae）；只在這種背離時出現。 */
   claimUnverified?: true;
+  /** 處置／注意股公告、股價反向＝處置不必然下跌（2026-12-31 FB55435）；只在這種背離時出現。 */
+  disposalMixed?: true;
   /** 近 30 日公告時間軸的網址（pricedIn 或 claimUnverified 時附）。 */
   timeline?: string;
 }
@@ -197,6 +209,7 @@ export function checkNews(
   const digest = isDigestNews(item);
   const warning = isEarningsWarningNews(item);
   const unverified = isUnverifiedClaimNews(item);
+  const disposal = isDisposalNews(item);
   if (digest) flags.push("彙整型消息（週報／月報）：時間尺度跟單日漲跌不同，不用單日漲跌判一致或背離；要驗證請比對同期間漲跌");
   // 同一則新聞、同一個交易日的代號一律套同一個「是否在成交之後才發布」判斷（FB6a2816：不能一檔待驗證、另一檔背離）
   const afterDays = new Set(item.symbols.map((sym) => quotes.get(sym) ?? null).filter((q) => publishedAfterQuote(item.publishedAt, q)).map((q) => quoteDay(q)));
@@ -212,6 +225,7 @@ export function checkNews(
         : judgeSymbol(sentiment, q);
     let pricedIn = false;
     let claimUnverified = false;
+    let disposalMixed = false;
     if (!q) {
       const bad = symbolFormatIssue(sym, knownTw);
       flags.push(bad ? `${NEWS_FLAG_BAD_FORMAT}：${sym}（${bad}）` : `${NEWS_FLAG_NO_QUOTE}：${sym}（來源這次沒給報價；代號不存在也會這樣）`);
@@ -229,6 +243,11 @@ export function checkNews(
       flags.push(
         `宣稱未證實、市場未買單：${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。消息本身是未經證實的宣稱（無證據、傳聞），股價反向多半是市場不採信，不代表消息寫錯；公司若發公告證實或否認，會出現在近 ${NEWS_TIMELINE_DAYS} 日時間軸 GET ${newsTimelinePath(sym)}`,
       );
+    } else if (verdict === "背離" && disposal) {
+      disposalMixed = true;
+      flags.push(
+        `處置不必然下跌：${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。處置／注意只限制撮合頻率與交易方式、不代表基本面利空，題材或籌碼常壓過它，消息本身不一定有錯；同一則公告的各檔反應可能不同`,
+      );
     } else if (verdict === "背離") {
       flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }
@@ -236,7 +255,9 @@ export function checkNews(
       ? { pricedIn: true as const, timeline: newsTimelinePath(sym) }
       : claimUnverified
         ? { claimUnverified: true as const, timeline: newsTimelinePath(sym) }
-        : {};
+        : disposalMixed
+          ? { disposalMixed: true as const }
+          : {};
     return q
       ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict, reason, ...extra }
       : { symbol: sym, found: false, sentiment, verdict, reason };

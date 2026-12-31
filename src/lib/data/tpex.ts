@@ -8,7 +8,7 @@ import { parseMonthlyRevenueRow, type MonthlyRevenueRow } from "./monthlyRevenue
 import { NO_TRADE_MID_ESTIMATE_NOTE } from "./types";
 import type { Candle, ChartRange, Chips, Earnings, Fundamentals, MaterialAnnouncement, Quote, TwDailyBar } from "./types";
 import { findInUniverse, type UniverseEntry } from "./universe";
-import { MIS_BATCH_CONCURRENCY, TW_INDUSTRY_NAMES, fetchMisRows, misDateToIso, misTradeTimeIso } from "./twse";
+import { MIS_BATCH_CONCURRENCY, TW_INDUSTRY_NAMES, fetchMisRows, isMisPreOpenTrial, misDateToIso, misPreOpenTrialQuote, misTradeTimeIso } from "./twse";
 
 // TPEx (Taipei Exchange / 證券櫃檯買賣中心) public data endpoints for 上櫃
 // (OTC mainboard) stocks. Confirmed live during this module's construction —
@@ -307,6 +307,7 @@ function rocSlashToIso(roc: string): string {
  * `mis.twse.com.tw` host twse.ts already calls successfully from Vercel.
  */
 interface MisRow {
+  ts?: string; // 1＝試撮（見 twse.ts isMisPreOpenTrial）
   c: string; // code
   n: string; // name
   z: string; // current price, "-" if no trade yet today
@@ -334,6 +335,7 @@ function bestDepthPrice(depth: string | undefined): number | undefined {
 function rowToOtcQuote(row: MisRow): Quote | null {
   const prevClose = parseFloat(row.y);
   if (!Number.isFinite(prevClose)) return null; // no real data at all for this code
+  if (isMisPreOpenTrial(row)) return misPreOpenTrialQuote(row, prevClose);
 
   // Same "z is usually '-'; fall back to best bid/ask midpoint" reasoning as
   // twse.ts's rowToQuote — MIS only updates `z` when a trade actually

@@ -76,8 +76,9 @@ export function quoteFromDailyBar(base: Quote, bar: TwDailyBar): Quote {
   };
 }
 
-/** 這筆 MIS 報價需要改用盤後日行情嗎？（live／settled-today 不用） */
+/** 這筆 MIS 報價需要改用盤後日行情嗎？（live／settled-today 不用；開盤前試撮一律要，見 Quote.preOpenTrial） */
 function needsDailyBar(quote: Quote, now: Date): boolean {
+  if (quote.preOpenTrial) return true;
   const state = classifyTwQuoteTradeDate(quote.tradeDate, "TW", now);
   return state !== "live" && state !== "settled-today";
 }

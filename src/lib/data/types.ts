@@ -55,6 +55,12 @@ export interface Quote {
   priceNote?: string;
   /** TW MIS：成交價、最後成交、委買賣全都沒有，價格只是拿昨收頂上（開盤頭幾秒的指數常見）。 */
   noTradeYet?: boolean;
+  /**
+   * TW MIS 開盤前試撮（08:30～09:00，ts＝1 且今天還沒有成交量）：委買賣只是模擬撮合，不是成交。rowToQuote 先以昨收頂上，
+   * 唯一校正入口 twOffHoursQuote.needsDailyBar() 看到這個旗標就改用前一交易日官方日行情（跟 08:30 以前一致）。
+   * 2026-12-31 小奧回報 FB55435：08:31 寫入的新聞拿試撮中間價比對（台林 +7.13%、全景 −9.98%），誤判背離。
+   */
+  preOpenTrial?: boolean;
   /** 官方即時報價抓不到時的延遲備援來源（目前只有 Yahoo）；有值＝價格可能延遲，自動交易不可拿來成交。 */
   delayedSource?: "yahoo";
   /** 證交所 MIS 抓不到、改用的另一個不延遲即時來源（Yahoo 奇摩股市，見 yahooTwRealtime.ts）；可以成交，只是標明出處。 */
@@ -100,6 +106,8 @@ export interface TwDailyBar {
  *  宣告一份一模一樣的字串常數，`tpex.ts`裡甚至留了「必須跟twse.ts保持一致」的提醒
  *  註解，代表這是已知會忘記同步更新的重複維護風險，2026-09-22 地毯式審計時改成
  *  共用同一份，改一次兩邊都生效。 */
+/** 開盤前試撮（尚未成交）時的價格說明；通常會再被校正成前一交易日官方收盤，日行情抓不到時才看得到這句 */
+export const PRE_OPEN_TRIAL_NOTE = "開盤前試撮（尚未成交），價格以昨收顯示";
 export const NO_TRADE_MID_ESTIMATE_NOTE = "今日尚無成交，顯示的漲跌幅是用目前委買委賣中間價估算，並非實際成交價格";
 
 export interface Candle {

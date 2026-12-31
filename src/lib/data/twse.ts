@@ -3,7 +3,7 @@ import { closedMonthCandles } from "./closedMonthCache";
 import { chunk, fetchWithTimeout, mapWithConcurrency } from "./cache";
 import { sanitizeCandles } from "./candleSanity";
 import { parseMonthlyRevenueRow, type MonthlyRevenueRow } from "./monthlyRevenue";
-import { NO_TRADE_MID_ESTIMATE_NOTE } from "./types";
+import { NO_TRADE_MID_ESTIMATE_NOTE, PRE_OPEN_TRIAL_NOTE } from "./types";
 import type { Candle, ChartRange, Chips, Earnings, Fundamentals, MaterialAnnouncement, Quote, TwDailyBar } from "./types";
 import { findInUniverse, type UniverseEntry } from "./universe";
 import { isTwQuoteWindow } from "@/lib/pollingSchedule";
@@ -17,6 +17,8 @@ import { isTwQuoteWindow } from "@/lib/pollingSchedule";
 // fabricating a substitute value.
 
 interface MisRow {
+  /** 1＝試撮（開盤前 08:30～09:00 與收盤前集合競價的模擬撮合），0＝一般 */
+  ts?: string;
   c: string; // code
   n: string; // name
   z: string; // current price, "-" if no trade yet today
@@ -160,9 +162,42 @@ function bestDepthPrice(depth: string | undefined): number | undefined {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+/**
+ * 開盤前試撮：ts＝1 且今天成交量 0（收盤前集合競價也標 ts＝1，但那時已有成交量，不算）。
+ * 上市（rowToQuote）與上櫃（tpex.ts rowToOtcQuote）共用這個判斷與報價組法。
+ */
+export function isMisPreOpenTrial(row: { ts?: string; v?: string }): boolean {
+  return row.ts === "1" && (parseInt(row.v ?? "", 10) || 0) === 0;
+}
+
+/** 試撮列 → 以昨收頂上、標 preOpenTrial（之後由 twOffHoursQuote 換成前一交易日官方日行情）。 */
+export function misPreOpenTrialQuote(row: { c: string; n?: string; y: string; d?: string }, prevClose: number): Quote {
+  const p = round2(prevClose);
+  return {
+    symbol: row.c,
+    market: "TW",
+    name: row.n || findInUniverse(row.c, "TW")?.name || row.c,
+    price: p,
+    change: 0,
+    changePercent: 0,
+    open: p,
+    high: p,
+    low: p,
+    prevClose: p,
+    volume: 0,
+    currency: "TWD",
+    updatedAt: new Date().toISOString(),
+    priceNote: PRE_OPEN_TRIAL_NOTE,
+    tradeDate: misDateToIso(row.d),
+    noTradeYet: true,
+    preOpenTrial: true,
+  };
+}
+
 function rowToQuote(row: MisRow): Quote | null {
   const prevClose = parseFloat(row.y);
   if (!Number.isFinite(prevClose)) return null; // no real data at all for this code — not a real listed stock
+  if (isMisPreOpenTrial(row)) return misPreOpenTrialQuote(row, prevClose);
 
   // `z` (last trade) sits at "-" for most stocks most of the time — TWSE
   // only updates it when a trade actually prints, which for anything but
