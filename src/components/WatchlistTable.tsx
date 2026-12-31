@@ -800,6 +800,13 @@ function HoldingRow({
             <AiTagBadges symbol={item.symbol} market={item.market} />
           </span>
         </Link>
+        {/* 手機（2026-12-31 RWD）：股價與漲跌幅在籌碼欄之後，窄螢幕要滑很遠才看得到，名稱下方先放一份（桌機欄位順序不變） */}
+        {item.price != null && (
+          <div className="mt-0.5 flex items-baseline gap-2 text-[12px] tabular-nums sm:hidden">
+            <span>{formatPrice(item.price, currency)}</span>
+            {item.changePercent != null && <span className={`font-medium ${priceDirectionClass(item.changePercent)}`}>{formatPercent(item.changePercent)}</span>}
+          </div>
+        )}
       </td>
       <td className="py-2 pr-1.5 whitespace-nowrap">
         <AdviceBadge market={item.market} symbol={item.symbol} />

@@ -120,7 +120,7 @@ function Stat({ label, value, cls = "" }: { label: string; value: string; cls?: 
   return (
     <div className="rounded-md bg-(--page-plane) px-3 py-2">
       <div className="text-[12px] text-(--text-muted)">{label}</div>
-      <div className={`mt-0.5 font-semibold tabular-nums ${cls}`}>{value}</div>
+      <div className={`mt-0.5 text-[15px] font-semibold tabular-nums sm:text-base ${cls}`}>{value}</div>
     </div>
   );
 }

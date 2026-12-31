@@ -251,7 +251,7 @@ export default function SiteHeader() {
               aria-controls="symbol-suggestions"
               aria-autocomplete="list"
               autoComplete="off"
-              placeholder="代號或名稱，如 2330"
+              placeholder="代號或名稱"
               className="w-full rounded-md border border-(--gridline) bg-(--surface-2) px-3 py-2 text-sm placeholder:text-(--text-muted) focus:outline-none focus:ring-2 focus:ring-(--accent)"
             />
           </form>

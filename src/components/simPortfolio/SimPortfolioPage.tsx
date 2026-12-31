@@ -71,7 +71,7 @@ export default function SimPortfolioPage({ initialProfile = "aggressive" }: { in
             <h2 className="font-semibold">
               成效（{data.startDay} 起，初始 {ntd(data.initialCapital)} 元）
             </h2>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-4">
               <Stat label="目前淨值" value={`${ntd(perf.nav)} 元`} />
               <Stat label="今日報酬" value={pct(perf.dayReturnPct)} cls={tone(perf.dayReturnPct)} />
               <Stat label="累計報酬" value={pct(perf.totalReturnPct)} cls={tone(perf.totalReturnPct)} />
@@ -365,7 +365,7 @@ function Stat({ label, value, cls = "" }: { label: string; value: string; cls?: 
   return (
     <div className="rounded-md bg-(--page-plane) px-3 py-2">
       <div className="text-[12px] text-(--text-muted)">{label}</div>
-      <div className={`mt-0.5 font-semibold tabular-nums ${cls}`}>{value}</div>
+      <div className={`mt-0.5 text-[15px] font-semibold tabular-nums sm:text-base ${cls}`}>{value}</div>
     </div>
   );
 }

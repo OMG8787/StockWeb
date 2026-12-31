@@ -21,7 +21,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
   const items = await listResearch({ kind, from, to: today, q: sp.q || undefined, slot: sp.slot || undefined, limit: 300 }).catch(() => []);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-4 p-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <h1 className="text-xl font-semibold">🔬 研究資料</h1>
       <p className="text-sm text-(--text-muted)">AI 代理（Muse）寫入的資料：每天 8 次（{RESEARCH_SLOTS.join("、")}）的市場快照、1990 年起的歷史事件，以及它自己跑的分析與回測結論。內容由 AI 代理整理，重要數字請對照原始來源。</p>
       <nav className="flex flex-wrap gap-2 text-sm">
@@ -33,7 +33,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
       </nav>
       <form className="flex flex-wrap gap-2 text-sm" action="/research">
         <input type="hidden" name="kind" value={kind} />
-        <input name="q" defaultValue={sp.q ?? ""} placeholder="關鍵字（例如 原油、升息、台積電）" className="min-w-0 flex-1 rounded-md border border-(--gridline) bg-(--surface-2) px-3 py-1.5" />
+        <input name="q" defaultValue={sp.q ?? ""} placeholder="關鍵字（例如 原油、升息、台積電）" className="min-w-0 flex-1 basis-full rounded-md border border-(--gridline) bg-(--surface-2) px-3 py-1.5 sm:basis-auto" />
         {kind === "snapshot" && (
           <select name="slot" defaultValue={sp.slot ?? ""} className="rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1.5">
             <option value="">全部時點</option>
@@ -76,6 +76,6 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
           </li>
         ))}
       </ul>
-    </main>
+    </div>
   );
 }
