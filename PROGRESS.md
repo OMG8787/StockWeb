@@ -322,7 +322,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 - 跨模型評測（等系統管理員在伺服器補齊金鑰；本機不補）：AI 權限不足說明（aiPermissions deniedNote）、產業推估參考資料（RULE_MACRO_SECTOR、describeMacroSectorOutlook）、大盤行加點數、試撮措辭、AI 排序與 A 的參考資料措辭（priceLevels.describePriceFramework、siteRating 理由、actionGrounding【大盤轉弱縮量】）、Muse 題 3 題。通過後才做：新指標與台指期日盤接 AI 參考資料、新聞接 AI 問答、開 museNewsInAi。
 - 「為何輸大盤、輸 0050」用 /scoreboard、rec-ledger 實際數字分析；新聞接進評等要先回測；Muse 歷史事件（kind=event）接 scripts/backtest/macro；每週自動回測（樣本外勝出才改）。
 - 新聞隔日補驗；單檔報價 revalidateWaitMs 評估（盤中快取年齡中位 39 秒、p90 113 秒，拉長的代價是使用者多等）。
-- 拆檔（使用者同意才開始，超過 800 行）：universe.ts 893、tpex.ts 889、twse.ts 882、WatchlistTable.tsx 882、ask.ts 873、indicatorCatalog.ts 857。建議順序：純資料多的 universe、indicatorCatalog 先，再 tpex／twse，最後 WatchlistTable、ask；一次一檔，用腳本比對前後輸出相同。
+- ~~拆檔~~ 12/31 已完成（`0511336`，見工作日誌 15:30）；之後由 src/__tests__/fileSizeGate.test.ts 擋 800 行以上。
 - CLAUDE.md 瘦身（28 KB，上限 20 KB，cds-doc-governance）；docs/PROJECT-ISSUES.md 的 P1～P6。
 
 **硬性規定與現況**
@@ -371,6 +371,10 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 6. **規則六**：只要在等待背景工作完成（部署、下載、agent 執行等）導致一段時間沒有新回應，每最多 5 分鐘要在對話視窗主動回報一次目前狀態，不能整段沉默、也不能只依賴「完成才通知」的機制悶著頭等。
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
+
+### 2026-12-31 15:30：拆大檔（`0511336`，使用者：「把需要優化的做優化」）
+- 7 個超過 800 行的檔拆開（純搬移）：universe→universeData（清單資料）、twse→twseMis（盤中報價）、tpex→tpexHttp（HTTPS 傳輸）、ask→askFinalize（回答後處理）、WatchlistTable→WatchlistHoldingRow、indicatorCatalog→indicatorHelpers＋indicatorTypesTech／Data／Site、agentApi/catalog→catalogChangelog。原檔用轉出口（export *／export {…}），既有 import 與測試的 vi.mock 不用改。
+- 驗證：腳本逐字比對搬出去的區塊＝原檔片段、原檔只多 import／轉出口行；全套 1505 通過、next build 成功。守門測試 crossEntryConsistency 改讀 askFinalize.ts（finalizeAiAnswer 本體搬家）。新增 fileSizeGate.test.ts（src 原始檔 ≤800 行）。正式站抽測：上市／上櫃報價、台美股搜尋、/indicators 指標順序與分類、/portfolio 正常。
 
 ### 2026-12-31 14:50：今日建議存檔與新聞背離（`dadb01b`，FBcb7e68 退回、FB1360e8）
 - FBcb7e68：12/31 快照抓到 08:27 盤前名單、notChase／ai／basePrice 空。根因＝排程在 GitHub Actions 只 peek 已存名單、AI 解說層在 Vercel Runtime Cache 讀不到。改成 GitHub 排程向正式站 GET /api/action-brief 存「使用者看到的那份」（quoteRelay `relayGetJson`），名單層改 `getActionListForSnapshot()`（共用名單過期就現算）；窗口 09:30～13:30，名單與 AI 解說都要當天 09:00 後才存，11:00 仍不夠新照存並寫 missing；新增 listDate、notChaseReason、prices，計分 basePrice 收盤前用存檔價（baseBasis=snapshot）。刪掉 peekActionListForSnapshot／peekActionAiModel。
