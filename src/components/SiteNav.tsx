@@ -68,13 +68,15 @@ export function MobileNav({ items }: { items: NavItem[] }) {
   const group = items.find((i) => i.href === active && i.children && i.children.length > 1);
   const mainRef = useRef<HTMLElement>(null);
   const subRef = useRef<HTMLElement>(null);
-  // 手機橫向捲動列：目前所在的項目可能在畫面右緣外，換頁後把它捲到中間（只捲導覽列本身，不動整頁）
+  // 手機橫向捲動列：目前所在的項目可能在畫面右緣外，換頁後把它捲到中間（只捲導覽列本身，不動整頁）。
+  // 導覽項目依登入資料（SiteHeader 載入 profile 後）才長出子頁面列，所以項目數變動時要再捲一次。
+  const navKey = `${items.length}:${group?.children?.length ?? 0}`;
   useEffect(() => {
     for (const nav of [mainRef.current, subRef.current]) {
       const el = nav?.querySelector<HTMLElement>('[aria-current="page"]');
       if (nav && el) nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
     }
-  }, [pathname]);
+  }, [pathname, navKey]);
   return (
     <div className="sm:hidden">
       {/* 項目一多一行放不下，用橫向捲動保持每個標籤完整（不會從字中間斷行） */}
