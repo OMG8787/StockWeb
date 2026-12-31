@@ -372,6 +372,11 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
 
 ## 工作日誌（新到舊，只列有意義的變更；commit hash 對應 `git log`）
 
+### 2026-12-31 16:30：手機版第三輪（`31ab044`，使用者附模擬倉頁截圖：「好像沒優化RWD」「每頁都需要」）
+- 根因：模擬倉卡片底部 truncate 的「最近執行：…」長字，在格線子項目（min-width:auto）裡把整欄撐得比螢幕寬；這些要登入的頁之前截不到。全站加 `.grid > * { min-width: 0 }`、含 truncate 的 flex 子項目可縮、`select { max-width: 100% }`（策略回測／疊圖的長策略名選單撐到 663～746px）。
+- 模擬倉明細「目前持股／盤中檢查紀錄／交易紀錄」、管理頁「登入狀態／登入紀錄」加手機卡片（md 以上照舊表格）；管理頁權限矩陣（1500px）手機加「左右滑動」提示；策略庫、參考指標列表按鈕手機換行。
+- 驗證：本機開站＋截圖時用瀏覽器攔截 API 換成假資料（scratchpad rwd/fx，不含真實帳號資料、不偽造登入）看 /sim、/sim/[id]、/sim/accounts、/account、策略實驗室 6 頁；/admin 要真實登入，只做程式比照。正式站 21 個公開頁 360 寬無溢出；派 Sonnet agent 逐張看畫面品質中。
+
 ### 2026-12-31 15:30：拆大檔（`0511336`，使用者：「把需要優化的做優化」）
 - 7 個超過 800 行的檔拆開（純搬移）：universe→universeData（清單資料）、twse→twseMis（盤中報價）、tpex→tpexHttp（HTTPS 傳輸）、ask→askFinalize（回答後處理）、WatchlistTable→WatchlistHoldingRow、indicatorCatalog→indicatorHelpers＋indicatorTypesTech／Data／Site、agentApi/catalog→catalogChangelog。原檔用轉出口（export *／export {…}），既有 import 與測試的 vi.mock 不用改。
 - 驗證：腳本逐字比對搬出去的區塊＝原檔片段、原檔只多 import／轉出口行；全套 1505 通過、next build 成功。守門測試 crossEntryConsistency 改讀 askFinalize.ts（finalizeAiAnswer 本體搬家）。新增 fileSizeGate.test.ts（src 原始檔 ≤800 行）。正式站抽測：上市／上櫃報價、台美股搜尋、/indicators 指標順序與分類、/portfolio 正常。
