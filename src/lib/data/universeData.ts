@@ -1,0 +1,348 @@
+import type { UniverseEntry } from "./universe";
+
+/**
+ * 股票清單的純資料（2026-12-31 從 universe.ts 拆出，規則九「資料與邏輯分離」）：台股種子名單、美股清單、美股中文俗名。
+ * 查詢／排序／快取邏輯都在 universe.ts，這裡只放資料。
+ */
+
+// Small hand-curated seed list. Used as the TW universe until the full
+// official listing (see getTwUniverse below) has been fetched at least
+// once, and as a safety net if that fetch ever fails outright — search,
+// rankings, and name lookups keep working with a smaller-but-real set of
+// stocks instead of breaking or falling back to made-up data.
+export const TW_UNIVERSE_SEED: UniverseEntry[] = [
+  { symbol: "2330", market: "TW", name: "台積電", sector: "半導體", currency: "TWD" },
+  { symbol: "2317", market: "TW", name: "鴻海", sector: "電子零組件", currency: "TWD" },
+  { symbol: "2454", market: "TW", name: "聯發科", sector: "半導體", currency: "TWD" },
+  { symbol: "2308", market: "TW", name: "台達電", sector: "電子零組件", currency: "TWD" },
+  { symbol: "2382", market: "TW", name: "廣達", sector: "電腦及週邊設備", currency: "TWD" },
+  { symbol: "2412", market: "TW", name: "中華電", sector: "電信服務", currency: "TWD" },
+  { symbol: "2881", market: "TW", name: "富邦金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2882", market: "TW", name: "國泰金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2886", market: "TW", name: "兆豐金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2891", market: "TW", name: "中信金", sector: "金融保險", currency: "TWD" },
+  { symbol: "1301", market: "TW", name: "台塑", sector: "塑膠工業", currency: "TWD" },
+  { symbol: "1303", market: "TW", name: "南亞", sector: "塑膠工業", currency: "TWD" },
+  { symbol: "2002", market: "TW", name: "中鋼", sector: "鋼鐵工業", currency: "TWD" },
+  { symbol: "2603", market: "TW", name: "長榮", sector: "航運業", currency: "TWD" },
+  { symbol: "2609", market: "TW", name: "陽明", sector: "航運業", currency: "TWD" },
+  { symbol: "3008", market: "TW", name: "大立光", sector: "光學元件", currency: "TWD" },
+  { symbol: "3711", market: "TW", name: "日月光投控", sector: "半導體", currency: "TWD" },
+  { symbol: "2379", market: "TW", name: "瑞昱", sector: "半導體", currency: "TWD" },
+  { symbol: "2357", market: "TW", name: "華碩", sector: "電腦及週邊設備", currency: "TWD" },
+  { symbol: "2395", market: "TW", name: "研華", sector: "電腦及週邊設備", currency: "TWD" },
+  { symbol: "1216", market: "TW", name: "統一", sector: "食品工業", currency: "TWD" },
+  { symbol: "2801", market: "TW", name: "彰銀", sector: "金融保險", currency: "TWD" },
+  { symbol: "5880", market: "TW", name: "合庫金", sector: "金融保險", currency: "TWD" },
+  { symbol: "3034", market: "TW", name: "聯詠", sector: "半導體", currency: "TWD" },
+  { symbol: "2303", market: "TW", name: "聯電", sector: "半導體", currency: "TWD" },
+  { symbol: "2884", market: "TW", name: "玉山金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2885", market: "TW", name: "元大金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2892", market: "TW", name: "第一金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2880", market: "TW", name: "華南金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2887", market: "TW", name: "台新金", sector: "金融保險", currency: "TWD" },
+  { symbol: "2890", market: "TW", name: "永豐金", sector: "金融保險", currency: "TWD" },
+  { symbol: "3045", market: "TW", name: "台灣大", sector: "電信服務", currency: "TWD" },
+  { symbol: "4904", market: "TW", name: "遠傳", sector: "電信服務", currency: "TWD" },
+  { symbol: "2912", market: "TW", name: "統一超", sector: "貿易百貨", currency: "TWD" },
+  { symbol: "2903", market: "TW", name: "遠百", sector: "貿易百貨", currency: "TWD" },
+  { symbol: "4938", market: "TW", name: "和碩", sector: "電腦及週邊設備", currency: "TWD" },
+  { symbol: "3231", market: "TW", name: "緯創", sector: "電腦及週邊設備", currency: "TWD" },
+  { symbol: "2354", market: "TW", name: "鴻準", sector: "電子零組件", currency: "TWD" },
+  { symbol: "6505", market: "TW", name: "台塑化", sector: "油電燃氣", currency: "TWD" },
+  { symbol: "5871", market: "TW", name: "中租-KY", sector: "其他", currency: "TWD" },
+  { symbol: "1504", market: "TW", name: "東元", sector: "電機機械", currency: "TWD" },
+  { symbol: "1717", market: "TW", name: "長興", sector: "化學工業", currency: "TWD" },
+  { symbol: "2707", market: "TW", name: "晶華", sector: "觀光事業", currency: "TWD" },
+  { symbol: "6446", market: "TW", name: "藥華藥", sector: "生技醫療", currency: "TWD" },
+];
+
+// No single free, reliable "full US market" listing endpoint exists without
+// an API key/paid data provider, so this is a large hand-curated set of
+// well-known, high-confidence large-cap tickers spanning every major GICS
+// sector — a big step up from a 20-stock demo list, not a claim of covering
+// every US-listed ticker. A stale or since-delisted entry here degrades
+// safely: the live quote fetch for it simply fails and it's omitted from
+// results (see lib/data/index.ts), it never produces fabricated data.
+export const US_UNIVERSE: UniverseEntry[] = [
+  // Technology
+  { symbol: "AAPL", market: "US", name: "Apple Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "MSFT", market: "US", name: "Microsoft Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "NVDA", market: "US", name: "NVIDIA Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "AVGO", market: "US", name: "Broadcom Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "ORCL", market: "US", name: "Oracle Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "ADBE", market: "US", name: "Adobe Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "CRM", market: "US", name: "Salesforce Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "CSCO", market: "US", name: "Cisco Systems Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "ACN", market: "US", name: "Accenture plc", sector: "Technology", currency: "USD" },
+  { symbol: "IBM", market: "US", name: "International Business Machines", sector: "Technology", currency: "USD" },
+  { symbol: "INTU", market: "US", name: "Intuit Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "NOW", market: "US", name: "ServiceNow Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "AMD", market: "US", name: "Advanced Micro Devices", sector: "Technology", currency: "USD" },
+  { symbol: "TXN", market: "US", name: "Texas Instruments", sector: "Technology", currency: "USD" },
+  { symbol: "QCOM", market: "US", name: "Qualcomm Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "AMAT", market: "US", name: "Applied Materials", sector: "Technology", currency: "USD" },
+  { symbol: "MU", market: "US", name: "Micron Technology", sector: "Technology", currency: "USD" },
+  { symbol: "LRCX", market: "US", name: "Lam Research Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "KLAC", market: "US", name: "KLA Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "PANW", market: "US", name: "Palo Alto Networks", sector: "Technology", currency: "USD" },
+  { symbol: "SNPS", market: "US", name: "Synopsys Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "CDNS", market: "US", name: "Cadence Design Systems", sector: "Technology", currency: "USD" },
+  { symbol: "ADI", market: "US", name: "Analog Devices", sector: "Technology", currency: "USD" },
+  { symbol: "INTC", market: "US", name: "Intel Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "DELL", market: "US", name: "Dell Technologies", sector: "Technology", currency: "USD" },
+  { symbol: "HPQ", market: "US", name: "HP Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "UBER", market: "US", name: "Uber Technologies", sector: "Technology", currency: "USD" },
+  { symbol: "ABNB", market: "US", name: "Airbnb Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "TSM", market: "US", name: "Taiwan Semiconductor ADR", sector: "Technology", currency: "USD" },
+  { symbol: "CRWD", market: "US", name: "CrowdStrike Holdings", sector: "Technology", currency: "USD" },
+  { symbol: "NET", market: "US", name: "Cloudflare Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "DDOG", market: "US", name: "Datadog Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "SNOW", market: "US", name: "Snowflake Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "MRVL", market: "US", name: "Marvell Technology", sector: "Technology", currency: "USD" },
+  { symbol: "ON", market: "US", name: "ON Semiconductor Corp.", sector: "Technology", currency: "USD" },
+  { symbol: "FTNT", market: "US", name: "Fortinet Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "WDAY", market: "US", name: "Workday Inc.", sector: "Technology", currency: "USD" },
+  { symbol: "TEAM", market: "US", name: "Atlassian Corp.", sector: "Technology", currency: "USD" },
+
+  // Communication Services
+  { symbol: "GOOGL", market: "US", name: "Alphabet Inc.", sector: "Communication Services", currency: "USD" },
+  { symbol: "META", market: "US", name: "Meta Platforms Inc.", sector: "Communication Services", currency: "USD" },
+  { symbol: "NFLX", market: "US", name: "Netflix Inc.", sector: "Communication Services", currency: "USD" },
+  { symbol: "DIS", market: "US", name: "Walt Disney Co.", sector: "Communication Services", currency: "USD" },
+  { symbol: "CMCSA", market: "US", name: "Comcast Corp.", sector: "Communication Services", currency: "USD" },
+  { symbol: "T", market: "US", name: "AT&T Inc.", sector: "Communication Services", currency: "USD" },
+  { symbol: "VZ", market: "US", name: "Verizon Communications", sector: "Communication Services", currency: "USD" },
+  { symbol: "TMUS", market: "US", name: "T-Mobile US Inc.", sector: "Communication Services", currency: "USD" },
+  { symbol: "EA", market: "US", name: "Electronic Arts Inc.", sector: "Communication Services", currency: "USD" },
+  { symbol: "TTWO", market: "US", name: "Take-Two Interactive", sector: "Communication Services", currency: "USD" },
+  { symbol: "WBD", market: "US", name: "Warner Bros. Discovery", sector: "Communication Services", currency: "USD" },
+
+  // Consumer Discretionary
+  { symbol: "AMZN", market: "US", name: "Amazon.com Inc.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "TSLA", market: "US", name: "Tesla Inc.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "HD", market: "US", name: "Home Depot Inc.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "MCD", market: "US", name: "McDonald's Corp.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "NKE", market: "US", name: "Nike Inc.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "SBUX", market: "US", name: "Starbucks Corp.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "LOW", market: "US", name: "Lowe's Companies", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "BKNG", market: "US", name: "Booking Holdings", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "TJX", market: "US", name: "TJX Companies", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "CMG", market: "US", name: "Chipotle Mexican Grill", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "ROST", market: "US", name: "Ross Stores Inc.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "YUM", market: "US", name: "Yum! Brands Inc.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "MAR", market: "US", name: "Marriott International", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "GM", market: "US", name: "General Motors Co.", sector: "Consumer Discretionary", currency: "USD" },
+  { symbol: "F", market: "US", name: "Ford Motor Co.", sector: "Consumer Discretionary", currency: "USD" },
+
+  // Consumer Staples
+  { symbol: "WMT", market: "US", name: "Walmart Inc.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "PG", market: "US", name: "Procter & Gamble", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "KO", market: "US", name: "Coca-Cola Co.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "PEP", market: "US", name: "PepsiCo Inc.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "COST", market: "US", name: "Costco Wholesale Corp.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "PM", market: "US", name: "Philip Morris International", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "MO", market: "US", name: "Altria Group", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "CL", market: "US", name: "Colgate-Palmolive", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "MDLZ", market: "US", name: "Mondelez International", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "TGT", market: "US", name: "Target Corp.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "KHC", market: "US", name: "Kraft Heinz Co.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "STZ", market: "US", name: "Constellation Brands", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "KMB", market: "US", name: "Kimberly-Clark Corp.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "GIS", market: "US", name: "General Mills Inc.", sector: "Consumer Staples", currency: "USD" },
+  { symbol: "SYY", market: "US", name: "Sysco Corp.", sector: "Consumer Staples", currency: "USD" },
+
+  // Healthcare
+  { symbol: "UNH", market: "US", name: "UnitedHealth Group", sector: "Healthcare", currency: "USD" },
+  { symbol: "JNJ", market: "US", name: "Johnson & Johnson", sector: "Healthcare", currency: "USD" },
+  { symbol: "LLY", market: "US", name: "Eli Lilly and Co.", sector: "Healthcare", currency: "USD" },
+  { symbol: "ABBV", market: "US", name: "AbbVie Inc.", sector: "Healthcare", currency: "USD" },
+  { symbol: "MRK", market: "US", name: "Merck & Co.", sector: "Healthcare", currency: "USD" },
+  { symbol: "PFE", market: "US", name: "Pfizer Inc.", sector: "Healthcare", currency: "USD" },
+  { symbol: "TMO", market: "US", name: "Thermo Fisher Scientific", sector: "Healthcare", currency: "USD" },
+  { symbol: "ABT", market: "US", name: "Abbott Laboratories", sector: "Healthcare", currency: "USD" },
+  { symbol: "DHR", market: "US", name: "Danaher Corp.", sector: "Healthcare", currency: "USD" },
+  { symbol: "BMY", market: "US", name: "Bristol-Myers Squibb", sector: "Healthcare", currency: "USD" },
+  { symbol: "AMGN", market: "US", name: "Amgen Inc.", sector: "Healthcare", currency: "USD" },
+  { symbol: "GILD", market: "US", name: "Gilead Sciences", sector: "Healthcare", currency: "USD" },
+  { symbol: "ISRG", market: "US", name: "Intuitive Surgical", sector: "Healthcare", currency: "USD" },
+  { symbol: "CVS", market: "US", name: "CVS Health Corp.", sector: "Healthcare", currency: "USD" },
+  { symbol: "MDT", market: "US", name: "Medtronic plc", sector: "Healthcare", currency: "USD" },
+  { symbol: "VRTX", market: "US", name: "Vertex Pharmaceuticals", sector: "Healthcare", currency: "USD" },
+  { symbol: "REGN", market: "US", name: "Regeneron Pharmaceuticals", sector: "Healthcare", currency: "USD" },
+  { symbol: "ZTS", market: "US", name: "Zoetis Inc.", sector: "Healthcare", currency: "USD" },
+  { symbol: "SYK", market: "US", name: "Stryker Corp.", sector: "Healthcare", currency: "USD" },
+  { symbol: "BSX", market: "US", name: "Boston Scientific Corp.", sector: "Healthcare", currency: "USD" },
+  { symbol: "HCA", market: "US", name: "HCA Healthcare Inc.", sector: "Healthcare", currency: "USD" },
+  { symbol: "CI", market: "US", name: "Cigna Group", sector: "Healthcare", currency: "USD" },
+  { symbol: "ELV", market: "US", name: "Elevance Health Inc.", sector: "Healthcare", currency: "USD" },
+
+  // Financials
+  { symbol: "JPM", market: "US", name: "JPMorgan Chase & Co.", sector: "Financials", currency: "USD" },
+  { symbol: "V", market: "US", name: "Visa Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "MA", market: "US", name: "Mastercard Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "BAC", market: "US", name: "Bank of America Corp.", sector: "Financials", currency: "USD" },
+  { symbol: "WFC", market: "US", name: "Wells Fargo & Co.", sector: "Financials", currency: "USD" },
+  { symbol: "GS", market: "US", name: "Goldman Sachs Group", sector: "Financials", currency: "USD" },
+  { symbol: "MS", market: "US", name: "Morgan Stanley", sector: "Financials", currency: "USD" },
+  { symbol: "AXP", market: "US", name: "American Express Co.", sector: "Financials", currency: "USD" },
+  { symbol: "C", market: "US", name: "Citigroup Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "SCHW", market: "US", name: "Charles Schwab Corp.", sector: "Financials", currency: "USD" },
+  { symbol: "BLK", market: "US", name: "BlackRock Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "SPGI", market: "US", name: "S&P Global Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "PYPL", market: "US", name: "PayPal Holdings", sector: "Financials", currency: "USD" },
+  { symbol: "USB", market: "US", name: "U.S. Bancorp", sector: "Financials", currency: "USD" },
+  { symbol: "PNC", market: "US", name: "PNC Financial Services", sector: "Financials", currency: "USD" },
+  { symbol: "TFC", market: "US", name: "Truist Financial Corp.", sector: "Financials", currency: "USD" },
+  { symbol: "COF", market: "US", name: "Capital One Financial", sector: "Financials", currency: "USD" },
+  { symbol: "MET", market: "US", name: "MetLife Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "PRU", market: "US", name: "Prudential Financial", sector: "Financials", currency: "USD" },
+  { symbol: "AIG", market: "US", name: "American International Group", sector: "Financials", currency: "USD" },
+  { symbol: "ICE", market: "US", name: "Intercontinental Exchange", sector: "Financials", currency: "USD" },
+  { symbol: "CME", market: "US", name: "CME Group Inc.", sector: "Financials", currency: "USD" },
+  { symbol: "MCO", market: "US", name: "Moody's Corp.", sector: "Financials", currency: "USD" },
+
+  // Industrials
+  { symbol: "GE", market: "US", name: "General Electric Co.", sector: "Industrials", currency: "USD" },
+  { symbol: "CAT", market: "US", name: "Caterpillar Inc.", sector: "Industrials", currency: "USD" },
+  { symbol: "BA", market: "US", name: "Boeing Co.", sector: "Industrials", currency: "USD" },
+  { symbol: "HON", market: "US", name: "Honeywell International", sector: "Industrials", currency: "USD" },
+  { symbol: "UPS", market: "US", name: "United Parcel Service", sector: "Industrials", currency: "USD" },
+  { symbol: "RTX", market: "US", name: "RTX Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "LMT", market: "US", name: "Lockheed Martin Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "DE", market: "US", name: "Deere & Co.", sector: "Industrials", currency: "USD" },
+  { symbol: "UNP", market: "US", name: "Union Pacific Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "MMM", market: "US", name: "3M Co.", sector: "Industrials", currency: "USD" },
+  { symbol: "ADP", market: "US", name: "Automatic Data Processing", sector: "Industrials", currency: "USD" },
+  { symbol: "ETN", market: "US", name: "Eaton Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "EMR", market: "US", name: "Emerson Electric Co.", sector: "Industrials", currency: "USD" },
+  { symbol: "ITW", market: "US", name: "Illinois Tool Works", sector: "Industrials", currency: "USD" },
+  { symbol: "NSC", market: "US", name: "Norfolk Southern Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "CSX", market: "US", name: "CSX Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "FDX", market: "US", name: "FedEx Corp.", sector: "Industrials", currency: "USD" },
+  { symbol: "WM", market: "US", name: "Waste Management Inc.", sector: "Industrials", currency: "USD" },
+  { symbol: "PH", market: "US", name: "Parker Hannifin Corp.", sector: "Industrials", currency: "USD" },
+
+  // Energy
+  { symbol: "XOM", market: "US", name: "Exxon Mobil Corp.", sector: "Energy", currency: "USD" },
+  { symbol: "CVX", market: "US", name: "Chevron Corp.", sector: "Energy", currency: "USD" },
+  { symbol: "COP", market: "US", name: "ConocoPhillips", sector: "Energy", currency: "USD" },
+  { symbol: "SLB", market: "US", name: "Schlumberger (SLB)", sector: "Energy", currency: "USD" },
+  { symbol: "EOG", market: "US", name: "EOG Resources Inc.", sector: "Energy", currency: "USD" },
+  { symbol: "PSX", market: "US", name: "Phillips 66", sector: "Energy", currency: "USD" },
+  { symbol: "OXY", market: "US", name: "Occidental Petroleum", sector: "Energy", currency: "USD" },
+  { symbol: "WMB", market: "US", name: "Williams Companies", sector: "Energy", currency: "USD" },
+
+  // Utilities
+  { symbol: "NEE", market: "US", name: "NextEra Energy Inc.", sector: "Utilities", currency: "USD" },
+  { symbol: "DUK", market: "US", name: "Duke Energy Corp.", sector: "Utilities", currency: "USD" },
+  { symbol: "SO", market: "US", name: "Southern Co.", sector: "Utilities", currency: "USD" },
+  { symbol: "D", market: "US", name: "Dominion Energy Inc.", sector: "Utilities", currency: "USD" },
+  { symbol: "AEP", market: "US", name: "American Electric Power", sector: "Utilities", currency: "USD" },
+  { symbol: "EXC", market: "US", name: "Exelon Corp.", sector: "Utilities", currency: "USD" },
+  { symbol: "SRE", market: "US", name: "Sempra", sector: "Utilities", currency: "USD" },
+
+  // Real Estate
+  { symbol: "AMT", market: "US", name: "American Tower Corp.", sector: "Real Estate", currency: "USD" },
+  { symbol: "PLD", market: "US", name: "Prologis Inc.", sector: "Real Estate", currency: "USD" },
+  { symbol: "EQIX", market: "US", name: "Equinix Inc.", sector: "Real Estate", currency: "USD" },
+  { symbol: "O", market: "US", name: "Realty Income Corp.", sector: "Real Estate", currency: "USD" },
+  { symbol: "SPG", market: "US", name: "Simon Property Group", sector: "Real Estate", currency: "USD" },
+  { symbol: "PSA", market: "US", name: "Public Storage", sector: "Real Estate", currency: "USD" },
+
+  // Materials
+  { symbol: "LIN", market: "US", name: "Linde plc", sector: "Materials", currency: "USD" },
+  { symbol: "SHW", market: "US", name: "Sherwin-Williams Co.", sector: "Materials", currency: "USD" },
+  { symbol: "APD", market: "US", name: "Air Products and Chemicals", sector: "Materials", currency: "USD" },
+  { symbol: "ECL", market: "US", name: "Ecolab Inc.", sector: "Materials", currency: "USD" },
+  { symbol: "NEM", market: "US", name: "Newmont Corp.", sector: "Materials", currency: "USD" },
+  { symbol: "FCX", market: "US", name: "Freeport-McMoRan Inc.", sector: "Materials", currency: "USD" },
+];
+
+/**
+ * 美股個股的中文俗名。US_UNIVERSE 只存英文法定名稱，但這個網站的使用者是
+ * 台灣的一般人/長輩——他們問美股時幾乎不會打 "Tesla" 或 "TSLA"，而是直接
+ * 打「特斯拉」。實測抓到的真實 bug：問「特斯拉現在多少錢？值得買嗎？」
+ * 回答「目前查不到特斯拉的資料…不在本站資料涵蓋範圍」，但 TSLA 明明就在
+ * US_UNIVERSE 裡——純粹是名稱比對只認英文造成的假性「查不到」，跟「價漲量增
+ * 誤答沒有資料」是同一類（有資料卻答沒有）的問題。
+ *
+ * 只收錄台灣財經媒體長期慣用、辨識度高的譯名，並同時收常見的簡體/中國譯法
+ * （使用者可能從簡體資訊來源看到「英伟达」「奈飞」而照打）。刻意不收罕用或
+ * 自創譯名，避免拿一個沒人用的詞去誤攔其他問題。
+ *
+ * 重要：這裡的每個詞都必須確認「不是任何台股公司簡稱的子字串」，否則會把台股
+ * 問題誤判成美股（例如絕對不能把「台積電」設成 TSM 的別名，那會讓所有問 2330
+ * 的問題跑去查 ADR；只收「台積電ADR」這種明確指名 ADR 的寫法）。
+ */
+export const US_NAME_ALIASES: Record<string, string[]> = {
+  AAPL: ["蘋果", "苹果"],
+  MSFT: ["微軟", "微软"],
+  NVDA: ["輝達", "英偉達", "英伟达"],
+  AVGO: ["博通"],
+  ORCL: ["甲骨文"],
+  ADBE: ["奧多比"],
+  CSCO: ["思科"],
+  AMD: ["超微半導體", "超微"],
+  TXN: ["德州儀器", "德州仪器"],
+  QCOM: ["高通"],
+  AMAT: ["應用材料", "应用材料"],
+  MU: ["美光"],
+  LRCX: ["科林研發", "科林研发"],
+  KLAC: ["科磊"],
+  INTC: ["英特爾", "英特尔"],
+  DELL: ["戴爾", "戴尔"],
+  // HPQ 刻意不設「惠普」別名：台股 8424 的公司簡稱就叫「惠普」（惠普科技），
+  // 兩邊字面完全相同，設了就會讓問台股惠普的人拿到美股 HP 的資料。
+  UBER: ["優步", "优步"],
+  ABNB: ["愛彼迎"],
+  // 只收明確指名 ADR 的寫法——「台積電」本身一定要留給台股 2330。
+  TSM: ["台積電ADR", "台積電 ADR", "台積電adr"],
+  GOOGL: ["谷歌", "google"],
+  META: ["臉書", "脸书"],
+  NFLX: ["網飛", "奈飛", "奈飞"],
+  DIS: ["迪士尼"],
+  CMCSA: ["康卡斯特"],
+  VZ: ["威訊"],
+  AMZN: ["亞馬遜", "亚马逊"],
+  TSLA: ["特斯拉"],
+  HD: ["家得寶"],
+  MCD: ["麥當勞", "麦当劳"],
+  NKE: ["耐吉", "耐克"],
+  SBUX: ["星巴克"],
+  GM: ["通用汽車", "通用汽车"],
+  WMT: ["沃爾瑪", "沃尔玛"],
+  PG: ["寶僑", "寶潔", "宝洁"],
+  KO: ["可口可樂", "可口可乐"],
+  PEP: ["百事可樂", "百事可乐"],
+  COST: ["好市多", "開市客"],
+  PM: ["菲利普莫里斯"],
+  UNH: ["聯合健康", "联合健康"],
+  // 只收台灣慣用的「嬌生」：中國譯法「強生」跟台股 4747 的簡稱「強生*」
+  // 只差一個代表特殊註記的星號，使用者打「強生」時會被這個別名攔走。
+  JNJ: ["嬌生"],
+  LLY: ["禮來", "礼来"],
+  PFE: ["輝瑞", "辉瑞"],
+  MRK: ["默克"],
+  ABT: ["亞培"],
+  AMGN: ["安進"],
+  JPM: ["摩根大通", "小摩"],
+  MA: ["萬事達卡", "萬事達", "万事达"],
+  BAC: ["美國銀行", "美银"],
+  GS: ["高盛"],
+  MS: ["摩根士丹利", "大摩"],
+  AXP: ["美國運通", "美国运通"],
+  C: ["花旗"],
+  BLK: ["貝萊德", "贝莱德"],
+  GE: ["奇異電氣", "通用電氣", "通用电气"],
+  CAT: ["開拓重工", "卡特彼勒"],
+  BA: ["波音"],
+  RTX: ["雷神"],
+  LMT: ["洛克希德馬丁", "洛克希德"],
+  DE: ["強鹿", "迪爾公司"],
+  FDX: ["聯邦快遞", "联邦快递"],
+  XOM: ["埃克森美孚", "艾克森美孚"],
+  CVX: ["雪佛龍", "雪佛龙"],
+  NEM: ["紐蒙特"],
+  FCX: ["自由港"],
+};

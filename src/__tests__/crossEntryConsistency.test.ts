@@ -300,7 +300,9 @@ describe("結構性守門：唯一來源不可被繞過", () => {
   it("AI 問答回答後處理只有 finalizeAiAnswer（內部呼叫 postProcessAiAnswer）一個入口", () => {
     const ask = fs.readFileSync(path.resolve(process.cwd(), "src/lib/ai/ask.ts"), "utf8");
     expect(ask).toMatch(/finalizeAiAnswer\(\{\s*raw: result\.answer,/);
-    expect(ask).toMatch(/const first = postProcessAiAnswer\(input\.raw, input\.grounding\)/);
-    expect(ask).toMatch(/const second = postProcessAiAnswer\(retryRaw, input\.grounding\)/);
+    // finalizeAiAnswer 本體 2026-12-31 搬到 askFinalize.ts（ask.ts 轉出口）
+    const fin = fs.readFileSync(path.resolve(process.cwd(), "src/lib/ai/askFinalize.ts"), "utf8");
+    expect(fin).toMatch(/const first = postProcessAiAnswer\(input\.raw, input\.grounding\)/);
+    expect(fin).toMatch(/const second = postProcessAiAnswer\(retryRaw, input\.grounding\)/);
   });
 });

@@ -9,7 +9,7 @@ import { recordProviderRuleCheck } from "@/lib/ai/modelStats";
 import { getNewsFeed } from "@/lib/ai/newsfeed";
 import { getActionBrief, type ActionBrief } from "@/lib/ai/actionBrief";
 import { getTradingStance } from "./tradingStance";
-import { confidenceRank, describeConfidenceGrades, describeSiteRating, isRecommendable, stripRatingTags, TAKE_PROFIT_PEAK_GAIN_PCT } from "./siteRating";
+import { confidenceRank, describeConfidenceGrades, describeSiteRating, isRecommendable, TAKE_PROFIT_PEAK_GAIN_PCT } from "./siteRating";
 import { HOLDING_STOP_MAX_PCT } from "./holdingStop";
 import { QUALIFY_MAX_AGAINST, QUALIFY_MIN_SUPPORT } from "./actionScoring";
 import { getStockRatings, type StockRatingResult } from "./stockRating";
@@ -18,10 +18,7 @@ import type { ChatTurn } from "@/lib/ai/types";
 import type { AskResult, HoldingInput } from "./askTypes";
 import { guessSymbolByFuzzyName, guessSymbolsFromText } from "./symbolResolve";
 import { describeFuzzyGuess } from "./fuzzyName";
-import { describeRatingChanges, ensureRatingChangeExplained } from "./ratingChange";
-import { ensureMarginSignalMentioned } from "./marginSignal";
-import { ensureStockFactsMentioned } from "./stockFactsMention";
-import { ensureChipsDateMentioned } from "./chipsDateMention";
+import { describeRatingChanges } from "./ratingChange";
 import { getStockRating } from "./stockRating";
 import {
   conversationWantsMovers,
@@ -44,8 +41,7 @@ import {
 } from "./intent";
 import { buildStockGrounding } from "./grounding/stock";
 import { buildMarketPulseGrounding, buildMoversGrounding } from "./grounding/movers";
-import { answerCardIssues, ensureFuzzyConfirmation, looksTruncated, pickForComparison, renderCardFallback, TRUNCATION_ISSUE_PREFIX } from "./decisionCard";
-import { stripNameMarkersInText } from "./fuzzyName";
+import { pickForComparison } from "./decisionCard";
 import { MARKET_JUDGMENT_PATTERN } from "./askSystemCompose";
 import { isTwTradingDay, prevTwTradingDay, twClosedReason } from "@/lib/marketStatus";
 import { aiDataAccess } from "@/lib/ai/aiPermissions";
@@ -55,18 +51,18 @@ import { buildConceptScreenGrounding } from "./grounding/conceptScreen";
 import { classifyQuestion } from "./questionType";
 import { buildHoldingsAnalysisGrounding, buildHoldingsGrounding } from "./grounding/holdings";
 import { buildSectorCompareGrounding, buildThemeGrounding, detectSectorThemes, detectTheme, THEME_QUESTION_PATTERN } from "./grounding/theme";
-import { buildCannedAnswer, sanitizeLeakedMarkers } from "./askFallback";
+import { buildCannedAnswer } from "./askFallback";
 import { composeAskSystemPrompt } from "./askSystemCompose";
 import { getMarketStatus } from "@/lib/marketStatus";
 import { taipeiDayKey } from "@/lib/pollingSchedule";
-import { findUngroundedPrices, guardAnswerNumbers, stripUngroundedPriceSentences, ungroundedPriceIssues, UNGROUNDED_PRICE_ISSUE_PREFIX } from "./numberGuard";
-import { guardAvoidPriceAdvice, guardHeldAnswer, guardHoldingsCoverage } from "./ratingConsistencyGuard";
 import { modelInfo } from "./modelName";
 
 // `@/lib/ai/ask` 的公開介面刻意保持不變：這兩個型別原本就宣告在這個檔案裡，
 // 拆檔之後搬到 askTypes.ts，這裡再原樣匯出，呼叫端（api/ask/route.ts）完全
 // 不用改。
 export type { AskResult, HoldingInput };
+export { finalizeAiAnswer, postProcessAiAnswer, regenerateTurns, type FinalizeResult } from "./askFinalize";
+import { finalizeAiAnswer, PROGRAM_MODEL, regenerateTurns, REGENERATE_TIMEOUT_MS } from "./askFinalize";
 
 /** 台北今天（年月日數字）——一律由 pollingSchedule.ts 的 taipeiDayKey 推得（全站唯一的台北日期來源）。 */
 function taipeiTodayForAsk(): { year: number; month: number; day: number } {
@@ -730,41 +726,6 @@ ${actionBriefText}` : "",
 }
 
 /**
- * AI 回答送出前的程式後處理（唯一入口；跨模型評測 scripts/eval/run.ts 也呼叫這一個，兩邊才不會漂移）：
- * 清內部標記 → 拿掉評等標籤 → 關鍵價位抄錯更正為程式值（numberGuard.ts）→ 先不要買的股票刪掉出場價／買進區間 →
- * 持有中的持有動作照程式字樣（guardHeldAnswer；兩者都在 ratingConsistencyGuard.ts）→ 評等變動沒交代就補程式說明（ratingChange.ts）→ 融資融券組合判讀沒講出就補程式說明（marginSignal.ts）。
- */
-export function postProcessAiAnswer(answer: string, grounding: string): string {
-  const guarded = guardAnswerNumbers(
-    ensureFuzzyConfirmation(stripNameMarkersInText(stripRatingTags(sanitizeLeakedMarkers(answer))), grounding),
-    grounding
-  );
-  if (guarded.fixes.length > 0) console.warn("[ask] 更正 AI 抄錯的價位：", JSON.stringify(guarded.fixes));
-  const consistent = guardAvoidPriceAdvice(guarded.text, grounding);
-  if (consistent.fixes.length > 0) console.warn("[ask] 刪掉先不要買股票的價位建議：", JSON.stringify(consistent.fixes));
-  // 持有中：持有動作逐字照程式（不可把減碼升級成停損／全部賣出、不可混寫減碼或出場、虧損不可寫獲利已吐回）。
-  const held = guardHeldAnswer(consistent.text, grounding);
-  if (held.fixes.length > 0 || held.appended.length > 0)
-    console.warn("[ask] 更正持有建議：", JSON.stringify({ fixes: held.fixes, appended: held.appended }));
-  // 關注清單深度分析漏掉的股票補一行程式結論。
-  const covered = guardHoldingsCoverage(held.text, grounding);
-  if (covered.appended.length > 0) console.warn("[ask] 補漏掉的關注清單股票：", JSON.stringify(covered.appended));
-  // 評等跟前一交易日不同、回答卻沒交代的，補上程式說明（ratingChange.ts）。
-  const changed = ensureRatingChangeExplained(covered.text, grounding);
-  if (changed.appended.length > 0) console.warn("[ask] 補評等變動說明：", JSON.stringify(changed.appended));
-  // 融資融券組合判讀有訊號、回答提到該檔卻沒講出訊號名稱的，補上程式說明（marginSignal.ts）。
-  const margin = ensureMarginSignalMentioned(changed.text, grounding);
-  if (margin.appended.length > 0) console.warn("[ask] 補融資融券組合判讀：", JSON.stringify(margin.appended));
-  // 每檔現價（即時報價）與本站把握程度（程式判定）：買賣判斷題／關注清單深度分析回答提到某檔卻沒講的，補程式寫好的字樣（stockFactsMention.ts）。
-  const facts = ensureStockFactsMentioned(margin.text, grounding);
-  if (facts.appended.length > 0) console.warn("[ask] 補現價／把握程度：", JSON.stringify(facts.appended));
-  // 提到三大法人買賣超、資料卻不是今天的（盤中沒有官方當天資料），回答沒交代日期的補一句（chipsDateMention.ts）。
-  const chipsDated = ensureChipsDateMentioned(facts.text, grounding);
-  if (chipsDated.appended.length > 0) console.warn("[ask] 補法人資料日期說明：", JSON.stringify(chipsDated.appended));
-  return chipsDated.text;
-}
-
-/**
  * 評等改變說明（只看台股、最多 RATING_CHANGE_MAX 檔；評等讀同一份 10 分鐘快取，不記評等紀錄；3 秒內拿不到就不附）。
  * 上限 15：關注清單題要涵蓋整份清單（評等剛被 rateHoldings 算過、快取命中；Redis 只多一個 pipeline）。
  */
@@ -805,84 +766,3 @@ const COMPARISON_QUESTION_PATTERN = /比較|哪(一|個|檔|支|只)|選|還是|
 /** 大盤題：問整體盤勢或今天值得注意什麼（不含個股名稱時才看）。 */
 const MARKET_OVERVIEW_QUESTION_PATTERN =
   /(大盤|台股|股市|盤勢|行情|加權).{0,8}(怎樣|怎麼樣|如何|表現|狀況|重點|值得注意|注意什麼|發生什麼|為什麼)|(今天|今日|最近).{0,8}(有什麼|有啥|有哪些).{0,6}(值得注意|重點|焦點|大事)/;
-/** 重生的時間上限：正式站整個請求 60 秒，前面組資料與第一次回答已用掉大半。 */
-const REGENERATE_TIMEOUT_MS = 15_000;
-/** 重生仍不合格、改用程式版回答時的模型標示。 */
-const PROGRAM_MODEL = { id: "site-program", name: "本站程式版（AI 回答未通過檢查）" };
-
-/** 重生時附加的兩則對話（評測 run.ts 也用這個，兩邊一致）。 */
-export function regenerateTurns(previous: string, issues: string[]): ChatTurn[] {
-  return [
-    { role: "assistant", content: previous },
-    {
-      role: "user",
-      content: `【內部系統標記／非使用者可見文字，禁止原樣照抄輸出】你剛才的回答沒有通過檢查：${issues.join("；")}。請依同一份參考資料重寫完整回答（直接給新回答，不要道歉、不要提到這段檢查）。`,
-    },
-  ];
-}
-
-/** 截斷時退而求其次：只留到最後一個完整句子（留下的不到一半就不砍）。 */
-function trimToLastSentence(answer: string): string {
-  const m = answer.match(/^[\s\S]*[。！？!?]/);
-  return m && m[0].length >= answer.length * 0.5 ? m[0] : answer;
-}
-
-export interface FinalizeResult {
-  answer: string;
-  /** ok＝通過（或無從補救）；regenerated＝重生後通過；program＝改用程式版；trimmed＝截斷只留完整句子 */
-  outcome: "ok" | "regenerated" | "program" | "trimmed";
-  issues: string[];
-}
-
-/**
- * 回答後處理＋檢查＋重生（唯一入口；評測 scripts/eval/run.ts 也呼叫這一個）：
- * postProcessAiAnswer → answerCardIssues（第一句與結論卡一致、建議買進不可寫等回檔、截斷）→
- * 不過就用同一個模型重生一次 → 仍不過：有結論卡用程式版回答，只有截斷就留到最後完整句子。
- */
-export async function finalizeAiAnswer(input: {
-  raw: string;
-  grounding: string;
-  regenerate?: (issues: string[]) => Promise<string | null>;
-}): Promise<FinalizeResult> {
-  const first = postProcessAiAnswer(input.raw, input.grounding);
-  const issues = answerIssues(first, input.grounding);
-  if (issues.length === 0) return { answer: first, outcome: "ok", issues };
-  const retryRaw = input.regenerate ? await input.regenerate(issues).catch(() => null) : null;
-  if (retryRaw) {
-    const second = postProcessAiAnswer(retryRaw, input.grounding);
-    const issues2 = answerIssues(second, input.grounding);
-    if (issues2.length === 0) return { answer: second, outcome: "regenerated", issues };
-    if (issues2.every(isRepairableIssue)) return { answer: repairAnswer(second, input.grounding, issues2), outcome: "trimmed", issues: issues2 };
-  }
-  if (issues.every(isRepairableIssue) && (looksTruncated(first) || issues.some(isUngroundedPriceIssue)))
-    return { answer: repairAnswer(first, input.grounding, issues), outcome: "trimmed", issues };
-  const program = renderCardFallback(input.grounding);
-  if (program) return { answer: program, outcome: "program", issues };
-  // 沒有結論卡可退：至少把沒有出處的價格句刪掉（不讓編的股價送到使用者面前）。
-  return { answer: issues.some(isUngroundedPriceIssue) ? repairAnswer(first, input.grounding, issues) : first, outcome: "ok", issues };
-}
-
-/** 回答後檢查（唯一入口）：結論卡一致性（decisionCard.ts）＋股價／指數不可沒有出處（numberGuard.ts findUngroundedPrices）。 */
-function answerIssues(answer: string, grounding: string): string[] {
-  return [...answerCardIssues(answer, grounding), ...ungroundedPriceIssues(findUngroundedPrices(answer, grounding))];
-}
-
-/** 程式可以自行修補的問題：截斷（留到最後完整句子）、沒有出處的價格（刪句）。 */
-function repairAnswer(answer: string, grounding: string, issues: string[]): string {
-  let text = answer;
-  if (issues.some(isUngroundedPriceIssue)) text = stripUngroundedPriceSentences(text, findUngroundedPrices(text, grounding));
-  if (issues.some(isTruncationIssue) && looksTruncated(text)) text = trimToLastSentence(text);
-  return text;
-}
-
-function isTruncationIssue(issue: string): boolean {
-  return issue.startsWith(TRUNCATION_ISSUE_PREFIX);
-}
-
-function isUngroundedPriceIssue(issue: string): boolean {
-  return issue.startsWith(UNGROUNDED_PRICE_ISSUE_PREFIX);
-}
-
-function isRepairableIssue(issue: string): boolean {
-  return isTruncationIssue(issue) || isUngroundedPriceIssue(issue);
-}
