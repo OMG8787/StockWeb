@@ -1,4 +1,5 @@
-import { peekCached, writeCached } from "./cache";
+import { peekCached } from "./cache";
+import { readDurable, writeDurable } from "./durable";
 import { getMarketStatus } from "@/lib/marketStatus";
 import type { Candle, Market, Quote, VolumeTrend } from "./types";
 
@@ -43,6 +44,43 @@ function historyKey(market: Market): string {
   return `volume-history:${market}:v1`;
 }
 
+/**
+ * 讀寫成交量歷史（2026-12-31 FB2f01b670 退回的根因）：原本存在 cache.ts 通用快取＝Vercel Runtime Cache，
+ * 排程搬到 GitHub Actions 後那邊讀不到（只連 Turso），自動檢查的「成交量 5 日平均」名單一直回「歷史還在累積中」，
+ * 手動 run（在 Vercel 上跑）卻正常。改存 Turso（durable.ts，兩邊共用）；Turso 還沒有時讀一次舊的 Runtime Cache 並搬過去。
+ * 同一程序 10 分鐘內重複讀用記憶體（搜尋每次都會讀均量，不能每次都打資料庫）。
+ */
+const HISTORY_MEMO_MS = 10 * 60_000;
+const historyMemo = new Map<Market, { at: number; blob: VolumeHistoryBlob | null }>();
+
+/** 歷史有幾天（取各檔最長的長度） */
+function historyDepth(b: VolumeHistoryBlob | null | undefined): number {
+  let n = 0;
+  for (const h of Object.values(b?.bySymbol ?? {})) if (h.length > n) n = h.length;
+  return n;
+}
+
+async function readHistory(market: Market, fresh = false): Promise<VolumeHistoryBlob | null> {
+  const memo = historyMemo.get(market);
+  if (!fresh && memo && Date.now() - memo.at < HISTORY_MEMO_MS) return memo.blob;
+  const key = historyKey(market);
+  // 讀取失敗要往外丟（不可當成沒有歷史，否則收盤寫入會用只有一天的資料蓋掉累積好的歷史）
+  let blob = (await readDurable<VolumeHistoryBlob>(key)) ?? null;
+  // 舊資料（Vercel Runtime Cache）比資料庫裡的長＝還沒搬（或 GitHub 端先寫了只有一天的新檔）→ 用舊的蓋過去
+  const legacy = await peekCached<VolumeHistoryBlob>(key).catch(() => undefined);
+  if (legacy && historyDepth(legacy) > historyDepth(blob)) {
+    blob = legacy;
+    await writeDurable(key, legacy, HISTORY_TTL_MS).catch((err) => console.warn("[volumeHistory] 搬到資料庫失敗：", err));
+  }
+  historyMemo.set(market, { at: Date.now(), blob });
+  return blob;
+}
+
+async function writeHistory(market: Market, blob: VolumeHistoryBlob): Promise<void> {
+  await writeDurable(historyKey(market), blob, HISTORY_TTL_MS);
+  historyMemo.set(market, { at: Date.now(), blob });
+}
+
 const TIME_ZONE: Record<Market, string> = { TW: "Asia/Taipei", US: "America/New_York" };
 
 function localDateKey(date: Date, timeZone: string): string {
@@ -73,8 +111,7 @@ export async function maybeRecordDailyVolumeSnapshot(market: Market, quoteMap: M
     if (weekday === 0 || weekday === 6) return;
     const today = localDateKey(now, tz);
 
-    const key = historyKey(market);
-    const existing = (await peekCached<VolumeHistoryBlob>(key)) ?? { lastRecordedDate: "", bySymbol: {} };
+    const existing = (await readHistory(market, true)) ?? { lastRecordedDate: "", bySymbol: {} };
     if (existing.lastRecordedDate === today) return;
 
     const bySymbol: Record<string, number[]> = { ...existing.bySymbol };
@@ -82,7 +119,7 @@ export async function maybeRecordDailyVolumeSnapshot(market: Market, quoteMap: M
       const prior = bySymbol[symbol] ?? [];
       bySymbol[symbol] = [...prior, quote.volume].slice(-HISTORY_DAYS);
     }
-    await writeCached(key, { lastRecordedDate: today, bySymbol } satisfies VolumeHistoryBlob, HISTORY_TTL_MS);
+    await writeHistory(market, { lastRecordedDate: today, bySymbol });
   } catch (err) {
     // 記錄歷史失敗絕不能拖垮搜尋/報價本身——沿用全站「快取層永遠 fail open」的原則。
     console.error(`[volumeHistory] failed to record snapshot for ${market}:`, err);
@@ -109,8 +146,7 @@ export async function backfillVolumeHistoryFromCandles(
 ): Promise<{ seeded: number }> {
   const tz = TIME_ZONE[market];
   const today = localDateKey(new Date(), tz);
-  const key = historyKey(market);
-  const existing = (await peekCached<VolumeHistoryBlob>(key)) ?? { lastRecordedDate: "", bySymbol: {} };
+  const existing = (await readHistory(market, true)) ?? { lastRecordedDate: "", bySymbol: {} };
   const bySymbol: Record<string, number[]> = { ...existing.bySymbol };
 
   let seeded = 0;
@@ -128,7 +164,7 @@ export async function backfillVolumeHistoryFromCandles(
     seeded++;
   }
 
-  await writeCached(key, { lastRecordedDate: existing.lastRecordedDate, bySymbol } satisfies VolumeHistoryBlob, HISTORY_TTL_MS);
+  await writeHistory(market, { lastRecordedDate: existing.lastRecordedDate, bySymbol });
   return { seeded };
 }
 
@@ -138,7 +174,7 @@ export async function backfillVolumeHistoryFromCandles(
  * 天歷史的股票不會出現在回傳的 map 裡。
  */
 export async function getTrailingAverageVolumeMap(market: Market): Promise<Map<string, number>> {
-  const blob = await peekCached<VolumeHistoryBlob>(historyKey(market));
+  const blob = await readHistory(market).catch(() => null);
   const result = new Map<string, number>();
   if (!blob) return result;
   for (const [symbol, history] of Object.entries(blob.bySymbol)) {
@@ -176,6 +212,6 @@ export function computeVolumeMetrics(
  * days 是舊到新、最後一筆是 lastRecordedDate 那天；沒有日期，週／月用「最近幾個交易日」估算。
  */
 export async function getVolumeHistory(market: Market): Promise<{ lastRecordedDate: string; bySymbol: Record<string, number[]> } | null> {
-  return (await peekCached<VolumeHistoryBlob>(historyKey(market))) ?? null;
+  return readHistory(market);
 }
 

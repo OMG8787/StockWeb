@@ -9,7 +9,7 @@ import { combineSources, describeSource, slicePosition, periodDays, type ScreenC
 import { ensureTwUniverseWarm, findInUniverse } from "@/lib/data/universe";
 import { StrategyError, getAlertConfig } from "./store";
 import { MARKET_MAP_RETRY_WAIT_MS } from "@/lib/data/marketQuoteMap";
-import { peekCached, writeCached } from "@/lib/data/cache";
+import { readDurable, writeDurable } from "@/lib/data/durable";
 import { taipeiNow } from "@/lib/auth/accounts";
 
 export * from "./screenConfig";
@@ -73,7 +73,8 @@ async function tradedTwUniverse(): Promise<SearchItem[]> {
 /**
  * 依指標排名的備援（FB2f01b670，2026-12-29：盤中全市場報價表抓不到，成交量前 20 名整份變空、五個模擬倉無法交易）：
  * 全市場報價表重試一次（tradedTwUniverse 內）仍失敗 →
- *   1. 改用「上一次成功的排名」（每次成功時存進快取，最多每 10 分鐘存一次、保留 3 天；快取走 Vercel Runtime Cache，不寫 Turso）
+ *   1. 改用「上一次成功的排名」（每次成功時存，最多每 10 分鐘存一次、保留 3 天；2026-12-31 起存 Turso（durable.ts）——
+ *      原本走 Vercel Runtime Cache，GitHub Actions 上的自動檢查讀不到，備援形同沒有）
  *   2. 沒有就用成交量歷史（每日收盤記錄）算的「昨收量能排名」（只適用成交量類指標）
  *   3. 都沒有才丟錯
  * 用了備援就在 fallback 寫明是哪一種與資料時間，執行說明照實顯示。
@@ -96,7 +97,13 @@ async function rankByMetric(cfg: Extract<ScreenConfig, { source: "metric" }>): P
   } catch (err) {
     return rankingFallback(cfg, err as Error);
   }
-  const values = await metricValues(cfg.metric, items);
+  let values: Map<string, number>;
+  try {
+    values = await metricValues(cfg.metric, items);
+  } catch (err) {
+    // 例如成交量歷史讀不到：一樣先用上一次成功的排名（FB2f01b670 12/31 退回：09:00 自動檢查整份名單變空）
+    return rankingFallback(cfg, err as Error);
+  }
   const ranked = items
     .filter((i) => values.has(i.symbol))
     .map((i) => ({ symbol: i.symbol, market: "TW" as const, name: i.name, value: values.get(i.symbol)! }))
@@ -105,13 +112,13 @@ async function rankByMetric(cfg: Extract<ScreenConfig, { source: "metric" }>): P
   const key = lastRankKey(cfg);
   if (list.length && Date.now() - (lastRankSavedAt.get(key) ?? 0) > LAST_RANK_SAVE_EVERY_MS) {
     lastRankSavedAt.set(key, Date.now());
-    await writeCached<SavedRanking>(key, { at: taipeiNow(), list }, LAST_RANK_TTL_MS).catch(() => {});
+    await writeDurable<SavedRanking>(key, { at: taipeiNow(), list }, LAST_RANK_TTL_MS).catch(() => {});
   }
   return { list };
 }
 
 async function rankingFallback(cfg: Extract<ScreenConfig, { source: "metric" }>, err: Error): Promise<{ list: ScreenedStock[]; fallback: string }> {
-  const saved = await peekCached<SavedRanking>(lastRankKey(cfg)).catch(() => undefined);
+  const saved = await readDurable<SavedRanking>(lastRankKey(cfg)).catch(() => undefined);
   if (saved?.list?.length) return { list: saved.list, fallback: `${err.message}；改用上一次成功的排名（資料時間 ${saved.at}）` };
   if (VOLUME_METRICS.has(cfg.metric)) {
     const hist = await getVolumeHistory("TW").catch(() => null);

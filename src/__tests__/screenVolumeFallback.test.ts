@@ -6,13 +6,13 @@ const store = new Map<string, unknown>();
 vi.mock("@/lib/data", async (orig) => ({ ...(await orig<typeof import("@/lib/data")>()), searchStocks: (...a: unknown[]) => search(...a) }));
 vi.mock("@/lib/data/marketQuoteMap", () => ({ MARKET_MAP_RETRY_WAIT_MS: 0 }));
 vi.mock("@/lib/data/universe", () => ({ ensureTwUniverseWarm: async () => {}, findInUniverse: (s: string) => ({ name: `名${s}` }) }));
-vi.mock("@/lib/data/volumeHistory", () => ({
-  getVolumeHistory: async () => ({ lastRecordedDate: "2026-12-26", bySymbol: { "2330": [10, 10, 10, 10, 10], "2317": [50, 50, 50, 50, 50], "2454": [30, 30, 30, 30, 30] } }),
-}));
-vi.mock("@/lib/data/cache", async (orig) => ({
-  ...(await orig<typeof import("@/lib/data/cache")>()),
-  peekCached: async (k: string) => store.get(k),
-  writeCached: async (k: string, v: unknown) => void store.set(k, v),
+const HIST = { lastRecordedDate: "2026-12-26", bySymbol: { "2330": [10, 10, 10, 10, 10], "2317": [50, 50, 50, 50, 50], "2454": [30, 30, 30, 30, 30] } };
+let hist: typeof HIST | null = HIST;
+vi.mock("@/lib/data/volumeHistory", () => ({ getVolumeHistory: async () => hist }));
+// 上一次成功排名存 Turso（durable.ts，GitHub Actions 與 Vercel 共用；12/31 前存 Runtime Cache，GitHub 端讀不到）
+vi.mock("@/lib/data/durable", () => ({
+  readDurable: async (k: string) => store.get(k),
+  writeDurable: async (k: string, v: unknown) => void store.set(k, v),
 }));
 
 import { runSources } from "@/lib/strategy/screen";
@@ -23,6 +23,7 @@ const items = (n: number) => Array.from({ length: n }, (_, i) => ({ symbol: ["23
 beforeEach(() => {
   search.mockReset();
   store.clear();
+  hist = HIST;
 });
 
 describe("依成交量排名的備援", () => {
@@ -42,5 +43,17 @@ describe("依成交量排名的備援", () => {
     const r = await runSources(src, "union", "u");
     expect(r.items.map((x) => x.symbol)).toEqual(["2317", "2454"]);
     expect(r.fallbacks?.[0].message).toMatch(/改用上一次成功的排名（資料時間 \d{4}-\d{2}-\d{2}/);
+  });
+  it("報價表正常但成交量歷史讀不到（12/31 GitHub 端）：改用上一次成功的排名，不再整份變空", async () => {
+    // 另一組設定（前 3 名）：上一則測試已存過「前 2 名」，同設定 10 分鐘內不會重存
+    const src3 = [{ source: "metric", metric: "volume_5d", position: "top", count: 3 }] as never;
+    search.mockResolvedValue(items(400));
+    await runSources(src3, "union", "u");
+    hist = null;
+    const r = await runSources(src3, "union", "u");
+    expect(r.errors).toEqual([]);
+    expect(r.items.map((x) => x.symbol)).toEqual(["2317", "2454", "2330"]);
+    expect(r.fallbacks?.[0].message).toContain("成交量歷史還在累積中");
+    expect(r.fallbacks?.[0].message).toContain("改用上一次成功的排名");
   });
 });

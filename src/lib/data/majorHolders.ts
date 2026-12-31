@@ -1,4 +1,5 @@
-import { cached, fetchWithTimeout, peekCached, writeCached } from "./cache";
+import { cached, fetchWithTimeout, peekCached } from "./cache";
+import { readDurable, writeDurable } from "./durable";
 import { DAILY_DATA_SWR_MS } from "./swrPolicy";
 
 /**
@@ -127,25 +128,64 @@ async function fetchLatestWeekFromCsv(): Promise<WeekSnapshot> {
 }
 
 /**
+ * 週快照的讀寫（2026-12-31：原本存 cache.ts 通用快取＝Vercel Runtime Cache，GitHub Actions 上的模擬倉自動檢查讀不到上一週，
+ * 跟手動 run 結果不一致；週快照只能逐週累積、不能重算，改存 Turso（durable.ts，兩邊共用）。
+ * 舊的 Runtime Cache 有、資料庫沒有的週會合併進去（第一次在 Vercel 讀到時搬）。同一程序 10 分鐘內用記憶體。
+ */
+const WEEKS_MEMO_MS = 10 * 60_000;
+let weeksMemo: { at: number; blob: WeeksBlob | undefined } | null = null;
+
+async function readWeeksHistory(fresh = false): Promise<WeeksBlob | undefined> {
+  if (!fresh && weeksMemo && Date.now() - weeksMemo.at < WEEKS_MEMO_MS) return weeksMemo.blob;
+  const [stored, legacy] = await Promise.all([
+    readDurable<WeeksBlob>(HISTORY_KEY),
+    peekCached<WeeksBlob>(HISTORY_KEY).catch(() => undefined),
+  ]);
+  let blob = stored;
+  if (legacy?.weeks?.length) {
+    const byDate = new Map<string, WeeksBlob["weeks"][number]>();
+    for (const w of [...(stored?.weeks ?? []), ...legacy.weeks]) if (!byDate.has(w.date)) byDate.set(w.date, w);
+    const merged = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAJOR_HOLDER_WEEKS_KEPT);
+    if (merged.length > (stored?.weeks.length ?? 0)) {
+      blob = { weeks: merged };
+      await writeDurable(HISTORY_KEY, blob, HISTORY_TTL_MS).catch((err) => console.warn("[majorHolders] 週快照搬到資料庫失敗：", err));
+    }
+  }
+  weeksMemo = { at: Date.now(), blob };
+  return blob;
+}
+
+async function writeWeeksHistory(blob: WeeksBlob): Promise<void> {
+  await writeDurable(HISTORY_KEY, blob, HISTORY_TTL_MS);
+  weeksMemo = { at: Date.now(), blob };
+}
+
+/**
  * 解析最新 CSV，同時把週快照往前推一格。寫入失敗/讀不到舊快照都不影響本週資料本身
  * （快取層永遠 fail open）。
  */
 async function loadWeeks(): Promise<WeeksBlob> {
   const latest = await fetchLatestWeekFromCsv();
-  // peekCached() 遇到 Redis 暫時性錯誤會吞掉、回 undefined，跟「真的還沒有快照」
-  // 長得一樣。如果照樣寫回，會用只有本週的內容把已經累積好的「上一週」蓋掉
-  // （2026-09-30 列表籌碼比例欄位上線時檢查發現）。所以讀不到時再讀一次，兩次
-  // 都讀不到才當成第一次建立。
-  const history =
-    (await peekCached<WeeksBlob>(HISTORY_KEY).catch(() => undefined)) ??
-    (await peekCached<WeeksBlob>(HISTORY_KEY).catch(() => undefined));
+  // 讀取暫時失敗時不能當成「還沒有快照」寫回，否則會用只有本週的內容把已經累積好的「上一週」蓋掉
+  // （2026-09-30 列表籌碼比例欄位上線時檢查發現）。所以失敗再讀一次，兩次都失敗就這次不寫。
+  let history: WeeksBlob | undefined;
+  let readFailed = false;
+  try {
+    history = await readWeeksHistory(true);
+  } catch {
+    try {
+      history = await readWeeksHistory(true);
+    } catch {
+      readFailed = true;
+    }
+  }
   const older = (history?.weeks ?? []).filter((w) => w.date < latest.date);
   const weeks = [latest, ...older].slice(0, MAJOR_HOLDER_WEEKS_KEPT);
   // 同一週但快照是散戶欄位上線前寫的（列只有 3 欄）也要覆寫一次，否則下週起「上一週散戶比例」會缺。
   const stored = history?.weeks[0];
   const storedLacksRetail = !!stored && Object.values(stored.rows).some((r) => r[3] == null || r[4] == null);
-  if (stored?.date !== latest.date || storedLacksRetail) {
-    await writeCached(HISTORY_KEY, { weeks } satisfies WeeksBlob, HISTORY_TTL_MS).catch(() => undefined);
+  if (!readFailed && (stored?.date !== latest.date || storedLacksRetail)) {
+    await writeWeeksHistory({ weeks }).catch(() => undefined);
   }
   // 回傳值同時是 getWeeks() 的 6 小時快取內容，只放本週與上一週（見 MAJOR_HOLDER_WEEKS_KEPT）。
   return { weeks: weeks.slice(0, HOT_PATH_WEEKS) };
@@ -328,7 +368,7 @@ export interface MajorHoldingWeek {
  */
 export async function getMajorHoldingHistory(symbol: string, maxWeeks = 6): Promise<MajorHoldingWeek[]> {
   await getWeeks();
-  const blob = await peekCached<WeeksBlob>(HISTORY_KEY).catch(() => undefined);
+  const blob = await readWeeksHistory().catch(() => undefined);
   const out: MajorHoldingWeek[] = [];
   for (const w of (blob?.weeks ?? []).slice(0, maxWeeks)) {
     const row = w.rows[symbol];

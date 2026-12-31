@@ -31,7 +31,10 @@ describe("盤中型模擬倉時程（2026-12-29：08:30 起推薦、盤中隨時
     expect(planSimCheck([], D, tpe(D, "13:26"))).toBeNull();
   });
   it("09:00 起連續檢查，距上次檢查滿 30 分鐘才再檢查（手動也算）", () => {
-    expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "09:00"))).toEqual({ kind: "continuous" });
+    // 09:00～09:04 開盤集合競價結果還沒反映到報價，自動檢查等到 09:05（FB8ae9fd）
+    expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "09:00"))).toBeNull();
+    expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "09:04"))).toBeNull();
+    expect(planSimCheck([c("0830", "08:31")], D, tpe(D, "09:05"))).toEqual({ kind: "continuous" });
     expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:10"))).toBeNull();
     expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:34"))).toBeNull();
     expect(planSimCheck([c("summary", "09:05")], D, tpe(D, "09:35"))).toEqual({ kind: "continuous" });
