@@ -419,7 +419,11 @@ export async function peekActionList(now = new Date()): Promise<ActionListPeek |
   return null;
 }
 
-/** 今日建議存檔用（actionSnapshot.ts）：讀「已經算好」的完整名單層（含暫停前排名、不追標的、大盤摘要），不重算。 */
+/**
+ * 今日建議存檔用（actionSnapshot.ts）：完整名單層（含暫停前排名、不追標的、大盤摘要）。
+ * 走 getActionList（共用副本在 ACTION_LIST_TTL_MS 內直接用，過期才現算）——2026-12-31 FBcb7e68 退回：原本只 peek 已存的那份，
+ * GitHub 排程 09:05 讀到 08:27 盤前名單（不追標的空、指數是前一天收盤）。只在今日建議時段（briefMode=today）回傳。
+ */
 export interface ActionListForSnapshot {
   picks: ActionBriefPick[];
   uncapped: Array<{ symbol: string; name: string }>;
@@ -428,12 +432,13 @@ export interface ActionListForSnapshot {
   indexSummary: string;
   listAt: string;
   degradedReasons: string[];
+  /** 漲幅榜有沒有資料（不追標的是空的時候，分「漲幅榜無資料」與「沒有該避開的」） */
+  gainersAvailable: boolean;
 }
-export async function peekActionListForSnapshot(day: string, mode: BriefMode): Promise<ActionListForSnapshot | null> {
-  const l =
-    (await peekStaleCached<ActionListLayer>(actionListKey(day, mode)).catch(() => undefined)) ??
-    (await readDurable<ActionListLayer>(sharedActionListKey(day, mode)).catch(() => undefined));
-  if (!l) return null;
+export async function getActionListForSnapshot(now = new Date()): Promise<ActionListForSnapshot | null> {
+  const stance = getTradingStance(now);
+  if (stance.briefMode !== "today") return null;
+  const l = await getActionList(stance, false);
   return {
     picks: l.picks,
     uncapped: l.uncapped ?? l.listPicks.map((p) => ({ symbol: p.symbol, name: p.name })),
@@ -442,6 +447,7 @@ export async function peekActionListForSnapshot(day: string, mode: BriefMode): P
     indexSummary: l.indexSummary,
     listAt: l.listAt,
     degradedReasons: l.degradedReasons ?? [],
+    gainersAvailable: l.gainersAvailable,
   };
 }
 
@@ -484,11 +490,6 @@ export async function peekActionAiText(day: string, mode: BriefMode): Promise<Ac
 }
 
 /** 今日建議 AI 解說層的模型與時間（存檔記「撰寫模型」用）；還沒產生回 null。 */
-export async function peekActionAiModel(day: string, mode: BriefMode): Promise<{ generatedAt: string; model: string | null; fellBackToLite: boolean } | null> {
-  const l = await peekActionAiText(day, mode);
-  return l ? { generatedAt: l.generatedAt, model: l.model, fellBackToLite: l.fellBackToLite } : null;
-}
-
 /**
  * 今日建議＝兩層合併（2026-10-06 整合稽核：只用 slotCached 時名單與價位可能比個股評等舊數小時、甚至跨日）：
  * ①名單、結論、價位、操作計畫＝程式即時（getActionList，跟 stockRating 同一份 10 分鐘評等）；

@@ -103,7 +103,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: '{"items":[{"title":"台積電 11 月營收年增 35%","url":"https://…","source":"經濟日報","publishedAt":"2026-12-10T14:30:00+08:00","summary":"…","symbols":["2330"],"sentiment":"positive","importance":4,"tags":["營收"]}]}',
     returns: "batchId（這次寫入的批次代號）、slot、added（每筆附 batchId、slot、check：代號是否存在、當下股價、消息方向與股價是否背離、是否舊聞；社群貼文另附 corroboration：已有佐證／未經證實＋佐證的官方或媒體新聞）、duplicates",
     extraPerm: [PERM.API],
-    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。消息屬未經證實的宣稱（無證據、未證實、傳聞、網傳、勒索集團點名等）且背離時，flags 改寫「宣稱未證實、市場未買單」（不代表消息寫錯），check.symbols 該檔加 claimUnverified: true 與 timeline。處置／注意股公告（處置、分盤撮合、N 分鐘撮合、注意股）且背離時，flags 改寫「處置不必然下跌」（處置只限制撮合方式、不代表利空，同一則各檔反應可能不同），check.symbols 該檔加 disposalMixed: true。開盤前 08:30～09:00 證交所試撮價不算成交：這段時間報價一律是前一交易日收盤，盤前寫入的消息會判「待下一個交易時段驗證」。",
+    note: "check 與 corroboration 都由程式比對（不是 AI 猜的）：利多但當天跌 3% 以上、利空但漲 3% 以上標「背離」；反向但不到 3% 或平盤標「無法比對」；同方向才是「一致」；check.symbols[].reason 與 flags 寫明比對的是哪一天的單日漲跌（例如「12/24 單日 -3.04%」）。消息在最近一次成交之後才發布（含週末、收盤後）→ 同一則的代號一律「無法比對、待下一個交易時段驗證」；週報／月報等彙整型消息（標題或 tags 含週報、本週、週漲、月報等）不用單日漲跌判，一律「無法比對」。方向以你填的為準，系統不會自動反轉，原物料消息請用 symbolSentiments 逐檔指定（原物料價格消息——油價、原油、銅價、鋼價、天然氣等——背離時 flags 改寫「原物料價格消息、受惠與受害方向可能相反」，check.symbols 該檔加 commodityMixed: true）；沒有逐檔指定、摘要卻明載某檔反向走勢（名稱或代號後同一子句寫漲／走強或跌／走弱）時該檔不判背離，改「無法比對」並加 summaryOpposite: true，flags 寫「標記方向不一致」——混合情緒消息請一律附 symbolSentiments；社群貼文看同代號 72 小時內有沒有官方或媒體新聞報導相近事件（關鍵詞重疊）。社群貼文沒有網址時，用「平台＋作者＋標題」去重。沒有報價的代號 flags 分兩種：「格式不支援」（寫法不對，例如韓股沒加 .KS、中文名稱）與「暫時抓不到報價」（寫法沒問題，來源這次沒給；代號不存在也會這樣）。利空消息屬獲利警告類（標題、摘要或 tags 含獲利警告、盈警、預虧、淨利大減等）且股價大漲達背離時，flags 加「獲利警告但股價大漲：可能利空已提前反映」，check.symbols 該檔加 pricedIn: true 與 timeline（近 30 日公告時間軸網址）。消息屬未經證實的宣稱（無證據、未證實、傳聞、網傳、勒索集團點名等）且背離時，flags 改寫「宣稱未證實、市場未買單」（不代表消息寫錯），check.symbols 該檔加 claimUnverified: true 與 timeline。處置／注意股公告（處置、分盤撮合、N 分鐘撮合、注意股）且背離時，flags 改寫「處置不必然下跌」（處置只限制撮合方式、不代表利空，同一則各檔反應可能不同），check.symbols 該檔加 disposalMixed: true。開盤前 08:30～09:00 證交所試撮價不算成交：這段時間報價一律是前一交易日收盤，盤前寫入的消息會判「待下一個交易時段驗證」。",
   },
   {
     group: G[2], method: "GET", path: "/api/agent/news", title: "查新聞與比對結果",
@@ -444,7 +444,7 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
     example: "/api/agent/action-snapshots、/api/agent/action-snapshots?view=score、/api/agent/action-snapshots?view=score&from=2026-12-28&to=2027-01-03",
     returns:
       "view=list：count、items[{day、takenAt（存檔時間，台北）、listAt（名單分析時間）、picks[{symbol、name、label、confidence}]（實際列出的建議買進）、pause（大盤閘門暫停原因，沒有是 null）、wouldPick（暫停時原本會列的前 5 檔＝反事實）、uncapped（暫停前完整排名，最多 20 檔）、notChase{symbol、name}、indexSummary、ai{generatedAt、model、fellBackToLite}（撰寫解說的模型；結論由程式規則算）、degradedReasons}]；view=score：days、items[{day、group（picks｜wouldPick｜notChase）、symbol、name、basePrice、baseDate、results{1|5|20:{endDate、endPrice、returnPct、benchPct（0050 同期）、excessPct、maxDrawdownPct}|null（未到期或資料不足）}}]、stats[{group、horizon、n、winRatePct、avgReturnPct、avgExcessPct、worstDrawdownPct、avoidedPct（notChase：之後跑輸 0050 的比例）}]、weeks[{week（週一日期）、days（這週有存檔的交易日）、stats（同上）}]（每週檢視，新到舊）",
-    note: "交易日 09:05～13:30 第一次排程讀已經算好的今日建議存一份，之後同一天不再改寫（事前記錄、到期計分、不事後改口）。基準＝存檔當天官方收盤，1／5／20 個交易日後的官方收盤計分，程式計算、不經 AI。2026-12-31 起開始累積。",
+    note: "交易日 09:30～13:30 存一份使用者當下看到的今日建議（名單與 AI 解說都要是當天 09:00 後的，不夠新就等下一輪；11:00 仍不夠新照存並在 missing 寫明缺什麼），之後同一天不再改寫（事前記錄、到期計分、不事後改口）。每份附 listDate（名單日期）、ai（撰寫模型與時間）、notChase 或 notChaseReason、prices（存檔當下價）。基準＝存檔當天官方收盤（baseBasis=close；收盤出來前 basePrice 先放存檔當下價、baseBasis=snapshot，不算報酬），1／5／20 個交易日後的官方收盤計分，程式計算、不經 AI。2026-12-31 起開始累積。",
   },
   {
     group: G[5], method: "GET", path: "/api/agent/rec-portfolio", title: "AI模擬優化倉：AI 每次推薦買一張、照出場規則賣，檢查推薦對不對",
@@ -546,6 +546,15 @@ export interface ApiChange {
 }
 
 export const API_CHANGELOG: ApiChange[] = [
+  {
+    date: "2026-12-31",
+    catalogVersion: "d2653c815d00",
+    items: [
+      "GET /api/agent/action-snapshots（FBcb7e68 退回）：存檔改存使用者當下看到的今日建議（09:30～13:30；名單與 AI 解說都要是當天 09:00 後的，不夠新等下一輪，11:00 仍不夠新照存並在 missing 寫明缺什麼）；每份新增 listDate、missing、notChaseReason、prices（存檔當下價）；計分 basePrice 收盤前先放存檔當下價（baseBasis=snapshot，不算報酬），收盤後改官方收盤（baseBasis=close）。12/31 那份是修正前版本（盤前名單）。",
+      "POST /api/agent/news（FB1360e8）：原物料價格消息背離時 flags 改寫「原物料價格消息、受惠與受害方向可能相反」、該檔加 commodityMixed: true；沒有 symbolSentiments、摘要卻明載某檔反向走勢的不判背離（無法比對、summaryOpposite: true、flags「標記方向不一致」）。",
+      "GET /api/agent/rec-portfolio：持有中的現價改用即時報價（跟網站頁面一致），抓不到才用最新收盤；之前當天新買、收盤前 pnl 是 null。",
+    ],
+  },
   {
     date: "2026-12-31",
     catalogVersion: "ba14765ce9cc",

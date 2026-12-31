@@ -30,6 +30,18 @@ function relayHeaders(): Record<string, string> {
   return h;
 }
 
+/** 向正式站 GET 一支 API（服務金鑰），回 JSON；沒開關（不在 GitHub 排程）、逾時或非 200 回 null。 */
+export async function relayGetJson<T>(path: string, timeoutMs: number, fetchImpl: typeof fetch = fetch): Promise<T | null> {
+  const origin = quoteRelayOrigin();
+  if (!origin) return null;
+  try {
+    const res = await fetchImpl(`${origin}${path}`, { headers: relayHeaders(), signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 只轉抓台股；回傳跟 requests 同順序，抓不到（或不是台股、沒開關）的位置是 null。 */
 export async function relayTwQuotes(
   requests: Array<{ market: Market; symbol: string }>,

@@ -129,6 +129,39 @@ export function isDisposalNews(item: { title?: string; summary?: string; tags?: 
   return NEWS_DISPOSAL_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
 }
 
+/**
+ * 原物料價格消息（油價、原油、銅價、鋼價、天然氣、煤價、金價）。2026-12-31 小奧回報 FB1360e8：油價反彈 2.4% 標利多，台塑化(1326) 當日 −4.86%
+ * 被判背離——同一個價格變動，對上游／售價受惠者是利多、對煉油石化等成本型個股可能是成本壓力，方向要逐檔看。這種背離要跟一般背離分開，
+ * 提示「受惠與受害方向可能相反」並建議用 symbolSentiments 逐檔指定，不暗示消息寫錯。
+ */
+export const NEWS_COMMODITY_PATTERN = /油價|原油|布蘭特|布倫特|西德州|WTI|Brent|天然氣|LNG|煤價|銅價|鋁價|鎳價|鋼價|鐵礦砂|金價|銀價|原物料|crude|oil price/i;
+
+export function isCommodityNews(item: { title?: string; summary?: string; tags?: string[] }): boolean {
+  return NEWS_COMMODITY_PATTERN.test([item.title ?? "", item.summary ?? "", ...(item.tags ?? [])].join(" "));
+}
+
+const SUMMARY_UP = /^[^，。；,;]{0,10}?(漲|走強|勁揚|揚升|上攻|強攻|飆|拉抬|收紅|翻紅|攻上|漲停)/;
+const SUMMARY_DOWN = /^[^，。；,;]{0,10}?(跌|走弱|重挫|下挫|疲軟|收黑|翻黑|跌停|拖累)/;
+/**
+ * 摘要明載這檔的走勢方向（名稱或代號後 10 個字內、同一個子句有「漲／走強…」或「跌／走弱…」）：up／down；沒寫或兩者都有回 null。
+ * 2026-12-31 FB1360e8：台股封關盤中新聞整則標利空，摘要明寫大立光漲逾 4%、中華資安與環球晶走強，三檔被判背離——是整則只標一個方向的標記問題，不是消息錯。
+ */
+export function summaryDirectionFor(item: { title?: string; summary?: string }, symbol: string, name?: string): "up" | "down" | null {
+  const text = `${item.title ?? ""}。${item.summary ?? ""}`;
+  let up = false;
+  let down = false;
+  for (const key of [name, symbol].filter((k): k is string => !!k && k.length >= 2)) {
+    let i = text.indexOf(key);
+    while (i >= 0) {
+      const after = text.slice(i + key.length).replace(/^[（(]?\d{4,6}[A-Z]?[）)]?/, "");
+      if (SUMMARY_UP.test(after)) up = true;
+      if (SUMMARY_DOWN.test(after)) down = true;
+      i = text.indexOf(key, i + key.length);
+    }
+  }
+  return up === down ? null : up ? "up" : "down";
+}
+
 /** 公告時間軸預設天數（GET /api/agent/news?symbol=…&timeline=天數）。 */
 export const NEWS_TIMELINE_DAYS = 30;
 export const NEWS_TIMELINE_MAX_DAYS = 90;
@@ -156,6 +189,10 @@ export interface NewsSymbolCheck {
   claimUnverified?: true;
   /** 處置／注意股公告、股價反向＝處置不必然下跌（2026-12-31 FB55435）；只在這種背離時出現。 */
   disposalMixed?: true;
+  /** 原物料價格消息、股價反向＝受惠與受害方向可能相反（2026-12-31 FB1360e8）；只在這種背離時出現。 */
+  commodityMixed?: true;
+  /** 整則只標一個方向、摘要卻明載這檔反向走勢 → 不判背離（2026-12-31 FB1360e8）；只在沒用 symbolSentiments 指定這檔時出現。 */
+  summaryOpposite?: true;
   /** 近 30 日公告時間軸的網址（pricedIn 或 claimUnverified 時附）。 */
   timeline?: string;
 }
@@ -210,6 +247,7 @@ export function checkNews(
   const warning = isEarningsWarningNews(item);
   const unverified = isUnverifiedClaimNews(item);
   const disposal = isDisposalNews(item);
+  const commodity = isCommodityNews(item);
   if (digest) flags.push("彙整型消息（週報／月報）：時間尺度跟單日漲跌不同，不用單日漲跌判一致或背離；要驗證請比對同期間漲跌");
   // 同一則新聞、同一個交易日的代號一律套同一個「是否在成交之後才發布」判斷（FB6a2816：不能一檔待驗證、另一檔背離）
   const afterDays = new Set(item.symbols.map((sym) => quotes.get(sym) ?? null).filter((q) => publishedAfterQuote(item.publishedAt, q)).map((q) => quoteDay(q)));
@@ -218,20 +256,31 @@ export function checkNews(
     // 2026-12-23 Muse 回報（FB592d7903…）：同一則新聞對不同股票可能一利多一利空（Intel 拿單＝NVDA 失單），可逐檔指定
     const sentiment = item.symbolSentiments?.[sym] ?? item.sentiment;
     const after = publishedAfterQuote(item.publishedAt, q) || (q != null && afterDays.has(quoteDay(q)));
-    const { verdict, reason } = digest
+    const judged = digest
       ? { verdict: "無法比對" as const, reason: `彙整型消息（週報／月報），不拿 ${dayLabel(q)}漲跌比對` }
       : after
         ? { verdict: "無法比對" as const, reason: "消息在最近一次成交之後才發布，待下一個交易時段驗證" }
         : judgeSymbol(sentiment, q);
+    // 沒有逐檔指定、摘要卻明寫這檔反向走勢（例如整則利空、摘要寫某檔漲逾 4%）：是標記問題，不判背離
+    const dir = q && judged.verdict === "背離" && !item.symbolSentiments?.[sym] ? summaryDirectionFor(item, sym, q.name) : null;
+    const summaryOpposite = !!q && ((dir === "up" && sentiment === "negative" && q.changePercent > 0) || (dir === "down" && sentiment === "positive" && q.changePercent < 0));
+    const { verdict, reason } = summaryOpposite
+      ? { verdict: "無法比對" as const, reason: `摘要明載這檔${dir === "up" ? "走強" : "走弱"}，跟整則標的方向相反，沒有用 symbolSentiments 逐檔指定，不判背離` }
+      : judged;
     let pricedIn = false;
     let claimUnverified = false;
     let disposalMixed = false;
+    let commodityMixed = false;
     if (!q) {
       const bad = symbolFormatIssue(sym, knownTw);
       flags.push(bad ? `${NEWS_FLAG_BAD_FORMAT}：${sym}（${bad}）` : `${NEWS_FLAG_NO_QUOTE}：${sym}（來源這次沒給報價；代號不存在也會這樣）`);
     }
     else if (digest) {
       // 已在上面加一則整體說明
+    } else if (summaryOpposite) {
+      flags.push(
+        `標記方向不一致：${q.name}(${sym}) 摘要明載${dir === "up" ? "走強" : "走弱"}、${dayLabel(q)} ${fmtPct(q.changePercent)}，但整則標${NEWS_SENTIMENT_LABEL[sentiment]}。混合情緒的消息（同一則有漲有跌）請用 symbolSentiments 逐檔指定，這檔不判背離`,
+      );
     } else if (after) flags.push(`${q.name}(${sym}) 消息在最近一次成交之後才發布，${dayLabel(q)} ${fmtPct(q.changePercent)} 是消息公布前的走勢，待下一個交易時段驗證`);
     else if (verdict === "背離" && sentiment === "negative" && warning && q.changePercent > 0) {
       pricedIn = true;
@@ -248,6 +297,11 @@ export function checkNews(
       flags.push(
         `處置不必然下跌：${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。處置／注意只限制撮合頻率與交易方式、不代表基本面利空，題材或籌碼常壓過它，消息本身不一定有錯；同一則公告的各檔反應可能不同`,
       );
+    } else if (verdict === "背離" && commodity) {
+      commodityMixed = true;
+      flags.push(
+        `原物料價格消息、受惠與受害方向可能相反：${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離）。同一個價格變動對上游／售價受惠者是利多、對煉油石化、航空、塑化等成本型個股可能是成本壓力，且當天大盤走勢也會壓過；消息本身不一定有錯，這檔請用 symbolSentiments 逐檔指定方向`,
+      );
     } else if (verdict === "背離") {
       flags.push(`${q.name}(${sym}) 消息${NEWS_SENTIMENT_LABEL[sentiment]}，但 ${dayLabel(q)} ${fmtPct(q.changePercent)}（背離，可能已反映或消息有誤）`);
     }
@@ -257,7 +311,11 @@ export function checkNews(
         ? { claimUnverified: true as const, timeline: newsTimelinePath(sym) }
         : disposalMixed
           ? { disposalMixed: true as const }
-          : {};
+          : commodityMixed
+            ? { commodityMixed: true as const }
+            : summaryOpposite
+              ? { summaryOpposite: true as const }
+              : {};
     return q
       ? { symbol: sym, found: true, name: q.name, price: q.price, changePercent: q.changePercent, sentiment, verdict, reason, ...extra }
       : { symbol: sym, found: false, sentiment, verdict, reason };

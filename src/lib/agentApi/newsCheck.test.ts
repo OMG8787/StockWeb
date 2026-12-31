@@ -214,3 +214,43 @@ describe("處置股公告反向（FB55435）", () => {
   });
 });
 
+
+describe("原物料消息與混合情緒（FB1360e8）", () => {
+  const qq = (symbol: string, name: string, changePercent: number): NewsQuoteSnap => ({ symbol, name, price: 40, changePercent, tradeTime: "2026-12-31T04:50:00Z" });
+  const at = new Date("2026-12-31T05:00:00Z");
+  it("油價反彈標利多、台塑化大跌：標原物料受惠受害可能相反（仍是背離，但不暗示消息錯）", () => {
+    const r = checkNews(
+      { sentiment: "positive", publishedAt: "2026-12-31T04:00:00Z", symbols: ["1326"], title: "油價亞洲盤反彈，布蘭特 +2.4% 至 86.33 美元" },
+      new Map([["1326", qq("1326", "台塑化", -4.86)]]),
+      at,
+    );
+    expect(r.symbols[0]).toMatchObject({ verdict: "背離", commodityMixed: true });
+    expect(r.flags[0]).toMatch(/^原物料價格消息、受惠與受害方向可能相反：台塑化\(1326\)/);
+    expect(r.flags[0]).toContain("symbolSentiments");
+  });
+  it("整則利空、摘要明載某檔漲：不判背離、提示逐檔指定；摘要沒提到的照常判", () => {
+    const r = checkNews(
+      {
+        sentiment: "negative",
+        publishedAt: "2026-12-31T04:00:00Z",
+        symbols: ["3008", "7765", "6488", "2454"],
+        title: "台股封關盤中走弱",
+        summary: "加權指數盤中下跌，大立光漲逾4%，中華資安(7765)與環球晶走強。",
+      },
+      new Map([["3008", qq("3008", "大立光", 4.16)], ["7765", qq("7765", "中華資安", 9.91)], ["6488", qq("6488", "環球晶", 5.95)], ["2454", qq("2454", "聯發科", 3.5)]]),
+      at,
+    );
+    expect(r.symbols.map((s) => s.verdict)).toEqual(["無法比對", "無法比對", "無法比對", "背離"]);
+    expect(r.symbols.slice(0, 3).every((s) => s.summaryOpposite)).toBe(true);
+    expect(r.symbols[3].summaryOpposite).toBeUndefined();
+    expect(r.flags.filter((f) => f.startsWith("標記方向不一致：")).length).toBe(3);
+  });
+  it("有用 symbolSentiments 指定的檔不套摘要推定", () => {
+    const r = checkNews(
+      { sentiment: "negative", publishedAt: "2026-12-31T04:00:00Z", symbols: ["3008"], symbolSentiments: { "3008": "negative" }, summary: "大立光漲逾4%" },
+      new Map([["3008", qq("3008", "大立光", 4.16)]]),
+      at,
+    );
+    expect(r.symbols[0].verdict).toBe("背離");
+  });
+});

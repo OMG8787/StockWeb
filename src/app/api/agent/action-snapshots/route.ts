@@ -26,11 +26,11 @@ async function handleGET(req: NextRequest) {
       const r = await actionSnapshotScore(from, to);
       return NextResponse.json({
         ...r,
-        note: "基準＝存檔當天官方收盤；1／5／20 個交易日後收盤算報酬，超額＝同期 0050；還沒到期或日K抓不到的不計（不當 0）。picks＝實際列出、wouldPick＝大盤暫停時原本會列的前 5 檔（反事實）、notChase＝不建議追的那檔（avoidedPct＝之後跑輸 0050 的比例，越高代表避開越對）。weeks＝依存檔日所在週（週一起算）分組的同樣統計，新到舊，每週檢視看這裡。",
+        note: "基準＝存檔當天官方收盤（baseBasis=close）；收盤出來前 basePrice 先放存檔當下價（baseBasis=snapshot，只供參考、不算報酬）；1／5／20 個交易日後收盤算報酬，超額＝同期 0050；還沒到期或日K抓不到的不計（不當 0）。picks＝實際列出、wouldPick＝大盤暫停時原本會列的前 5 檔（反事實）、notChase＝不建議追的那檔（avoidedPct＝之後跑輸 0050 的比例，越高代表避開越對）。weeks＝依存檔日所在週（週一起算）分組的同樣統計，新到舊，每週檢視看這裡。",
       });
     }
     const items = await readActionSnapshots(from, to);
-    return NextResponse.json({ count: items.length, items, note: "每個交易日 09:05 後第一次排程存一份，之後不再改寫。" });
+    return NextResponse.json({ count: items.length, items, note: "每個交易日 09:30～13:30 存一份使用者當下看到的今日建議（名單與 AI 解說都要是當天 09:00 後的；11:00 仍不夠新照存並在 missing 寫明），之後不再改寫。listDate＝名單日期、prices＝存檔當下價、notChaseReason＝沒有不追標的的原因。2026-12-31 那份是修正前的版本（盤前名單、缺 notChase／ai）。" });
   } catch (err) {
     return authErrorResponse(err);
   }
