@@ -159,11 +159,11 @@ export default async function DualBoardPage() {
 
       {view && (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <BoardTable title="小奧評分榜" rows={view.museBoard} />
             <BoardTable title="本站評等榜" rows={view.systemBoard} />
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <DivergenceList title="小奧買、本站不買" rows={view.divergence.museOnly} />
             <DivergenceList title="本站買、小奧不買" rows={view.divergence.systemOnly} />
           </div>

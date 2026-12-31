@@ -121,6 +121,8 @@ type HighlightCtor = new (...ranges: Range[]) => unknown;
 /** 不在名詞旁加圖示的地方：可點的元素（圖示會擋到）與圖表 */
 const NO_MARK = "a,button,summary,label,[role='button'],[role='tab'],svg";
 const BLOCK = "section,article,dialog";
+/** 名詞旁不畫「?」的窄螢幕（跟 Tailwind sm 斷點一致） */
+const NARROW_QUERY = "(max-width: 639.98px)";
 
 /** 掃整頁文字：有名詞的範圍登記成 CSS highlight（畫底線用），回傳要加「?」的位置 */
 function scanPage(): MarkCandidate[] {
@@ -128,6 +130,7 @@ function scanPage(): MarkCandidate[] {
   const api = (typeof CSS !== "undefined" ? (CSS as unknown as HighlightApi) : null)?.highlights;
   const Ctor = (globalThis as unknown as { Highlight?: HighlightCtor }).Highlight;
   const ranges: Range[] = headingRanges(marks);
+  const narrow = typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches;
   const firstSeen = createFirstSeen<Element>();
   let lastHeading: Element | null = null;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
@@ -145,7 +148,8 @@ function scanPage(): MarkCandidate[] {
     // 「區塊」＝最近的標題之後；標題在別的 section／article 裡時以自己所在的 section／article 為準
     const section = parent.closest(BLOCK);
     const block = lastHeading && (!section || section.contains(lastHeading)) ? lastHeading : (section ?? document.body);
-    const markable = !parent.closest(NO_MARK) && isShown(parent);
+    // 手機窄螢幕（2026-12-31 RWD）：段落裡名詞旁的「?」行距不夠，會浮在上一行文字上、整頁滿是問號；只留虛線（點名詞一樣出說明），標題的「?」照留
+    const markable = !narrow && !parent.closest(NO_MARK) && isShown(parent);
     for (const h of findTerms(t.data)) {
       const r = document.createRange();
       r.setStart(t, h.start);

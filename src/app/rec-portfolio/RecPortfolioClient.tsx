@@ -89,7 +89,30 @@ export default function RecPortfolioClient() {
             {positions.length === 0 ? (
               <p className="mt-2 text-sm text-(--text-muted)">目前沒有持股（AI 建議名單有新股票進入時就會買進）。</p>
             ) : (
-              <div className="mt-2 overflow-x-auto">
+              <>
+              <ul className="mt-2 space-y-2 md:hidden">
+                {positions.map((p) => (
+                  <li key={p.entryId} className="rounded-md border border-(--gridline) p-3 text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <Link href={`/stock/${p.symbol}`} className="font-medium text-(--accent)">{p.name} {p.symbol}</Link>
+                        {p.paused && <PausedTag />}
+                        <div className="text-[12px] text-(--text-muted)">{p.label}{p.confidence ? `・${p.confidence.replace(/^本站/, "")}` : ""}</div>
+                      </div>
+                      <div className="text-right tabular-nums">
+                        <div>{money(p.pnl)} 元</div>
+                        <div className="text-[12px]">{pctCell(p.pct)}</div>
+                      </div>
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px] text-(--text-secondary) tabular-nums">
+                      <span>買進 {p.buyDay.slice(5)} {p.buyTime}</span><span>買價 {p.buyPrice}・現價 {p.last ?? "—"}</span>
+                      <span>出場價 {p.stop ?? "—"}</span><span>持有 {p.heldDays} 天</span>
+                    </div>
+                    <div className="mt-1 text-[12px] text-(--text-muted)">{p.weightNote}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 hidden overflow-x-auto md:block">
                 <table className="min-w-full">
                   <thead>
                     <tr>
@@ -118,6 +141,7 @@ export default function RecPortfolioClient() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </section>
 
@@ -126,7 +150,33 @@ export default function RecPortfolioClient() {
             {trades.length === 0 ? (
               <p className="mt-2 text-sm text-(--text-muted)">還沒有買賣紀錄。</p>
             ) : (
-              <div className="mt-2 overflow-x-auto">
+              <>
+              <ul className="mt-2 space-y-2 md:hidden">
+                {trades.map((t) => (
+                  <li key={t.id} className="rounded-md border border-(--gridline) p-3 text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className={`mr-1.5 font-semibold ${t.side === "buy" ? "text-red-500" : "text-green-600"}`}>{t.side === "buy" ? "買進" : "賣出"}</span>
+                        <Link href={`/stock/${t.symbol}`} className="font-medium text-(--accent)">{t.name} {t.symbol}</Link>
+                        {t.paused && <PausedTag />}
+                        <div className="text-[12px] text-(--text-muted) tabular-nums">{t.day.slice(5)} {t.time ?? ""}・@{t.price}・{t.amount.toLocaleString("en-US")} 元</div>
+                      </div>
+                      {t.side === "sell" && (
+                        <div className="text-right tabular-nums">
+                          <div>{money(t.pnl)} 元</div>
+                          <div className="text-[12px]">{pctCell(t.pct)}<span className="text-(--text-muted)"> ／0050 </span>{pctCell(t.benchPct)}</div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-1 text-[12px] text-(--text-secondary)">
+                      {t.reason}
+                      {t.side === "buy" && t.weightNote ? `；${t.weightNote}` : ""}
+                      {t.side === "sell" ? `；持有 ${t.heldDays ?? 0} 天・${t.won ? "賺" : "賠"}${t.beatBench == null ? "" : t.beatBench ? "・勝過 0050" : "・輸給 0050"}` : ""}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 hidden overflow-x-auto md:block">
                 <table className="min-w-full">
                   <thead>
                     <tr>
@@ -157,6 +207,7 @@ export default function RecPortfolioClient() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </section>
         </>

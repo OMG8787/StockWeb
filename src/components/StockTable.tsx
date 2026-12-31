@@ -102,9 +102,14 @@ function StockRow({
           {item.name}
           <span className="ml-1.5 text-(--text-muted) tabular-nums">{item.symbol}</span>
         </Link>
-        <span className="ml-2 rounded bg-(--page-plane) px-1.5 py-0.5 text-[12px] whitespace-nowrap text-(--text-muted)">
+        <span className="ml-2 hidden rounded bg-(--page-plane) px-1.5 py-0.5 text-[12px] whitespace-nowrap text-(--text-muted) sm:inline">
           {item.market === "TW" ? "台股" : "美股"}
         </span>
+        {/* 手機（2026-12-31 RWD）：股價與漲跌幅在最右邊，窄螢幕要滑很遠才看得到，名稱下方先放一份（桌機欄位順序不變） */}
+        <div className="mt-0.5 flex items-baseline gap-2 text-[13px] tabular-nums sm:hidden">
+          <span>{formatPrice(item.price, item.market === "TW" ? "TWD" : "USD")}</span>
+          <span className={`font-medium ${priceDirectionClass(item.changePercent)}`}>{formatPercent(item.changePercent)}</span>
+        </div>
       </td>
       <td className="py-2.5 pr-2.5 sm:pr-4 text-(--text-secondary)">
         <IndustryCell text={fineIndustryOf(item)} />

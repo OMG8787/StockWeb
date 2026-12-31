@@ -352,6 +352,21 @@ body {
   }
 }
 
+/* 手機（2026-12-31 使用者：「整體網站現在用手機開都會跑板很醜」）：卡片左右內距縮小，
+   卡片裡再包卡片時兩層內距疊加，內容只剩一半寬、文字一行三四個字。只改左右內距，上下不動；不放 @layer，蓋過 p-5／p-6 等 utility。 */
+@media (max-width: 639.98px) {
+  :is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl).border:is([class~="bg-(--surface-1)"], [class~="bg-(--surface-2)"]):is(.p-4, .p-5, .p-6, .p-8, .px-4, .px-5, .px-6, .px-8) {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+  /* iPhone 點到字級小於 16px 的輸入框會自動放大整頁、之後版面就歪掉（Safari 的行為），手機上輸入框一律 16px */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
 /* 新的儀表／吉祥物卡片：滑過時微浮起（卡片內沒有 fixed 子元素才可以用）。 */
 .candy-lift {
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;

@@ -355,19 +355,19 @@ function MarketSection({
 
   return (
     <div className="rounded-lg border border-(--gridline) bg-(--surface-1) p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
         <SectorMultiSelect options={sectorOptions} selected={sectors} onToggle={toggleSector} onClear={() => setSectors([])} />
 
         <VolumeTrendMultiSelect selected={volumeTrends} onToggle={toggleVolumeTrend} onClear={() => setVolumeTrends([])} />
 
-        <div className="flex items-center gap-1">
+        <div className="flex w-full items-center gap-1 sm:w-auto">
           <input
             type="number"
             inputMode="decimal"
             placeholder="最低價"
             value={minPrice}
             onChange={(e) => setMinPrice(e.target.value)}
-            className="w-20 rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
+            className="min-w-0 flex-1 sm:w-20 sm:flex-none rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
           />
           <span className="text-(--text-muted)">–</span>
           <input
@@ -376,18 +376,18 @@ function MarketSection({
             placeholder="最高價"
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
-            className="w-20 rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
+            className="min-w-0 flex-1 sm:w-20 sm:flex-none rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
           />
         </div>
 
-        <div className="flex items-center gap-1" title="成交量門檻，台股單位為「股」（例如 10000000 = 1萬張）">
+        <div className="flex w-full items-center gap-1 sm:w-auto" title="成交量門檻，台股單位為「股」（例如 10000000 = 1萬張）">
           <input
             type="number"
             inputMode="numeric"
             placeholder="最低量(股)"
             value={minVolume}
             onChange={(e) => setMinVolume(e.target.value)}
-            className="w-24 rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
+            className="min-w-0 flex-1 sm:w-24 sm:flex-none rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
           />
           <span className="text-(--text-muted)">–</span>
           <input
@@ -396,12 +396,12 @@ function MarketSection({
             placeholder="最高量(股)"
             value={maxVolume}
             onChange={(e) => setMaxVolume(e.target.value)}
-            className="w-24 rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
+            className="min-w-0 flex-1 sm:w-24 sm:flex-none rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
           />
         </div>
 
         <div
-          className="flex items-center gap-1"
+          className="flex w-full items-center gap-1 sm:w-auto"
           title={`成交金額門檻，單位${market === "TW" ? "新台幣" : "美元"}（例如 100000000 = ${market === "TW" ? "1億元" : "1億美元"}）；成交金額＝股價×成交量`}
         >
           <input
@@ -410,7 +410,7 @@ function MarketSection({
             placeholder="最低金額"
             value={minTurnover}
             onChange={(e) => setMinTurnover(e.target.value)}
-            className="w-24 rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
+            className="min-w-0 flex-1 sm:w-24 sm:flex-none rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
           />
           <span className="text-(--text-muted)">–</span>
           <input
@@ -419,7 +419,7 @@ function MarketSection({
             placeholder="最高金額"
             value={maxTurnover}
             onChange={(e) => setMaxTurnover(e.target.value)}
-            className="w-24 rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
+            className="min-w-0 flex-1 sm:w-24 sm:flex-none rounded-md border border-(--gridline) bg-(--surface-2) px-2 py-1 text-xs"
           />
         </div>
 

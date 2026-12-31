@@ -54,7 +54,7 @@ export default function TemplateGallery({ onCreated }: { onCreated: (text: strin
             想跟 AI 推薦用同一套邏輯，選「AI 推薦風格」兩個範本。
           </p>
           {error && <p className="text-sm text-(--price-up)">{error}</p>}
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {GALLERY.map((t) => (
               <div key={t.id} className="flex flex-col gap-2 rounded-md border border-(--gridline) p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
