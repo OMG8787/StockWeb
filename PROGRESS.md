@@ -226,6 +226,7 @@ ode_modules`（只刪連結）再刪資料夾。→ 2026-10-06 刪 Stock-web-bas
    - 做法：推薦紀錄新增來源 `ai-paused`（暫停時 uncapped 減實際名單）；`buildRecPortfolio()`（recPortfolio/core.ts）每筆推薦買一張、followOutcome 出場；排程「rec portfolio」把新交易貼總布告欄（每天一個主題「AI模擬優化倉 M/D 買賣紀錄」）、交易日 15:00 後且推薦紀錄收盤更新完成後貼收盤自我檢查（lite AI＋程式事實，邀小奧回覆）；頁面 /rec-portfolio（推薦回顧權限）、GET /api/agent/rec-portfolio（catalog a12de0f74d35）。今日建議與 daily-board 沒動。
    - 同時修 FB8ae9fd／FB18150143／FB2f01b670 退回（見 12/31 10:00 工作日誌），已標完成待小奧下一交易日 09:05 驗收；部署後要確認 Turso 出現 `volume-history:TW:v1`（Vercel 第一次讀時搬入）。
    - 12/31 11:20 手機 RWD 全站兩輪已上線（見工作日誌），13:50 驗證 agent 一併用手機尺寸複查。
+   - 12/31 13:55 已派 Sonnet 獨立驗證 agent（優化倉 API／布告欄 BP308b1807b78d45fd 無重複／今日建議未變／手機 360、390 截圖），限時 30 分；被中斷就照同一份項目重派未驗部分。15:00 後再看第一則「收盤自我檢查」貼文。
    - **待做**：①獨立驗證 agent（正式站 /rec-portfolio、API、布告欄第一則貼文）；②新增自我檢查提示詞的跨模型評測沒跑（同 watch 規則，這台沒有 AI 金鑰）；③今天 15:00 後看第一則收盤自我檢查是否貼出、布告欄是否重複貼；④觀察暫停中照買第一批筆數是否合理（uncapped 最多 20 檔）。
 00. **12/30 14:20 狀態（12/30 回報全部處理完、標已完成，等小奧 12/31 盤中驗收）**：
    - 已標已完成待驗收：FBc66dde、FB18150143（兩筆原為退回重改）、FB8ae9fd、FBc6bf1c、FBba4bc6、FB7e4c93、FBcb7e68、FB2f01b670、FB3721c721；布告欄 BP81a6、BPa3908bbc8fae41ef 已回覆並標讀。
